@@ -1,0 +1,61 @@
+name: katims-staging
+
+services:
+
+  db:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: katims_user
+      POSTGRES_PASSWORD: katims_pass
+      POSTGRES_DB: katims_staging
+    volumes:
+      - db_staging_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U katims_user -d katims_staging"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    env_file:
+      - .env.staging
+    ports:
+      - "5000:5000"
+    volumes:
+      - uploads_staging:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_BACKEND_URL: http://staging.katims.com:5000
+    restart: always
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    env_file:
+      - .env.staging
+    command: ["node", "run_jobs.cjs"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db_staging_data:
+  uploads_staging:

@@ -1,0 +1,78 @@
+name: katims-dev
+
+services:
+
+  # ── PostgreSQL Database ─────────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: katims_user
+      POSTGRES_PASSWORD: katims_pass
+      POSTGRES_DB: katims_dev
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U katims_user -d katims_dev"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Local Email Catcher (Mailpit) ───────────────────────────────────────────
+  # Visit http://localhost:8025 to see all emails sent by the app
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "8025:8025"   # web UI
+      - "1025:1025"   # SMTP port used by backend
+
+  # ── Backend API ─────────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env.development
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./backend/uploads:/app/uploads   # file storage persists on host
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  # ── Frontend ────────────────────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_BACKEND_URL: http://localhost:5000
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+  # ── Background Worker ───────────────────────────────────────────────────────
+  # Runs the daily job: checks delayed projects + stagnant requisitions
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env.development
+    command: ["node", "run_jobs.cjs"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db_data:
