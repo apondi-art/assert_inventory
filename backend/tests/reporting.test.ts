@@ -113,7 +113,7 @@ describe('exports', () => {
     const r = await a.post('/api/v1/reporting/exports').send({ query: { dataset: 'users', filters: [{ field: 'status', op: 'eq', value: 'active' }] }, format: 'xlsx' }).buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on('data', (d) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); });
     expect(r.status).toBe(200);
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(r.body as Buffer);
+    await wb.xlsx.load(r.body as unknown as ArrayBuffer);
     const ws = wb.worksheets[0]!;
     expect(ws.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 });
     expect(ws.autoFilter).toBeTruthy();
@@ -174,7 +174,7 @@ describe('exports', () => {
     const tpl = Buffer.from(await wb.xlsx.writeBuffer());
     const out = await fillTreasuryTemplate(tpl, { firstDataRow: 3, columns: ['reg', 'make', 'cost'], rows: [{ reg: 'KDA 001A', make: 'Toyota', cost: 4500000 }, { reg: 'KDB 002B', make: 'Isuzu', cost: 6000000 }, { reg: 'KDC 003C', make: 'Nissan', cost: 3000000 }], signers: { prepared: 'P. Owino', checked: 'B. Otieno', authorized: 'A. Odhiambo' } });
     const wb2 = new ExcelJS.Workbook();
-    await wb2.xlsx.load(out);
+    await wb2.xlsx.load(out as unknown as ArrayBuffer);
     const w = wb2.worksheets[0]!;
     expect(w.getCell('A1').value).toBe('COUNTY GOVERNMENT OF KISUMU');
     expect(w.getCell('A3').value).toBe('KDA 001A');

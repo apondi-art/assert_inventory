@@ -8,6 +8,7 @@ import { syncDocumentTypes } from './modules/workflow/registry.js';
 import { runSeed } from './seed/index.js';
 import { registerPlatformJobs } from './modules/jobs.js';
 import { registerPlatformDatasets } from './modules/reporting/platform-datasets.js';
+import { registerPlatformImporters } from './modules/imports/suppliers.importer.js';
 import { registerPlatformSearch } from './modules/reporting/search.js';
 import { registerPlatformTiles } from './modules/reporting/reporting.service.js';
 import { startJobs, stopJobs } from './platform/jobs.js';
@@ -18,6 +19,7 @@ export async function bootstrap(): Promise<void> {
   registerPlatformDatasets();
   registerPlatformSearch();
   registerPlatformTiles();
+  registerPlatformImporters();
   const c = config();
   if (c.MIGRATE_ON_START) {
     const applied = await migrateLatest(db);

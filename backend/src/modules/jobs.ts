@@ -4,6 +4,7 @@ import { logger } from '../platform/logger.js';
 import { processEmailOutbox, notify, usersWithRoles } from './notifications/notifications.service.js';
 import { processSla } from './workflow/engine.js';
 import { verifyChain } from './audit/audit.service.js';
+import { readBatch } from './imports/service.js';
 import { processExportJob } from './reporting/reporting.service.js';
 import { loadAuthUser } from './iam/user-loader.js';
 import type { Ctx } from '../platform/context.js';
@@ -41,6 +42,7 @@ export function registerPlatformJobs(): void {
       return { user, sessionId: '', requestId: `export-${data.jobId}`, ip: '', userAgent: 'export-job', stepUpValid: false };
     });
   });
+  defineJob('imports.read', async (data: { batchId: string }) => { await readBatch(db, data.batchId); });
   defineJob('reporting.expire_exports', async () => {
     await db('reporting.export_job').where({ status: 'done' }).where('expires_at', '<', db.fn.now()).update({ status: 'expired' });
   }, { cron: '10 * * * *' });
