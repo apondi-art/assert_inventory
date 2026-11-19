@@ -42,7 +42,7 @@ npm install          # installs the small helper that runs API + web together
 npm run setup        # database in Docker, dependencies, schema, demo data (about a minute)
 npm run dev          # API :4000 + web :3000, both reload on save
 ```
-Then open http://localhost:3000. Emails sent in development appear at http://localhost:8025.
+Then open http://localhost:3000. Emails sent in development appear at http://localhost:8026.
 
 | Command | What it does |
 |---|---|
@@ -54,7 +54,7 @@ Then open http://localhost:3000. Emails sent in development appear at http://loc
 | `npm run db:up` · `db:down` · `db:nuke` | Start / stop / wipe the development database |
 | `npm run demo` | Same as `docker compose up --build` |
 
-Development defaults live in `backend/.env.dev` (two-step verification is off so demo logins work straight away). The database listens on `localhost:5433`; the demo stack uses `5434` so both can run side by side.
+Development defaults live in `backend/.env.dev` (two-step verification is off so demo logins work straight away). The database listens on `localhost:5433`; the demo stack uses `5434` and the mail inbox `8025`, so their databases and inboxes do not clash (the development inbox is `8026`). Both modes serve the web app on port 3000, so run only one of them at a time (`docker compose down` before `npm run dev`).
 
 ### Project layout
 ```

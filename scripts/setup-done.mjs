@@ -5,5 +5,5 @@ console.log(`
     npm test          run the backend tests
 
   Open http://localhost:3000 — demo logins: bash scripts/demo-credentials.sh
-  Emails sent in development appear at http://localhost:8025
+  Emails sent in development appear at http://localhost:8026
 `);

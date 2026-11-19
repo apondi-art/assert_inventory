@@ -27,8 +27,8 @@ services:
     image: axllent/mailpit:latest
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8025:8025"   # inbox for emails sent in development
-      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8026:8025"   # inbox for emails sent in development
+      - "127.0.0.1:1026:1025"
 
 volumes:
   dev_db:
