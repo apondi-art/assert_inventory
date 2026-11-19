@@ -1,6 +1,7 @@
 import type { Db } from '../platform/db.js';
 import { ROLE_CODES, RoleInfo } from '../contracts/roles.js';
 import { GRANTS, SELF_GRANT_FORBIDDEN, describePermission } from '../contracts/permissions.js';
+import { defaultLabel } from '../contracts/permission-labels.js';
 import { DOCUMENT_TYPES } from '../contracts/workflow-defaults.js';
 import { EVENTS } from '../modules/notifications/events.js';
 import { saveRoute } from '../modules/workflow/routes.service.js';
@@ -81,7 +82,7 @@ export async function seedReference(db: Db): Promise<void> {
   // roles
   for (const c of ROLE_CODES) {
     const r = RoleInfo[c];
-    await db('iam.roles').insert({ code: c, name: r.name, short_name: r.shortName, default_scope: r.defaultScope, scope_text: r.scope, description: r.description }).onConflict('code').merge();
+    await db('iam.roles').insert({ code: c, name: r.name, short_name: r.shortName, default_scope: r.defaultScope, scope_text: r.scope, description: r.description }).onConflict('code').ignore(); // never overwrite wording an admin edited
   }
   // permissions: only NEW keys get their default grants, so matrix edits survive re-seeding
   const known = new Set((await db('iam.permissions').select('key')).map((r) => r.key as string));
@@ -90,6 +91,13 @@ export async function seedReference(db: Db): Promise<void> {
     const d = describePermission(key);
     await db('iam.permissions').insert({ key, module: d.module, object: d.object, action: d.action, statutory: SELF_GRANT_FORBIDDEN.has(key) });
     for (const role of roles) await db('iam.role_permissions').insert({ role_code: role, permission_key: key });
+  }
+  // plain-language wording: fill defaults only where nothing has been written, so admin edits survive re-seeding
+  for (const key of Object.keys(GRANTS)) {
+    const d = defaultLabel(key);
+    await db('iam.permissions').where({ key }).whereNull('label').update({ label: d.label });
+    await db('iam.permissions').where({ key }).whereNull('description').update({ description: d.description });
+    await db('iam.permissions').where({ key }).whereNull('group_label').update({ group_label: d.group, sort_order: d.order });
   }
   await loadMatrix(db);
 

@@ -112,6 +112,16 @@ export const iamRouter = r.router;
 
 r.get('/roles', { summary: 'Roles with permission and user counts', permission: ['iam.role.view', 'iam.user.view'], handler: () => rbac.listRoles(db) });
 r.get('/matrix', { summary: 'The role × permission matrix', permission: 'iam.matrix.view', handler: () => rbac.getMatrix(db) });
+r.patch('/permissions/:key', {
+  summary: 'Edit the plain-language wording of a permission (the code never changes)', permission: 'iam.matrix.configure', params: z.object({ key: z.string() }), status: 204,
+  body: z.object({ label: z.string().trim().min(3).max(120).optional(), description: z.string().trim().min(3).max(400).optional(), group: z.string().trim().min(2).max(80).optional() }),
+  handler: async ({ ctx, params, body }) => { await db.transaction((trx) => rbac.updatePermissionWording(trx, ctx, params.key, body)); },
+});
+r.patch('/roles/:code', {
+  summary: 'Edit the name and description of a role (the code never changes)', permission: 'iam.matrix.configure', params: z.object({ code: z.string() }), status: 204,
+  body: z.object({ name: z.string().trim().min(3).max(120).optional(), shortName: z.string().trim().min(2).max(60).optional(), description: z.string().trim().min(3).max(400).optional() }),
+  handler: async ({ ctx, params, body }) => { await db.transaction((trx) => rbac.updateRoleWording(trx, ctx, params.code, body)); },
+});
 r.get('/matrix/changes', { summary: 'Matrix change requests', permission: 'iam.matrix.view', query: z.object({ status: z.string().optional() }), handler: ({ query }) => rbac.listMatrixChanges(db, query.status) });
 r.post('/matrix/changes', {
   summary: 'Propose a matrix change (needs a second reviewer)', permission: 'iam.matrix.configure', stepUp: true,

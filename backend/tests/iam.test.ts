@@ -221,3 +221,35 @@ describe('account requests', () => {
     expect((await request(app).post('/api/v1/auth/login').send({ email: 'req2@example.com', password: DEMO_PASSWORD })).status).toBe(401);
   });
 });
+
+describe('plain-language wording', () => {
+  it('every permission has a label, description and task group by default', async () => {
+    const rows = await db('iam.permissions');
+    expect(rows.length).toBeGreaterThan(90);
+    for (const r of rows) {
+      expect(r.label, r.key).toBeTruthy();
+      expect(r.description, r.key).toBeTruthy();
+      expect(r.group_label, r.key).toBeTruthy();
+      expect(r.group_label, r.key).not.toBe('Other');
+    }
+    expect((await db('iam.permissions').where({ key: 'assets.transfer.approve' }).first()).label).toBe('Approve asset transfers');
+  });
+
+  it('the matrix endpoint returns role names and wording; HAMU can edit wording, others cannot, edits are audited and survive re-seeding', async () => {
+    const hamu = await loginAs(DEMO.hamu);
+    const m = await hamu.get('/api/v1/iam/matrix');
+    expect(m.body.roles.find((r: { code: string }) => r.code === 'DACO').name).toBe('Departmental Accounting Officer');
+    expect(m.body.permissions.find((p: { key: string }) => p.key === 'assets.transfer.approve').label).toBe('Approve asset transfers');
+    const edit = await hamu.patch('/api/v1/iam/permissions/assets.transfer.approve').send({ label: 'Release or accept a transfer', description: 'Signs off a transfer for the department.' });
+    expect(edit.status).toBe(204);
+    const role = await hamu.patch('/api/v1/iam/roles/DACO').send({ shortName: 'Accounting Officer' });
+    expect(role.status).toBe(204);
+    expect((await (await loginAs(DEMO.dasoHealth)).patch('/api/v1/iam/permissions/assets.transfer.approve').send({ label: 'Hacked label' })).status).toBe(403);
+    const { seedReference } = await import('../src/seed/reference.js');
+    await seedReference(db);
+    expect((await db('iam.permissions').where({ key: 'assets.transfer.approve' }).first()).label).toBe('Release or accept a transfer');
+    expect((await db('iam.roles').where({ code: 'DACO' }).first()).short_name).toBe('Accounting Officer');
+    expect((await db('audit.audit_event').where({ object_type: 'permission_wording', object_id: 'assets.transfer.approve' })).length).toBe(1);
+    expect((await hamu.patch('/api/v1/iam/permissions/nope.nope.nope').send({ label: 'Whatever' })).status).toBe(404);
+  });
+});

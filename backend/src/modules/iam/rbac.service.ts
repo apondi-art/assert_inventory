@@ -10,22 +10,41 @@ import { loadMatrix } from './permissions.js';
 export async function listRoles(db: Db) {
   const rows = await db('iam.roles').orderBy('code');
   const counts = (await db('iam.role_permissions').select('role_code').count({ n: '*' }).groupBy('role_code')) as any[];
-  const users = (await db('iam.user_roles').whereNull('revoked_at').select('role_code').count({ n: '*' }).groupBy('role_code')) as any[];
+  const users = (await db('iam.user_roles as r').join('iam.users as u', 'u.id', 'r.user_id').whereNull('r.revoked_at').where('u.status', 'active').select('r.role_code').count({ n: '*' }).groupBy('r.role_code')) as any[];
   const cm = new Map(counts.map((c) => [c.role_code as string, Number(c.n)]));
   const um = new Map(users.map((c) => [c.role_code as string, Number(c.n)]));
   return rows.map((r) => ({ code: r.code, name: r.name, shortName: r.short_name, defaultScope: r.default_scope, scope: r.scope_text, description: r.description, permissionCount: cm.get(r.code) ?? 0, userCount: um.get(r.code) ?? 0 }));
 }
 
+/** Everything the permissions screen needs: roles with names, permissions with plain-language wording, and the grants. */
 export async function getMatrix(db: Db) {
-  const perms = await db('iam.permissions').orderBy('key');
+  const perms = await db('iam.permissions').orderBy(['sort_order', 'group_label', 'object', 'key']);
   const grants = await db('iam.role_permissions').select('role_code', 'permission_key');
   const byRole: Record<string, string[]> = Object.fromEntries(ROLE_CODES.map((r) => [r, []]));
   for (const g of grants) byRole[g.role_code]?.push(g.permission_key);
+  const roles = await listRoles(db);
   return {
-    roles: ROLE_CODES.map((c) => ({ code: c, shortName: RoleInfo[c].shortName })),
-    permissions: perms.map((p) => ({ key: p.key, module: p.module, object: p.object, action: p.action, statutory: p.statutory })),
+    roles: ROLE_CODES.map((c) => { const r = roles.find((x) => x.code === c)!; return { code: c, shortName: r.shortName, name: r.name, description: r.description, scope: r.scope, userCount: r.userCount, permissionCount: r.permissionCount }; }),
+    permissions: perms.map((p) => ({ key: p.key, module: p.module, object: p.object, action: p.action, statutory: p.statutory, label: p.label ?? p.key, description: p.description ?? '', group: p.group_label ?? 'Other' })),
     grants: byRole,
   };
+}
+
+/** Wording edits (not rights): no second approver needed, but every edit is audited. */
+export async function updatePermissionWording(db: Db, ctx: Ctx, key: string, input: { label?: string; description?: string; group?: string }) {
+  const before = await db('iam.permissions').where({ key }).first();
+  if (!before) throw notFound('Permission');
+  await db('iam.permissions').where({ key }).update({
+    label: input.label ?? before.label, description: input.description ?? before.description, group_label: input.group ?? before.group_label,
+  });
+  await audit(db, ctx, { action: 'configure', objectType: 'permission_wording', objectId: key, before: { label: before.label, description: before.description, group: before.group_label }, after: input });
+}
+
+export async function updateRoleWording(db: Db, ctx: Ctx, code: string, input: { name?: string; shortName?: string; description?: string }) {
+  const before = await db('iam.roles').where({ code }).first();
+  if (!before) throw notFound('Role');
+  await db('iam.roles').where({ code }).update({ name: input.name ?? before.name, short_name: input.shortName ?? before.short_name, description: input.description ?? before.description });
+  await audit(db, ctx, { action: 'configure', objectType: 'role_wording', objectId: code, before: { name: before.name, shortName: before.short_name, description: before.description }, after: input });
 }
 
 export interface MatrixChange {
