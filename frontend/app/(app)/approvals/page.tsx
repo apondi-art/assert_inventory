@@ -30,7 +30,7 @@ export default function ApprovalsPage() {
       <PageHeader title="Approvals" description="Requests waiting for you, oldest first." />
       <TabLinks items={[{ label: "Waiting for me", href: "/approvals" }, { label: "My submissions", href: "/approvals/submissions" }]} />
       <div className="mb-3">
-        <SearchableSelect className="sm:w-72" aria-label="Filter by asset transaction" value={type || "all"} onChange={(v) => { setType(v === "all" ? "" : v); setPage(1); }} placeholder="All asset transactions" searchPlaceholder="Search asset transactions…" options={[{ value: "all", label: "All asset transactions" }, ...(types.data ?? []).map((t) => ({ value: t.code, label: t.name }))]} />
+        <SearchableSelect clearable className="sm:max-w-sm" aria-label="Filter by asset transaction" value={type || "all"} onChange={(v) => { setType(v === "all" ? "" : v); setPage(1); }} placeholder="Search asset transactions" options={[{ value: "all", label: "All asset transactions" }, ...(types.data ?? []).map((t) => ({ value: t.code, label: t.name }))]} />
       </div>
       {q.isLoading && <div className="grid gap-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-xl" />)}</div>}
       {q.data?.data.length === 0 && <EmptyState icon={ClipboardCheck} title="You're all caught up" description="Nothing is waiting for your approval." />}

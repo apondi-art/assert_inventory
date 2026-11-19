@@ -49,7 +49,7 @@ export default function DelegationsPage() {
       </ul>
       <FormDialog open={open} onOpenChange={setOpen} title="New delegation" disabled={!f.toUserId || !f.roleCode || f.reason.trim().length < 3}
         onSubmit={async () => { await api.post("/iam/delegations", { ...f, startsAt: new Date(f.startsAt).toISOString(), endsAt: new Date(f.endsAt).toISOString() }); toast.success("Sent for approval"); refresh(); }}>
-        <Field label="Delegate to"><SearchableSelect searchPlaceholder="Search people…" value={f.toUserId} onChange={(v) => setF({ ...f, toUserId: v })} placeholder="Choose a person" options={(users.data?.data ?? []).filter((u: any) => u.id !== me?.user.id).map((u: any) => ({ value: u.id, label: u.full_name }))} /></Field>
+        <Field label="Delegate to"><SearchableSelect value={f.toUserId} onChange={(v) => setF({ ...f, toUserId: v })} placeholder="Choose a person" options={(users.data?.data ?? []).filter((u: any) => u.id !== me?.user.id).map((u: any) => ({ value: u.id, label: u.full_name }))} /></Field>
         <Field label="Role to delegate"><SimpleSelect value={f.roleCode} onChange={(v) => setF({ ...f, roleCode: v })} options={myRoles.map((r) => ({ value: String(r), label: labels.name(String(r)) }))} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="From" htmlFor="d-from"><Input id="d-from" type="datetime-local" value={f.startsAt} onChange={(e) => setF({ ...f, startsAt: e.target.value })} /></Field>

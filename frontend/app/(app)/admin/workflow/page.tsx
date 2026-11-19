@@ -170,7 +170,7 @@ export default function WorkflowsPage() {
           toast.success("Saved as a new version"); qc.invalidateQueries({ queryKey: ["routes"] });
         }}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Asset transaction"><SearchableSelect value={docType} onChange={setDocType} searchPlaceholder="Search asset transactions…" options={(types.data ?? []).map((t) => ({ value: t.code, label: t.name }))} /></Field>
+          <Field label="Asset transaction"><SearchableSelect value={docType} onChange={setDocType} options={(types.data ?? []).map((t) => ({ value: t.code, label: t.name }))} /></Field>
           <Field label="Name of this variation" htmlFor="rn" required hint="Keep the same name to replace it with a new version"><Input id="rn" value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Only when value is at least (KES)" htmlFor="ra" hint="Adds steps for high-value asset transactions"><Input id="ra" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label="Only for department"><SimpleSelect value={dept} onChange={setDept} placeholder="Any department" options={[{ value: "", label: "Any department" }, ...owners.data.map((o) => ({ value: o.id, label: o.name }))]} /></Field>
@@ -186,7 +186,7 @@ export default function WorkflowsPage() {
                 <Button type="button" variant="ghost" size="icon" aria-label="Remove step" onClick={() => setSteps(steps.filter((_, j) => j !== i))} disabled={steps.length === 1}><Trash2 className="size-4" /></Button>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <Field label="Who"><SearchableSelect searchPlaceholder="Search roles…" value={s.roles.split(",")[0]} onChange={(v) => upd(i, { roles: v })} options={labels.options} /></Field>
+                <Field label="Who"><SearchableSelect value={s.roles.split(",")[0]} onChange={(v) => upd(i, { roles: v })} options={labels.options} /></Field>
                 <Field label="From where"><SimpleSelect value={s.scope} onChange={(v) => upd(i, { scope: v })} options={[{ value: "initiator_department", label: "Department that started it" }, { value: "receiving_department", label: "Receiving department" }, { value: "county", label: "County level (AMU)" }]} /></Field>
                 <Field label="Does what"><SimpleSelect value={s.kind} onChange={(v) => upd(i, { kind: v })} options={[{ value: "approve", label: "Approves" }, { value: "endorse", label: "Endorses" }, { value: "accept", label: "Accepts" }, { value: "validate", label: "Checks and posts" }, { value: "statutory_approve", label: "Gives the legal approval" }]} /></Field>
                 <Field label="Time allowed (working hours)"><Input type="number" min={1} value={s.sla} onChange={(e) => upd(i, { sla: Number(e.target.value) })} /></Field>
@@ -202,7 +202,7 @@ export default function WorkflowsPage() {
       </FormDialog>
       <FormDialog open={!!resolve} onOpenChange={(o) => !o && setResolve(null)} title={`Choose an approver for ${resolve?.document_no}`} description="Anyone who started it or already acted on it is not allowed." disabled={!approver || note.trim().length < 3}
         onSubmit={async () => { try { await api.post(`/workflow/exceptions/${resolve.id}/resolve`, { userId: approver, note }); toast.success("Approver chosen"); qc.invalidateQueries({ queryKey: ["exceptions"] }); } catch (e) { toast.error(errorMessage(e)); throw e; } }}>
-        <Field label="Approver"><SearchableSelect searchPlaceholder="Search people…" value={approver} onChange={setApprover} placeholder="Choose a person" options={(users.data?.data ?? []).map((u: any) => ({ value: u.id, label: `${u.full_name}${u.job_title ? ` — ${u.job_title}` : ""}` }))} /></Field>
+        <Field label="Approver"><SearchableSelect value={approver} onChange={setApprover} placeholder="Choose a person" options={(users.data?.data ?? []).map((u: any) => ({ value: u.id, label: `${u.full_name}${u.job_title ? ` — ${u.job_title}` : ""}` }))} /></Field>
         <Field label="Why" htmlFor="why2" required><Input id="why2" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       </FormDialog>
     </>
