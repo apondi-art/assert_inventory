@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { api } from "@/lib/api";
-import { NAV } from "@/lib/nav";
+import { ALL_NAV_ITEMS } from "@/lib/nav";
 import { useAuth } from "@/components/providers/providers";
 
 interface Hit { type: string; id: string; title: string; subtitle?: string; link: string }
@@ -33,7 +33,7 @@ export function CommandPalette() {
     return () => window.removeEventListener("keydown", h);
   }, []);
 
-  const pages = useMemo(() => NAV.flatMap((g) => g.items).filter((i) => !i.perm || canAny(...i.perm)), [canAny]);
+  const pages = useMemo(() => ALL_NAV_ITEMS.filter((i) => !i.perm || canAny(...i.perm)), [canAny]);
   const search = useQuery({
     queryKey: ["search", q],
     queryFn: () => api.get<SearchResult>("/reporting/search", { q }),
@@ -48,7 +48,7 @@ export function CommandPalette() {
   const go = (href: string) => { setOpen(false); setText(""); router.push(href); };
   return (
     <>
-      <Button variant="outline" className="h-9 w-full max-w-sm justify-start gap-2 bg-card text-muted-foreground sm:w-72" onClick={() => setOpen(true)} aria-label="Search (Ctrl K)">
+      <Button variant="outline" className="h-10 w-full max-w-sm justify-start gap-2 bg-card text-muted-foreground" onClick={() => setOpen(true)} aria-label="Search (Ctrl K)">
         <Search className="size-4" />
         <span className="flex-1 text-left text-sm">Search or jump to…</span>
         <kbd className="hidden rounded border bg-muted px-1.5 text-[11px] font-medium sm:inline">Ctrl K</kbd>

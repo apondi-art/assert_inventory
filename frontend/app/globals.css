@@ -182,6 +182,10 @@
     font-feature-settings: "cv11", "ss01";
   }
   /* money and counts line up in columns */
+  /* grid and flex children may shrink below their content width: stops long names from pushing layouts wider than the screen */
+  .grid > *, .flex > * {
+    min-width: 0;
+  }
   .tabular {
     font-variant-numeric: tabular-nums;
   }

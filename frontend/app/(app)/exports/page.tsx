@@ -5,6 +5,7 @@ import { FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
+import { TabLinks } from "@/components/patterns/tab-links";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api, downloadFrom, errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -15,6 +16,7 @@ export default function ExportsPage() {
   return (
     <>
       <PageHeader title="Exports" description="Large exports run in the background. Download links expire after 24 hours." />
+      <TabLinks items={[{ label: "Reports and lists", href: "/reports" }, { label: "My exports", href: "/exports" }]} />
       {q.data?.length === 0 && <EmptyState icon={FileSpreadsheet} title="No background exports" description="Exports over 5,000 rows are prepared in the background and listed here." />}
       <ul className="grid gap-2">
         {q.data?.map((j) => (

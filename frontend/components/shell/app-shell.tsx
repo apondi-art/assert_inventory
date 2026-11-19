@@ -38,18 +38,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <SidebarContent onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
-      <div className="lg:pl-64">
+      <div className="min-w-0 lg:pl-64">
         <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur sm:px-6">
           <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
             <Menu className="size-5" />
           </Button>
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <CommandPalette />
           </div>
           <NotificationBell />
           <UserMenu />
         </header>
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1400px] px-3 py-6 outline-none sm:px-6">
+        <main id="main" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[1400px] px-4 py-6 outline-none sm:px-6 lg:px-8">
           {children}
         </main>
       </div>

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Table2 } from "lucide-react";
 import { PageHeader } from "@/components/patterns/page-header";
+import { TabLinks } from "@/components/patterns/tab-links";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { api } from "@/lib/api";
 import type { DatasetDef } from "@/lib/types";
@@ -16,6 +17,7 @@ export default function ReportsIndex() {
   return (
     <>
       <PageHeader title="Reports and lists" description="Every list in the system can be searched, filtered, saved as a view and exported to Excel, CSV or PDF." />
+      <TabLinks items={[{ label: "Reports and lists", href: "/reports" }, { label: "My exports", href: "/exports" }]} />
       {q.data?.length === 0 && <EmptyState icon={Table2} title="No lists available" description="Your role does not have access to any list yet." />}
       {[...by].map(([module, list]) => (
         <section key={module} className="mb-6">

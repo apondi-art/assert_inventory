@@ -280,7 +280,29 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
       )}
 
       <div className={cn("overflow-hidden rounded-xl border bg-card transition-opacity", result.isFetching && res && "opacity-70")}>
-        <div className="overflow-x-auto">
+        {/* Phones: one card per row (title + the key facts) instead of a sideways-scrolling table */}
+        <ul className="divide-y md:hidden" aria-label="Results">
+          {!res && Array.from({ length: 5 }).map((_, i) => <li key={i} className="p-4"><Skeleton className="mb-2 h-4 w-2/3" /><Skeleton className="h-3 w-1/2" /></li>)}
+          {res?.rows.map((row, i) => {
+            const href = rowHref ? rowHref(row) : d?.link && row.__pk ? d.link.replace("{id}", String(row.__pk)) : null;
+            const [first, ...rest] = shown;
+            const body = (
+              <>
+                <p className="font-medium leading-snug">{first ? renderCell(first, row[first.key]) : null}</p>
+                <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+                  {rest.slice(0, 6).map((c) => (
+                    <div key={c.key} className="min-w-0">
+                      <dt className="text-xs text-muted-foreground">{c.label}</dt>
+                      <dd className="truncate">{renderCell(c, row[c.key])}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </>
+            );
+            return <li key={String(row.__pk ?? i)}>{href ? <button type="button" onClick={() => router.push(href)} className="block w-full px-4 py-3.5 text-left active:bg-muted">{body}</button> : <div className="px-4 py-3.5">{body}</div>}</li>;
+          })}
+        </ul>
+        <div className="hidden overflow-x-auto md:block">
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/60 hover:bg-muted/60">

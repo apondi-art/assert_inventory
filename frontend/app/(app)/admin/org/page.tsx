@@ -27,7 +27,7 @@ function Node({ unit, kids, byParent, depth, onAdd, canAdd }: { unit: OrgUnit; k
         <button className="grid size-5 place-items-center rounded text-muted-foreground" onClick={() => setOpen(!open)} aria-label={open ? "Collapse" : "Expand"} aria-expanded={open} disabled={!kids.length}>
           {kids.length ? <ChevronRight className={cn("size-4 transition-transform", open && "rotate-90")} /> : <span className="size-1.5 rounded-full bg-border" />}
         </button>
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{unit.name}</span>
+        <span className="min-w-0 flex-1 break-words text-sm font-medium leading-snug">{unit.name}</span>
         <code className="hidden text-xs text-muted-foreground sm:inline">{unit.code}</code>
         <span className="hidden rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground sm:inline">{humanize(unit.kind)}</span>
         {unit.is_main_store && <span className="rounded bg-gold-soft px-1.5 py-0.5 text-[11px] text-gold-soft-foreground">Main store</span>}

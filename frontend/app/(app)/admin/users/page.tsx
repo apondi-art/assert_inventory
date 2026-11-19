@@ -46,11 +46,16 @@ export default function UsersPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Full name" htmlFor="u-name" required><Input id="u-name" value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
           <Field label="Email" htmlFor="u-email" required hint="Official County address"><Input id="u-email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
-          <Field label="Job title" htmlFor="u-title"><Input id="u-title" value={f.jobTitle} onChange={(e) => setF({ ...f, jobTitle: e.target.value })} /></Field>
-          <Field label="Personal no." htmlFor="u-pno"><Input id="u-pno" value={f.personalNo} onChange={(e) => setF({ ...f, personalNo: e.target.value })} /></Field>
-          <Field label="Phone" htmlFor="u-phone"><Input id="u-phone" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
-          <Field label="Home department" htmlFor="u-home"><SimpleSelect id="u-home" value={f.homeUnitId} onChange={(v) => setF({ ...f, homeUnitId: v })} options={owners.data.map((o) => ({ value: o.id, label: o.name }))} placeholder="Choose…" /></Field>
         </div>
+        <details className="group rounded-lg border bg-muted/30 px-3 py-2 text-sm">
+          <summary className="cursor-pointer list-none font-medium text-muted-foreground group-open:mb-3">More details (optional)</summary>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Job title" htmlFor="u-title"><Input id="u-title" value={f.jobTitle} onChange={(e) => setF({ ...f, jobTitle: e.target.value })} /></Field>
+            <Field label="Personal no." htmlFor="u-pno"><Input id="u-pno" value={f.personalNo} onChange={(e) => setF({ ...f, personalNo: e.target.value })} /></Field>
+            <Field label="Phone" htmlFor="u-phone"><Input id="u-phone" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+            <Field label="Home department" htmlFor="u-home"><SimpleSelect id="u-home" value={f.homeUnitId} onChange={(v) => setF({ ...f, homeUnitId: v })} options={owners.data.map((o) => ({ value: o.id, label: o.name }))} placeholder="Choose…" /></Field>
+          </div>
+        </details>
         <Field label="Roles and scope" required><RoleEditor value={roles} onChange={setRoles} /></Field>
       </FormDialog>
     </>

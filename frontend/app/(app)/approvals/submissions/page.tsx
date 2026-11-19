@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Inbox } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
+import { TabLinks } from "@/components/patterns/tab-links";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
 import { formatDateTime, formatMoney } from "@/lib/format";
@@ -15,6 +16,7 @@ export default function SubmissionsPage() {
   return (
     <>
       <PageHeader title="My submissions" description="Everything you have sent for approval, and where it is now." />
+      <TabLinks items={[{ label: "Waiting for me", href: "/approvals" }, { label: "My submissions", href: "/approvals/submissions" }]} />
       {q.data?.data.length === 0 && <EmptyState icon={Inbox} title="Nothing submitted yet" description="Documents you submit for approval will appear here." />}
       <ul className="grid gap-2">
         {q.data?.data.map((r) => (

@@ -38,10 +38,10 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader title={`Welcome${first ? `, ${first}` : ""}`} description="What needs your attention today." />
-      {q.isLoading && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>}
+      {q.isLoading && <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>}
       {q.data?.length === 0 && <EmptyState icon={LayoutDashboard} title="Nothing to show yet" description="Dashboards for your role will appear here as registers are loaded." />}
       {numbers.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           {numbers.map((t) => <KpiTile key={t.key} title={t.title} value={t.value ?? "—"} hint={t.hint} href={t.link} tone={t.key === "overdue_approvals" && Number(t.value) > 0 ? "danger" : t.value === "Intact" ? "success" : t.value === "BROKEN" ? "danger" : undefined} />)}
         </div>
       )}

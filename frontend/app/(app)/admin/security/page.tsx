@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { KpiTile } from "@/components/patterns/kpi-tile";
 import { PageHeader } from "@/components/patterns/page-header";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useAuth } from "@/components/providers/providers";
@@ -21,16 +21,18 @@ export default function SecurityPage() {
         {t("failed_logins") && <KpiTile title="Failed sign-ins (24 h)" value={t("failed_logins").value} />}
         {t("pending_matrix") && <KpiTile title="Permission changes awaiting review" value={t("pending_matrix").value} href="/admin/permissions" />}
       </div>
-      <section className="overflow-hidden rounded-xl border bg-card">
-        <h2 className="border-b px-4 py-3 text-sm font-medium">Recent failed sign-ins</h2>
-        <Table>
-          <TableHeader><TableRow><TableHead>When</TableHead><TableHead>IP</TableHead><TableHead>Account</TableHead><TableHead>Detail</TableHead></TableRow></TableHeader>
-          <TableBody>
-            {fails.data?.data.length === 0 && <TableRow><TableCell colSpan={4} className="py-8 text-center text-muted-foreground">No failed sign-ins recorded.</TableCell></TableRow>}
-            {fails.data?.data.map((r: any, i: number) => <TableRow key={i}><TableCell>{formatDateTime(r.occurred_at)}</TableCell><TableCell>{r.ip}</TableCell><TableCell>{r.after?.email ?? r.object_id ?? "—"}</TableCell><TableCell>{r.reason}</TableCell></TableRow>)}
-          </TableBody>
-        </Table>
-      </section>
+      <h2 className="mb-2 text-sm font-medium">Recent failed sign-ins</h2>
+      <ResponsiveTable
+        rows={fails.data?.data ?? []}
+        rowKey={(r: any) => `${r.occurred_at}-${r.ip}-${r.object_id}`}
+        empty="No failed sign-ins recorded."
+        columns={[
+          { key: "when", label: "When", primary: true, render: (r: any) => formatDateTime(r.occurred_at) },
+          { key: "ip", label: "IP address", render: (r: any) => r.ip ?? "—" },
+          { key: "acct", label: "Account", render: (r: any) => r.after?.email ?? r.object_id ?? "—" },
+          { key: "why", label: "Detail", render: (r: any) => r.reason ?? "—" },
+        ]}
+      />
     </>
   );
 }

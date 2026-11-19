@@ -1,66 +1,83 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NAV } from "@/lib/nav";
+import { useState } from "react";
+import { NAV_GROUPS, NAV_MAIN, type NavItem } from "@/lib/nav";
 import { useAuth } from "@/components/providers/providers";
 import { cn } from "@/lib/utils";
 
-function isActive(pathname: string, href: string) {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(href + "/");
-}
+const matches = (pathname: string, href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/"));
 
-/** Longest matching href wins so "/approvals/submissions" does not also light up "/approvals". */
-function activeHref(pathname: string, hrefs: string[]) {
-  return hrefs.filter((h) => isActive(pathname, h)).sort((a, b) => b.length - a.length)[0];
+function NavLink({ item, active, onNavigate }: { item: NavItem; active: boolean; onNavigate?: () => void }) {
+  return (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+        "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring",
+        active ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground" : "text-sidebar-foreground/90",
+      )}
+    >
+      {active && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r bg-sidebar-primary" />}
+      <item.icon className={cn("size-[18px] shrink-0", active ? "text-sidebar-primary" : "text-sidebar-muted")} aria-hidden />
+      <span className="truncate">{item.label}</span>
+    </Link>
+  );
 }
 
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { canAny } = useAuth();
-  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.perm || canAny(...i.perm)) })).filter((g) => g.items.length);
-  const current = activeHref(pathname, groups.flatMap((g) => g.items.map((i) => i.href)));
+  const visible = (i: NavItem) => !i.perm || canAny(...i.perm);
+  const isActive = (i: NavItem) => matches(pathname, i.href) || !!i.also?.some((a) => matches(pathname, a));
+  const main = NAV_MAIN.filter(visible);
+  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length);
+  const [manual, setManual] = useState<Record<string, boolean>>({});
+
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
-      <Link href="/" onClick={onNavigate} className="flex items-center gap-3 border-b border-sidebar-border px-4 py-4">
-        <img src="/crest.png" alt="" width={38} height={38} className="size-[38px] rounded-full bg-white/95 p-0.5" />
+      <Link href="/" onClick={onNavigate} className="flex items-center gap-3 border-b border-sidebar-border py-4 pl-4 pr-14">
+        <img src="/crest.png" alt="" width={38} height={38} className="size-[38px] shrink-0 rounded-full bg-white/95 p-0.5" />
         <span className="min-w-0 leading-tight">
           <span className="block truncate text-sm font-semibold">County Government of Kisumu</span>
           <span className="block truncate text-xs text-sidebar-muted">Asset Register</span>
         </span>
       </Link>
-      <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-4">
-        {groups.map((g) => (
-          <div key={g.label} className="mb-5">
-            <p className="px-2 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-sidebar-muted">{g.label}</p>
-            <ul className="grid gap-0.5">
-              {g.items.map((i) => {
-                const active = current === i.href;
-                return (
-                  <li key={i.href}>
-                    <Link
-                      href={i.href}
-                      onClick={onNavigate}
-                      aria-current={active ? "page" : undefined}
-                      className={cn(
-                        "relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors",
-                        "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring",
-                        active ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground" : "text-sidebar-foreground/90",
-                      )}
-                    >
-                      {active && <span aria-hidden className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-sidebar-primary" />}
-                      <i.icon className={cn("size-4 shrink-0", active ? "text-sidebar-primary" : "text-sidebar-muted")} aria-hidden />
-                      <span className="truncate">{i.label}</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+      <nav aria-label="Main" className="flex-1 overflow-y-auto overscroll-contain px-3 py-4">
+        <ul className="grid gap-0.5">
+          {main.map((i) => <li key={i.href}><NavLink item={i} active={isActive(i)} onNavigate={onNavigate} /></li>)}
+        </ul>
+        <div className="my-4 h-px bg-sidebar-border" />
+        <ul className="grid gap-1">
+          {groups.map((g) => {
+            const hasActive = g.items.some(isActive);
+            const open = manual[g.label] ?? hasActive;
+            return (
+              <li key={g.label}>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => setManual((m) => ({ ...m, [g.label]: !open }))}
+                  className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/90 hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring"
+                >
+                  <g.icon className={cn("size-[18px] shrink-0", hasActive ? "text-sidebar-primary" : "text-sidebar-muted")} aria-hidden />
+                  <span className="flex-1 truncate text-left font-medium">{g.label}</span>
+                  <ChevronDown className={cn("size-4 shrink-0 text-sidebar-muted transition-transform", open && "rotate-180")} aria-hidden />
+                </button>
+                {open && (
+                  <ul className="ml-[22px] mt-0.5 grid gap-0.5 border-l border-sidebar-border pl-2">
+                    {g.items.map((i) => <li key={i.href}><NavLink item={i} active={isActive(i)} onNavigate={onNavigate} /></li>)}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </nav>
-      <p className="border-t border-sidebar-border px-4 py-3 text-[11px] text-sidebar-muted">Harbour of Prosperity</p>
     </div>
   );
 }

@@ -24,15 +24,17 @@ export default function SettingsPage() {
           <ul className="grid gap-1.5 text-sm">{me.user.roles.map((r, i) => <li key={i}>{ROLES[r.role]?.name ?? r.role}{r.actingForName && <span className="text-muted-foreground"> — acting for {r.actingForName}</span>}</li>)}</ul>
         </section>
         <section className="rounded-xl border bg-card p-5">
-          <h2 className="mb-3 text-sm font-medium">Notifications</h2>
-          <ul className="grid gap-3">
-            {prefs.data?.map((p) => (
-              <li key={p.eventType} className="flex items-center gap-3 text-sm">
-                <span className="flex-1">{p.description}{p.mandatory && <span className="ml-1 text-xs text-muted-foreground">(always on)</span>}</span>
-                <label className="flex items-center gap-1.5 text-xs text-muted-foreground">Email <Switch aria-label={`${p.description} email`} checked={p.email} disabled={p.mandatory} onCheckedChange={async (c) => { await api.put(`/notifications/preferences/${p.eventType}`, { inApp: p.inApp, email: c }); qc.invalidateQueries({ queryKey: ["prefs"] }); }} /></label>
+          <h2 className="text-sm font-medium">Email notifications</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Choose which optional updates reach your inbox.</p>
+          <ul className="mt-4 divide-y">
+            {prefs.data?.filter((p) => !p.mandatory).map((p) => (
+              <li key={p.eventType} className="flex items-center gap-3 py-3 text-sm">
+                <span className="flex-1">{p.description}</span>
+                <Switch aria-label={`${p.description} by email`} checked={p.email} onCheckedChange={async (c) => { await api.put(`/notifications/preferences/${p.eventType}`, { inApp: p.inApp, email: c }); qc.invalidateQueries({ queryKey: ["prefs"] }); }} />
               </li>
             ))}
           </ul>
+          <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">Approvals, security alerts and deadlines ({prefs.data?.filter((p) => p.mandatory).length ?? 0} kinds) are always on, so nothing important is missed.</p>
         </section>
       </div>
     </>
