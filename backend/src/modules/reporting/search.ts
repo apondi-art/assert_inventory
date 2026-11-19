@@ -49,6 +49,22 @@ export function registerPlatformSearch(): void {
     },
   });
   registerSearchProvider({
+    type: 'workflow', label: 'Workflows (asset transactions)', permission: 'workflow.route.view',
+    async search(db, _ctx, q, limit) {
+      const rows = await db('workflow.document_type').where((w) => w.whereRaw(`name ILIKE ?`, [like(q)]).orWhereRaw(`description ILIKE ?`, [like(q)]).orWhereRaw('similarity(name, ?) > 0.3', [q]))
+        .orderByRaw('similarity(name, ?) DESC', [q]).limit(limit).select('code', 'name', 'group_label', 'description');
+      return (rows as any[]).map((r) => ({ type: 'workflow', id: r.code, title: r.name, subtitle: r.group_label ?? undefined, link: `/admin/workflow?open=${r.code}` }));
+    },
+  });
+  registerSearchProvider({
+    type: 'role', label: 'Roles', permission: 'iam.matrix.view',
+    async search(db, _ctx, q, limit) {
+      const rows = await db('iam.roles').where((w) => w.whereRaw(`name ILIKE ?`, [like(q)]).orWhereRaw(`short_name ILIKE ?`, [like(q)]).orWhereRaw(`description ILIKE ?`, [like(q)]))
+        .limit(limit).select('code', 'name', 'description');
+      return (rows as any[]).map((r) => ({ type: 'role', id: r.code, title: r.name, subtitle: r.description, link: `/admin/permissions/${r.code}` }));
+    },
+  });
+  registerSearchProvider({
     type: 'approval', label: 'Documents and approvals', permission: 'workflow.queue.view',
     async search(db, ctx, q, limit) {
       const rows = await db('workflow.instance as i').where((w) => w.where('i.initiator_id', ctx.user.id).orWhereRaw(`EXISTS (SELECT 1 FROM workflow.action a WHERE a.instance_id = i.id AND a.user_id = ?)`, [ctx.user.id])

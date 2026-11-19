@@ -215,6 +215,20 @@ describe('search, views, dashboard', () => {
     expect(d.body.groups.find((g: { type: string }) => g.type === 'user')).toBeUndefined();
   });
 
+  it('finds workflows and roles by name or description, for roles allowed to see them', async () => {
+    const a = await loginAs(DEMO.hamu);
+    const r = await a.get('/api/v1/reporting/search?q=disposal');
+    const wf = r.body.groups.find((g: { type: string }) => g.type === 'workflow');
+    expect(wf.hits.map((h: { title: string }) => h.title)).toContain('Dispose of an asset');
+    expect(wf.hits.find((h: { id: string }) => h.id === 'DSP').link).toBe('/admin/workflow?open=DSP');
+    const byDesc = await a.get('/api/v1/reporting/search?q=depreciation');
+    expect(byDesc.body.groups.find((g: { type: string }) => g.type === 'workflow').hits.length).toBeGreaterThan(1);
+    const roles = await a.get('/api/v1/reporting/search?q=accounting');
+    expect(roles.body.groups.find((g: { type: string }) => g.type === 'role').hits.map((h: { id: string }) => h.id)).toContain('DACO');
+    const daso = await loginAs(DEMO.dasoHealth);
+    expect((await daso.get('/api/v1/reporting/search?q=disposal')).body.groups.find((g: { type: string }) => g.type === 'workflow')).toBeUndefined();
+  });
+
   it('saved views: personal, department and county visibility with permission checks', async () => {
     const daso = await loginAs(DEMO.dasoHealth);
     const def = { filters: [{ field: 'status', op: 'eq', value: 'active' }], sort: [{ field: 'full_name', dir: 'asc' }] };

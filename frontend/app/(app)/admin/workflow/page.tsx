@@ -3,7 +3,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronDown, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,7 +29,7 @@ interface Route { id: string; document_type: string; name: string; version: numb
 interface StepDraft { name: string; roles: string; scope: string; kind: string; sla: number; canReturn: boolean; esign: boolean }
 const blank = (): StepDraft => ({ name: "", roles: "DACO", scope: "initiator_department", kind: "approve", sla: 48, canReturn: true, esign: true });
 
-export default function WorkflowsPage() {
+function WorkflowsPage() {
   const { can } = useAuth();
   const qc = useQueryClient();
   const labels = useRoleLabels();
@@ -39,7 +40,9 @@ export default function WorkflowsPage() {
   const exceptions = useQuery({ queryKey: ["exceptions"], queryFn: () => api.get<any[]>("/workflow/exceptions"), enabled: can("workflow.exception.view") });
   const users = useQuery({ queryKey: ["users-pick"], queryFn: () => api.get<any>("/users", { pageSize: 200, status: "active" }), enabled: can("workflow.exception.resolve") });
 
-  const [open, setOpen] = useState<string | null>(null);
+  const params = useSearchParams();
+  const [open, setOpen] = useState<string | null>(params.get("open"));
+  useEffect(() => { const o = params.get("open"); if (o) setOpen(o); }, [params]);
   const focusRef = useFocusOpen(open);
   const [search, setSearch] = useState("");
   const [dlg, setDlg] = useState(false);
@@ -206,5 +209,13 @@ export default function WorkflowsPage() {
         <Field label="Why" htmlFor="why2" required><Input id="why2" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       </FormDialog>
     </>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense>
+      <WorkflowsPage />
+    </Suspense>
   );
 }
