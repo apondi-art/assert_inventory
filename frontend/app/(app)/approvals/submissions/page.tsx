@@ -1,0 +1,36 @@
+"use client";
+
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { Inbox } from "lucide-react";
+import { EmptyState } from "@/components/patterns/empty-state";
+import { PageHeader } from "@/components/patterns/page-header";
+import { StatusBadge } from "@/components/patterns/status-badge";
+import { api } from "@/lib/api";
+import { formatDateTime, formatMoney } from "@/lib/format";
+import type { Page } from "@/lib/types";
+
+export default function SubmissionsPage() {
+  const q = useQuery({ queryKey: ["submissions"], queryFn: () => api.get<Page<any>>("/workflow/submissions", { pageSize: 50 }) });
+  return (
+    <>
+      <PageHeader title="My submissions" description="Everything you have sent for approval, and where it is now." />
+      {q.data?.data.length === 0 && <EmptyState icon={Inbox} title="Nothing submitted yet" description="Documents you submit for approval will appear here." />}
+      <ul className="grid gap-2">
+        {q.data?.data.map((r) => (
+          <li key={r.id}>
+            <Link href={`/approvals/${r.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border bg-card px-4 py-3 transition-shadow hover:shadow-md">
+              <span className="grid size-10 place-items-center rounded-lg bg-accent text-xs font-semibold text-accent-foreground">{r.document_type}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{r.document_no ?? r.title}</p>
+                <p className="truncate text-sm text-muted-foreground">Submitted {formatDateTime(r.started_at)}{r.post_error ? ` · ${r.post_error}` : ""}</p>
+              </div>
+              {r.amount && <span className="tabular text-sm">KES {formatMoney(r.amount)}</span>}
+              <StatusBadge status={r.state} />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
