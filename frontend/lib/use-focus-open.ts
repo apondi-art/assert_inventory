@@ -7,14 +7,14 @@ import { useCallback, useEffect, useRef } from "react";
  * Short items are centred in the window; tall ones are lined up under the top bar so their header stays visible.
  * Runs after layout settles (the previously open item collapsing moves things).
  */
-export function useFocusOpen(openKey: string | null) {
+export function useFocusOpen(openKey: string | null, ready = true) {
   const refs = useRef(new Map<string, HTMLElement>());
   const register = useCallback((key: string) => (el: HTMLElement | null) => {
     if (el) refs.current.set(key, el);
     else refs.current.delete(key);
   }, []);
   useEffect(() => {
-    if (!openKey) return;
+    if (!openKey || !ready) return;
     const el = refs.current.get(openKey);
     if (!el) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -27,6 +27,6 @@ export function useFocusOpen(openKey: string | null) {
       });
     });
     return () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); };
-  }, [openKey]);
+  }, [openKey, ready]);
   return register;
 }

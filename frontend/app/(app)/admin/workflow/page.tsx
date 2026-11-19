@@ -43,7 +43,7 @@ function WorkflowsPage() {
   const params = useSearchParams();
   const [open, setOpen] = useState<string | null>(params.get("open"));
   useEffect(() => { const o = params.get("open"); if (o) setOpen(o); }, [params]);
-  const focusRef = useFocusOpen(open);
+  const focusRef = useFocusOpen(open, !!types.data && !!routes.data);
   const [search, setSearch] = useState("");
   const [dlg, setDlg] = useState(false);
   const [name, setName] = useState("");
