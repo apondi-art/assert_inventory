@@ -1,0 +1,11 @@
+# ADR 0001 — Platform decisions (2026-11-19)
+- **Restructure KatIMS in place**; legacy KatIMS code is preserved at tag `katims-legacy`.
+- **One image, env-only config**, provider-agnostic (hosting undecided; Kenya residency favours County DC). Fly/Codespaces = demo.
+- **PostgreSQL does the heavy lifting**: RLS, append-only triggers, pg-boss queue (no Redis), pg_trgm search, PostGIS for Developer B.
+- **Single org-unit table** with a `kind` column instead of eight tables (same tree, one query, easier moves).
+- **Permission matrix is data**; keys are code. PR #1 `canX()` helpers kept as wrappers.
+- **Money**: decimal strings, `numeric(18,2)`, HALF_UP (supersedes PR #1 "integer KES").
+- **Errors**: RFC 7807 with legacy `error`/`code` kept.
+- **UI**: shadcn base-nova on Base UI; palette from kisumu.go.ke tuned to WCAG 2.1 AA, enforced by `npm run check:contrast`.
+- **No monorepo move**: keep `backend/` and `frontend/` so merged CI and branches stay valid.
+- **Not yet built (Release 2 / later)**: report builder + scheduled reports, WebAuthn, OIDC SSO, offline device registration, import round-trip amendments (`amend` hook defined), IFMIS CSV export (needs chart-of-accounts mapping), ZAP in CI.

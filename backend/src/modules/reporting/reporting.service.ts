@@ -2,7 +2,6 @@ import type { Ctx } from '../../platform/context.js';
 import type { Db } from '../../platform/db.js';
 import { AppError, ErrorCode, badRequest, forbidden, notFound } from '../../platform/errors.js';
 import { can, scopeFor } from '../iam/permissions.js';
-import { audit } from '../audit/audit.service.js';
 import { notify } from '../notifications/notifications.service.js';
 import { enqueue } from '../../platform/jobs.js';
 import { storeGenerated } from '../files/files.service.js';

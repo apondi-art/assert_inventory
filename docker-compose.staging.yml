@@ -1,61 +1,39 @@
-name: katims-staging
+# Staging / small production: the same image, real secrets from the environment, no demo data.
+#   cp .env.example .env   # edit secrets
+#   docker compose -f docker-compose.staging.yml --env-file .env up -d
+name: kisumu-iamrs-staging
 
 services:
-
   db:
-    image: postgres:16-alpine
+    image: postgis/postgis:16-3.4
     restart: always
     environment:
-      POSTGRES_USER: katims_user
-      POSTGRES_PASSWORD: katims_pass
-      POSTGRES_DB: katims_staging
+      POSTGRES_USER: ${POSTGRES_USER:-iamrs}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-iamrs}
     volumes:
-      - db_staging_data:/var/lib/postgresql/data
+      - db_staging:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U katims_user -d katims_staging"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-iamrs}"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
 
-  backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+  app:
+    image: ${IAMRS_IMAGE:?set IAMRS_IMAGE, e.g. ghcr.io/<org>/kisumu-iamrs:latest}
     restart: always
-    env_file:
-      - .env.staging
-    ports:
-      - "5000:5000"
-    volumes:
-      - uploads_staging:/app/uploads
     depends_on:
       db:
         condition: service_healthy
-
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-      args:
-        NEXT_PUBLIC_BACKEND_URL: http://staging.katims.com:5000
-    restart: always
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-iamrs}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-iamrs}
+      SEED: ${SEED:-reference}
+    volumes:
+      - uploads_staging:/data/uploads
     ports:
       - "3000:3000"
-    depends_on:
-      - backend
-
-  worker:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    restart: always
-    env_file:
-      - .env.staging
-    command: ["node", "run_jobs.cjs"]
-    depends_on:
-      db:
-        condition: service_healthy
 
 volumes:
-  db_staging_data:
+  db_staging:
   uploads_staging:

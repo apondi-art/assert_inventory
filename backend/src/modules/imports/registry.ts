@@ -136,9 +136,9 @@ export function parseDateCell(v: unknown): string | null {
   const s = String(v).trim();
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
   if (m) return fmt(+m[1]!, +m[2]!, +m[3]!);
-  m = /^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})$/.exec(s);
+  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(s);
   if (m) return fmt(+m[3]! < 100 ? 2000 + +m[3]! : +m[3]!, +m[2]!, +m[1]!); // Kenya: day first
-  m = /^(\d{1,2})[ \-]([A-Za-z]{3})[a-z]*[ \-,]+(\d{4})$/.exec(s);
+  m = /^(\d{1,2})[ -]([A-Za-z]{3})[a-z]*[ \-,]+(\d{4})$/.exec(s);
   if (m && MONTHS.includes(m[2]!.toLowerCase())) return fmt(+m[3]!, MONTHS.indexOf(m[2]!.toLowerCase()) + 1, +m[1]!);
   if (/^\d{4}$/.test(s)) return `${s}-01-01`; // a bare year (year of purchase) is kept as 1 January
   return null;

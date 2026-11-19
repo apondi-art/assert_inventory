@@ -15,12 +15,27 @@ import { startJobs, stopJobs } from './platform/jobs.js';
 
 process.on('unhandledRejection', (reason) => logger.error({ reason }, 'unhandled rejection'));
 
+/** The database container may still be starting (compose, Fly, Kubernetes): retry instead of crashing. */
+async function waitForDb(): Promise<void> {
+  for (let i = 1; ; i++) {
+    try {
+      await db.raw('select 1');
+      return;
+    } catch (err) {
+      if (i >= 30) throw err;
+      logger.warn({ attempt: i }, 'database not ready, retrying…');
+      await new Promise((r) => setTimeout(r, Math.min(1000 * i, 5000)));
+    }
+  }
+}
+
 export async function bootstrap(): Promise<void> {
   registerPlatformDatasets();
   registerPlatformSearch();
   registerPlatformTiles();
   registerPlatformImporters();
   const c = config();
+  await waitForDb();
   if (c.MIGRATE_ON_START) {
     const applied = await migrateLatest(db);
     if (applied.length) logger.info({ applied }, 'migrations applied');

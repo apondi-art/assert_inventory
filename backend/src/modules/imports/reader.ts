@@ -32,7 +32,7 @@ function cellValue(v: unknown): unknown {
     return JSON.stringify(v);
   }
   if (typeof v === 'string') {
-    const t = v.replace(/ /g, ' ').trim();
+    const t = v.replace(/\u00a0/g, ' ').trim();
     return t === '' ? null : t;
   }
   return v;
@@ -143,7 +143,7 @@ export function readCsv(buf: Buffer, name: string): RawSheet[] {
   // UTF-8 (with/without BOM) or Windows-1252
   let text = buf.toString('utf8');
   if (text.includes('�')) text = new TextDecoder('windows-1252').decode(buf);
-  text = text.replace(/^﻿/, '');
+  text = text.replace(/^\uFEFF/, '');
   const firstLine = text.split(/\r?\n/, 1)[0] ?? '';
   const counts: [string, number][] = [[',', 0], [';', 0], ['\t', 0]].map(([d]) => [d as string, firstLine.split(d as string).length]);
   const delimiter = counts.sort((a, b) => b[1] - a[1])[0]![0];

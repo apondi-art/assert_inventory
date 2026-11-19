@@ -4,7 +4,7 @@ import tseslint from 'typescript-eslint';
 export default tseslint.config(
   {
     // Configuration for all files, including JavaScript config files
-    ignores: ['dist/', 'node_modules/', 'seeds/', 'knexfile.cjs'],
+    ignores: ['dist/', 'node_modules/', 'assets/'],
   },
   eslint.configs.recommended, // Basic ESLint recommended rules for all files
   {
@@ -47,6 +47,11 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-call': 'off',
       '@typescript-eslint/no-unnecessary-type-assertion': 'off',
       '@typescript-eslint/require-await': 'off',
+      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: false }],
+      '@typescript-eslint/restrict-template-expressions': 'off',
+      '@typescript-eslint/no-base-to-string': 'off',
+      '@typescript-eslint/no-redundant-type-constituents': 'off',
+      '@typescript-eslint/no-unsafe-enum-comparison': 'off',
     },
   }
 );

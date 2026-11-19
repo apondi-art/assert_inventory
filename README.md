@@ -1,92 +1,34 @@
-# KatIMS - Kathrineberg Information Management System
+# Kisumu County Integrated Asset Register & Management System (CGK-IAMRS)
 
-KatIMS is a modern, containerized web application designed for managing municipal information, including staff, departments, and user roles. It features a Next.js frontend, a Node.js/Express backend, a PostgreSQL database, and an Nginx reverse proxy.
+One modular monolith: a REST API (Express + PostgreSQL), a web app (Next.js + shadcn on Base UI) and a background
+worker, shipped as **one container image** that runs anywhere from environment variables.
 
-## Tech Stack
-
-- **Frontend**: Next.js, React, Tailwind CSS
-- **Backend**: Node.js, Express.js, Knex.js
-- **Database**: PostgreSQL
-- **Containerization**: Docker, Docker Compose
-- **Reverse Proxy**: Nginx
-
----
-
-## Project Structure
-
+```bash
+docker compose up --build        # → http://localhost:3000   (mail inbox: http://localhost:8025)
+bash scripts/demo-credentials.sh # demo logins, one per role (password Demo@Kisumu#2026)
 ```
-.
-├── backend/        # Node.js REST API
-├── docker-compose.yml # Docker orchestrator
-├── docs/           # Additional documentation
-├── frontend/       # Next.js web application
-└── nginx/          # Nginx configuration
+GitHub Codespaces: open the repo — the dev container runs the same command and forwards the ports.
+
+## What is in the box (Developer A: platform & security)
+| Area | Where | What it gives modules B and C |
+|---|---|---|
+| Users, roles, permissions | `backend/src/modules/iam` | 15 roles, permission catalogue, DB-stored role matrix with maker-checker changes, scope (department / store / own), delegation, TOTP MFA, step-up, sessions, lockout, access reviews |
+| Master data | `modules/core` | Org tree, code tables, financial years/periods (open / soft-closed / closed), gap-free number series, SLA calendar |
+| Approval workflow | `modules/workflow` | One engine: routes as data (versioned), SoD, parallel steps, SLAs + escalation, e-signature, posting with rollback to last approver |
+| Audit & notifications | `modules/audit`, `modules/notifications` | Hash-chained append-only audit, in-app + email notifications with templates |
+| Query engine & exports | `modules/reporting` | Register a *dataset* → filters, search, as-at, grouping, saved views, CSV/Excel/PDF, background exports, Treasury template fill, global search, dashboards |
+| Bulk import | `modules/imports` | Messy-workbook reader, mapping, dry-run, error reports, all-or-nothing batches, rollback |
+| Files | `modules/files` | Encrypted storage (S3 or disk), magic-byte checks, versioned attachments |
+| UI | `frontend` | App shell, DataList, approval timeline, step-up dialog, admin screens, County palette (WCAG AA, checked in CI) |
+
+Developers B and C: read **docs/DEVELOPING-MODULES.md** and copy `backend/src/modules/_template/example.ts`.
+
+## Everyday commands
+```bash
+# database for tests/dev (any Postgres with PostGIS works)
+docker run -d --name iamrs-pg -e POSTGRES_USER=iamrs -e POSTGRES_PASSWORD=iamrs -e POSTGRES_DB=iamrs_test -p 5433:5432 postgis/postgis:16-3.4
+cd backend && npm ci && npm test            # 98 tests
+cd backend && npm run db:reset && npm run dev   # API on :4000 with demo data
+cd frontend && npm ci && npm run dev        # web on :3000, proxies /api to :4000
 ```
-
----
-
-## Getting Started (Docker - Recommended)
-
-This is the recommended way to run the project for development. The Docker setup is self-contained and handles all service connections automatically.
-
-### Prerequisites
-
-- Docker
-- Docker Compose
-
-### Setup
-
-1.  **Clone the repository**
-
-2.  **Configure Environment Variables**:
-    -   Copy `backend/.env.example` to `backend/.env`.
-    -   Fill in the required values, especially for `ADMIN_PASSWORD` and your mail server configuration.
-
-3.  **Build and Run**:
-    ```bash
-    docker-compose up -d --build
-    ```
-    This command will build the images for the frontend and backend, and start all the services in the background.
-
-### Accessing the Application
-
-Once the services are running, you can access them at the following URLs:
-
--   **Main Application**: [http://localhost](http://localhost)
--   **Backend API (via proxy)**: [http://localhost/api](http://localhost/api)
-
-The first time you run the application, a default admin user will be created using the credentials you provided in `backend/.env`.
-
-### Useful Docker Commands
-
--   **View Logs**:
-    ```bash
-    docker-compose logs -f <service_name>
-    # e.g., docker-compose logs -f frontend
-    ```
-
--   **Stop Services**:
-    ```bash
-    docker-compose down
-    ```
-
--   **Reset Database**:
-    To completely reset the database, stop the services and remove the Docker volume.
-    ```bash
-    docker-compose down
-    docker volume rm katims_postgres_data
-    ```
-
----
-
-## Local Development (Without Docker)
-
-For developers who prefer to run services locally without Docker.
-
-This setup requires running the frontend and backend servers separately and ensuring they can communicate with each other and a local PostgreSQL instance.
-
-For detailed instructions, please see the documentation in the respective service directories:
-
--   [**Backend Local Development Guide**](./backend/README.md)
--   [**Frontend Local Development Guide**](./frontend/README.md)
-
+Docs: `docs/ARCHITECTURE.md` · `docs/DEVELOPING-MODULES.md` · `docs/OPERATIONS.md` · `docs/SECURITY.md` · `docs/DEMO.md` · `docs/adr/` · `deploy/README.md` · API reference at `/api/docs`.

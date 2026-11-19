@@ -1,0 +1,22 @@
+# Render blueprint (render.com): web service from the Dockerfile + managed Postgres.
+# PostGIS is available on Render Postgres: run  CREATE EXTENSION postgis;  once if the migration cannot.
+services:
+  - type: web
+    name: kisumu-iamrs
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    disk: { name: data, mountPath: /data, sizeGB: 5 }
+    envVars:
+      - { key: DATABASE_URL, fromDatabase: { name: iamrs-db, property: connectionString } }
+      - { key: SESSION_SECRET, generateValue: true }
+      - { key: QR_HMAC_SECRET, generateValue: true }
+      - { key: FIELD_ENCRYPTION_KEY, generateValue: true }
+      - { key: APP_URL, sync: false }
+      - { key: ADMIN_EMAIL, sync: false }
+      - { key: ADMIN_PASSWORD, sync: false }
+      - { key: MIGRATE_ON_START, value: "true" }
+      - { key: DB_SSL, value: "true" }
+databases:
+  - name: iamrs-db
+    plan: basic-1gb

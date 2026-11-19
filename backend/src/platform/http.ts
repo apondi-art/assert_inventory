@@ -127,6 +127,7 @@ export interface RouteDoc {
 }
 export const routeDocs: RouteDoc[] = [];
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const anyObj = z.object({}).passthrough();
 
 export function route<B extends ZodType = typeof anyObj, Q extends ZodType = typeof anyObj, P extends ZodType = typeof anyObj>(
