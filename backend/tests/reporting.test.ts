@@ -86,7 +86,19 @@ describe('universal query', () => {
     expect(presetRange('this_fy', new Date('2026-11-19T10:00:00Z'))).toEqual(['2026-07-01', '2027-06-30']);
     expect(presetRange('last_fy', new Date('2026-11-19T10:00:00Z'))).toEqual(['2025-07-01', '2026-06-30']);
     expect(presetRange('this_month', new Date('2026-11-19T10:00:00Z'))).toEqual(['2026-11-01', '2026-11-30']);
+    // financial-year quarters (July–June): 19 Nov 2026 is in Q2 (Oct–Dec) of 2026-27
     expect(presetRange('this_quarter', new Date('2026-11-19T10:00:00Z'))).toEqual(['2026-10-01', '2026-12-31']);
+    expect(presetRange('last_quarter', new Date('2026-11-19T10:00:00Z'))).toEqual(['2026-07-01', '2026-09-30']);
+    expect(presetRange('this_quarter', new Date('2026-08-05T10:00:00Z'))).toEqual(['2026-07-01', '2026-09-30']); // Q1; a calendar quarter would give Jul–Sep too, but...
+    expect(presetRange('this_quarter', new Date('2027-02-10T10:00:00Z'))).toEqual(['2027-01-01', '2027-03-31']); // Q3
+    expect(presetRange('this_quarter', new Date('2027-05-10T10:00:00Z'))).toEqual(['2027-04-01', '2027-06-30']); // Q4
+    expect(presetRange('last_quarter', new Date('2026-07-10T10:00:00Z'))).toEqual(['2026-04-01', '2026-06-30']); // Q1 → previous year's Q4
+    expect(presetRange('fy:2025')).toEqual(['2025-07-01', '2026-06-30']);
+    expect(presetRange('fyq:2026:1')).toEqual(['2026-07-01', '2026-09-30']);
+    expect(presetRange('fyq:2026:2')).toEqual(['2026-10-01', '2026-12-31']);
+    expect(presetRange('fyq:2026:3')).toEqual(['2027-01-01', '2027-03-31']);
+    expect(presetRange('fyq:2026:4')).toEqual(['2027-04-01', '2027-06-30']);
+    expect(() => presetRange('fyq:2026:5')).toThrow();
   });
 });
 

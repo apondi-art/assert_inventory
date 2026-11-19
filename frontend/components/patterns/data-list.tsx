@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { PeriodPicker, periodLabel } from "@/components/patterns/period-picker";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { ApiError, api, downloadFrom, errorMessage, request } from "@/lib/api";
 import { formatDate, formatDateTime, formatMoney, formatNumber, humanize } from "@/lib/format";
@@ -25,15 +26,10 @@ import { cn } from "@/lib/utils";
 
 const OP_LABELS: Record<string, string> = {
   eq: "is", ne: "is not", contains: "contains", starts_with: "starts with", in: "is any of", not_in: "is none of", empty: "is empty", not_empty: "is not empty",
-  "<": "less than", "<=": "at most", ">": "more than", ">=": "at least", between: "between", on: "on", before: "before", after: "after", preset: "in period",
+  "<": "less than", "<=": "at most", ">": "more than", ">=": "at least", between: "between", on: "on", before: "before", after: "after", preset: "in a period (month, quarter, year)",
 };
-const PRESETS = [
-  ["today", "Today"], ["this_week", "This week"], ["this_month", "This month"], ["last_month", "Last month"], ["this_quarter", "This quarter"],
-  ["this_fy", "This financial year"], ["last_fy", "Last financial year"], ["last_30", "Last 30 days"], ["last_90", "Last 90 days"],
-].map(([value, label]) => ({ value: value!, label: label! }));
-
 function describe(f: QueryFilter, col?: DatasetColumn) {
-  const v = Array.isArray(f.value) ? (f.value as unknown[]).join(" – ") : f.op === "preset" ? PRESETS.find((p) => p.value === f.value)?.label ?? String(f.value) : String(f.value ?? "");
+  const v = Array.isArray(f.value) ? (f.value as unknown[]).join(" – ") : f.op === "preset" ? periodLabel(String(f.value)) : String(f.value ?? "");
   return `${col?.label ?? f.field} ${OP_LABELS[f.op] ?? f.op}${["empty", "not_empty"].includes(f.op) ? "" : ` ${v}`}`;
 }
 
@@ -83,9 +79,9 @@ function FilterEditor({ columns, onAdd }: { columns: DatasetColumn[]; onAdd: (f:
       </div>
       {needsValue && (
         <div className="grid gap-1.5">
-          <Label>Value</Label>
+          {op !== "preset" && <Label>Value</Label>}
           {op === "preset" ? (
-            <SimpleSelect value={a} onChange={setA} options={PRESETS} />
+            <PeriodPicker value={a} onChange={setA} />
           ) : col.type === "boolean" ? (
             <SimpleSelect value={a} onChange={setA} options={[{ value: "true", label: "Yes" }, { value: "false", label: "No" }]} />
           ) : col.type === "enum" && (op === "in" || op === "not_in") ? (

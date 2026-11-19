@@ -31,8 +31,8 @@ const OPS: Record<string, string[]> = {
   text: ['eq', 'ne', 'contains', 'starts_with', 'in', 'not_in', 'empty', 'not_empty'],
   number: ['eq', 'ne', '<', '<=', '>', '>=', 'between', 'empty', 'not_empty'],
   money: ['eq', 'ne', '<', '<=', '>', '>=', 'between', 'empty', 'not_empty'],
-  date: ['on', 'before', 'after', 'between', 'preset', 'empty', 'not_empty'],
-  datetime: ['on', 'before', 'after', 'between', 'preset', 'empty', 'not_empty'],
+  date: ['preset', 'between', 'on', 'before', 'after', 'empty', 'not_empty'],
+  datetime: ['preset', 'between', 'on', 'before', 'after', 'empty', 'not_empty'],
   enum: ['eq', 'ne', 'in', 'not_in', 'empty', 'not_empty'],
   boolean: ['eq'],
   relation: ['eq', 'ne', 'in', 'not_in', 'empty', 'not_empty'],
@@ -41,21 +41,42 @@ const OPS: Record<string, string[]> = {
 
 // ── date presets, computed in EAT (UTC+3) ──
 const iso = (d: Date) => d.toISOString().slice(0, 10);
+/** Financial quarters (Kenya, July–June): Q1 Jul–Sep, Q2 Oct–Dec, Q3 Jan–Mar, Q4 Apr–Jun. */
+function fyQuarter(startYear: number, q: number): [string, string] {
+  const m0 = 6 + 3 * (q - 1); // months since January of startYear
+  const y = startYear + Math.floor(m0 / 12);
+  const m = m0 % 12;
+  const d = (yy: number, mm: number, dd: number) => new Date(Date.UTC(yy, mm, dd));
+  return [iso(d(y, m, 1)), iso(d(y, m + 3, 0))];
+}
+
+/**
+ * Named periods, computed in EAT (UTC+3). Quarters follow the County financial year (July–June).
+ * Besides the quick names, a specific period can be asked for as `fy:2026` (the 2026-27 year)
+ * or `fyq:2026:2` (Q2 of 2026-27, i.e. Oct–Dec 2026).
+ */
 export function presetRange(name: string, now = new Date()): [string, string] {
   const eat = new Date(now.getTime() + 3 * 3600_000);
   const y = eat.getUTCFullYear();
   const m = eat.getUTCMonth();
   const day = eat.getUTCDate();
   const d = (yy: number, mm: number, dd: number) => new Date(Date.UTC(yy, mm, dd));
+  const sy = m >= 6 ? y : y - 1; // start year of the current financial year
+  const curQ = Math.floor(((m + 6) % 12) / 3) + 1; // 1..4 within the financial year
+  const fy = /^fy:(\d{4})$/.exec(name);
+  if (fy) return [`${fy[1]}-07-01`, `${Number(fy[1]) + 1}-06-30`];
+  const fyq = /^fyq:(\d{4}):([1-4])$/.exec(name);
+  if (fyq) return fyQuarter(Number(fyq[1]), Number(fyq[2]));
   switch (name) {
     case 'today': return [iso(eat), iso(eat)];
     case 'yesterday': return [iso(d(y, m, day - 1)), iso(d(y, m, day - 1))];
     case 'this_week': { const dow = (eat.getUTCDay() + 6) % 7; return [iso(d(y, m, day - dow)), iso(d(y, m, day - dow + 6))]; }
     case 'this_month': return [iso(d(y, m, 1)), iso(d(y, m + 1, 0))];
     case 'last_month': return [iso(d(y, m - 1, 1)), iso(d(y, m, 0))];
-    case 'this_quarter': { const q = Math.floor(m / 3) * 3; return [iso(d(y, q, 1)), iso(d(y, q + 3, 0))]; }
-    case 'this_fy': { const sy = m >= 6 ? y : y - 1; return [`${sy}-07-01`, `${sy + 1}-06-30`]; }
-    case 'last_fy': { const sy = (m >= 6 ? y : y - 1) - 1; return [`${sy}-07-01`, `${sy + 1}-06-30`]; }
+    case 'this_quarter': return fyQuarter(sy, curQ);
+    case 'last_quarter': return curQ === 1 ? fyQuarter(sy - 1, 4) : fyQuarter(sy, curQ - 1);
+    case 'this_fy': return [`${sy}-07-01`, `${sy + 1}-06-30`];
+    case 'last_fy': return [`${sy - 1}-07-01`, `${sy}-06-30`];
     case 'last_30': return [iso(d(y, m, day - 30)), iso(eat)];
     case 'last_90': return [iso(d(y, m, day - 90)), iso(eat)];
     default: throw badRequest(`Unknown date preset ${name}`);
