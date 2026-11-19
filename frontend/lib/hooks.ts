@@ -1,0 +1,42 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import type { OrgUnit } from "@/lib/types";
+
+export function useOrg(kind?: string) {
+  return useQuery({
+    queryKey: ["org", kind ?? "all"],
+    queryFn: () => api.get<OrgUnit[]>("/core/org", { kind }),
+    staleTime: 60_000,
+  });
+}
+
+/** Departments and municipalities: the units that own assets. */
+export function useOwners() {
+  const d = useOrg("department");
+  const m = useOrg("municipality");
+  return { data: [...(d.data ?? []), ...(m.data ?? [])].sort((a, b) => a.name.localeCompare(b.name)), isLoading: d.isLoading || m.isLoading };
+}
+
+export function useCodes(set: string) {
+  return useQuery({ queryKey: ["codes", set], queryFn: () => api.get<any[]>(`/core/codes/${set}`), staleTime: 60_000 });
+}
+
+import { ROLES } from "@/lib/roles";
+
+export interface RoleLabel { code: string; name: string; shortName: string; defaultScope: string }
+
+/** Role names as the Head of AMU has worded them (never the raw codes). */
+export function useRoleLabels() {
+  const q = useQuery({ queryKey: ["role-names"], queryFn: () => api.get<RoleLabel[]>("/iam/role-names"), staleTime: 60_000 });
+  const by = new Map((q.data ?? []).map((r) => [r.code, r]));
+  const fallback = (c: string) => ROLES[c as keyof typeof ROLES];
+  return {
+    roles: q.data ?? [],
+    name: (c: string) => by.get(c)?.name ?? fallback(c)?.name ?? c,
+    short: (c: string) => by.get(c)?.shortName ?? fallback(c)?.short ?? c,
+    scopeOf: (c: string) => by.get(c)?.defaultScope ?? fallback(c)?.scope ?? "county",
+    options: (q.data ?? []).map((r) => ({ value: r.code, label: r.name })),
+  };
+}

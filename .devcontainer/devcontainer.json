@@ -1,0 +1,19 @@
+{
+  "name": "Kisumu IAMRS (demo)",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" }
+  },
+  "forwardPorts": [3000, 8025],
+  "portsAttributes": {
+    "3000": { "label": "IAMRS", "onAutoForward": "openBrowser" },
+    "8025": { "label": "Mail inbox (Mailpit)", "onAutoForward": "notify" }
+  },
+  "postCreateCommand": "bash .devcontainer/start.sh",
+  "customizations": {
+    "vscode": { "extensions": ["dbaeumer.vscode-eslint", "bradlc.vscode-tailwindcss"] },
+    "codespaces": { "openFiles": ["docs/DEMO.md"] }
+  },
+  "hostRequirements": { "cpus": 4, "memory": "8gb" }
+}

@@ -1,38 +1,24 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { AuthProvider } from "@/contexts/AuthContext";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-  weight: ["400", "500"],
-});
+import { Providers } from "@/components/providers/providers";
 
 export const metadata: Metadata = {
-  title: "KatIMS - Municipal Management System",
-  description: "KatIMS - Municipal Management System",
+  title: { default: "Kisumu County Asset Register", template: "%s · Kisumu County Asset Register" },
+  description: "County Government of Kisumu — Integrated Asset Register & Management System",
+  icons: { icon: "/crest.png" },
+  applicationName: "Kisumu IAMRS",
+};
+export const viewport: Viewport = {
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#062b40" }, { media: "(prefers-color-scheme: dark)", color: "#08141f" }],
+  width: "device-width",
+  initialScale: 1,
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        <AuthProvider>
-          {children}
-        </AuthProvider>
+    <html lang="en" suppressHydrationWarning>
+      <body>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

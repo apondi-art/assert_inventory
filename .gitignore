@@ -1,0 +1,12 @@
+# Environment files — never commit real secrets
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+.next/
+backend/uploads/
+*.log
+.DS_Store
+coverage/
+!backend/.env.dev

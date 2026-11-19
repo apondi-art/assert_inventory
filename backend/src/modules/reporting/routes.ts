@@ -1,0 +1,80 @@
+import { z } from 'zod';
+import { db } from '../../platform/db.js';
+import { api } from '../../platform/http.js';
+import { idParam } from '../../platform/schemas.js';
+import { notFound } from '../../platform/errors.js';
+import { loadAuthUser } from '../iam/user-loader.js';
+import { can } from '../iam/permissions.js';
+import { downloadFile } from '../files/files.service.js';
+import { getDataset, listDatasets } from './datasets.js';
+import { describeDataset, querySchema, runQuery } from './query.js';
+import { globalSearch } from './search.js';
+import * as svc from './reporting.service.js';
+
+const r = api('/reporting');
+export const reportingRouter = r.router;
+
+r.get('/datasets', {
+  summary: 'Datasets you can query, with their columns and filter operators', permission: 'reporting.report.view',
+  handler: ({ ctx }) => listDatasets().filter((d) => can(ctx.user, d.viewPermission)).map((d) => describeDataset(d, ctx)),
+});
+r.get('/datasets/:key', {
+  summary: 'One dataset definition', permission: 'reporting.report.view', params: z.object({ key: z.string() }),
+  handler: ({ ctx, params }) => {
+    const d = getDataset(params.key);
+    if (!d || !can(ctx.user, d.viewPermission)) throw notFound('Dataset');
+    return describeDataset(d, ctx);
+  },
+});
+
+// The one query endpoint every list screen uses (guide §12.1).
+r.post('/query', {
+  summary: 'Run a dataset query: columns, filters, search, as-at, grouping, aggregates, sort, paging', status: 200, body: querySchema,
+  handler: ({ ctx, body }) => runQuery(db, ctx, body),
+});
+
+r.get('/search', {
+  summary: 'Global search across everything you may see', permission: 'reporting.report.view', query: z.object({ q: z.string().trim().min(1).max(200) }),
+  handler: ({ ctx, query }) => globalSearch(db, ctx, query.q),
+});
+
+r.get('/views', { summary: 'Saved views of a dataset', permission: 'reporting.view.create', query: z.object({ dataset: z.string() }), handler: ({ ctx, query }) => svc.listViews(db, ctx, query.dataset) });
+r.post('/views', {
+  summary: 'Save the current columns, filters, sort and grouping as a view', permission: 'reporting.view.create',
+  body: z.object({ dataset: z.string(), name: z.string().trim().min(2).max(80), visibility: z.enum(['personal', 'department', 'county']).default('personal'), departmentId: z.string().uuid().nullable().optional(), definition: querySchema.partial({ dataset: true }) }),
+  handler: async ({ ctx, body }) => ({ id: await svc.saveView(db, ctx, { ...body, definition: { ...body.definition, dataset: body.dataset } as never }) }),
+});
+r.delete('/views/:id', { summary: 'Delete a view', permission: 'reporting.view.create', params: idParam, status: 204, handler: async ({ ctx, params }) => { await svc.deleteView(db, ctx, params.id); } });
+
+// ── exports ──
+r.post('/exports', {
+  summary: 'Export the query behind a list: CSV, Excel or PDF. Over 5,000 rows runs as a background job.', permission: 'reporting.dataset.export', status: 200,
+  body: z.object({ query: querySchema, format: z.enum(['csv', 'xlsx', 'pdf']) }),
+  handler: async ({ ctx, body, res }) => {
+    const out = await svc.requestExport(db, ctx, body.query, body.format);
+    if (out.mode === 'async') return { mode: 'async', jobId: out.jobId, rows: out.rows };
+    res.setHeader('Content-Type', out.file.mime);
+    res.setHeader('Content-Disposition', `attachment; filename="${out.file.filename}"`);
+    res.setHeader('X-Report-Reference', out.file.reference);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(200).end(out.file.data);
+    return undefined;
+  },
+});
+r.get('/exports', { summary: 'My recent exports', permission: 'reporting.dataset.export', handler: ({ ctx }) => svc.listMyExports(db, ctx) });
+r.get('/exports/:id', { summary: 'Status of a background export', permission: 'reporting.dataset.export', params: idParam, handler: ({ ctx, params }) => svc.getExportJob(db, ctx, params.id) });
+r.get('/exports/:id/download', {
+  summary: 'Download a finished background export (link valid 24 hours)', permission: 'reporting.dataset.export', params: idParam, status: 200,
+  handler: async ({ ctx, params, res }) => {
+    const fileId = await svc.exportJobFile(db, ctx, params.id);
+    const d = await db.transaction((trx) => downloadFile(trx, ctx, fileId));
+    res.setHeader('Content-Type', d.mime);
+    res.setHeader('Content-Disposition', `attachment; filename="${d.name}"`);
+    res.status(200).end(d.data);
+    return undefined;
+  },
+});
+
+r.get('/dashboard', { summary: 'Dashboard tiles for my role', permission: 'reporting.dashboard.view', handler: ({ ctx }) => svc.loadDashboard(db, ctx) });
+
+export const _unused = loadAuthUser;

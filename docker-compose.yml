@@ -1,0 +1,72 @@
+# Local, demo and Codespaces stack: `docker compose up --build`  →  http://localhost:3000
+# One application image + PostgreSQL/PostGIS + a mail catcher. Demo accounts are seeded (SEED=demo).
+name: kisumu-iamrs
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: iamrs
+      POSTGRES_PASSWORD: iamrs
+      POSTGRES_DB: iamrs
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iamrs -d iamrs"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "8025:8025"   # web inbox: every email the app sends lands here
+      - "1025:1025"
+
+  app:
+    build: .
+    image: ${IAMRS_IMAGE:-kisumu-iamrs:local}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://iamrs:iamrs@db:5432/iamrs
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      SESSION_SECRET: ${SESSION_SECRET:-demo-session-secret-not-for-production-use}
+      QR_HMAC_SECRET: ${QR_HMAC_SECRET:-demo-qr-secret-not-for-production-use}
+      FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:-demo-field-key-not-for-production-use}
+      SEED: ${SEED:-demo}
+      MFA_REQUIRED: ${MFA_REQUIRED:-false}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@demo.kisumu.go.ke}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Demo@Kisumu#2026}
+      SMTP_URL: smtp://mailpit:1025
+      MIGRATE_ON_START: "true"
+    volumes:
+      - uploads:/data/uploads
+    ports:
+      - "3000:3000"
+
+  # Optional S3-compatible storage (docker compose --profile s3 up): set STORAGE_DRIVER=s3 and S3_* on the app.
+  minio:
+    profiles: ["s3"]
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: iamrs
+      MINIO_ROOT_PASSWORD: iamrs-secret
+    volumes:
+      - minio_data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+
+volumes:
+  db_data:
+  uploads:
+  minio_data:
