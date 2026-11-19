@@ -1,5 +1,7 @@
 # Developing a module (Developers B and C)
 
+First time here? Run it locally with [GETTING-STARTED.md](GETTING-STARTED.md) (`npm run setup`, then `npm run dev`).
+
 Start from `backend/src/modules/_template/example.ts` — every hook is shown there, type-checked on each build.
 
 1. **Migration** in `backend/src/modules/<module>/migrations/<timestamp>_<module>_<what>.ts`. One schema per module, uuid keys, `numeric(18,2)` money, `row_version`, `created_*` columns. Call `enableDeptRls(knex, 'schema.table', 'department_id')` on department-scoped tables. Never edit a merged migration. Never write another module's tables.

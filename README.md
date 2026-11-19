@@ -3,11 +3,19 @@
 One modular monolith: a REST API (Express + PostgreSQL), a web app (Next.js + shadcn on Base UI) and a background
 worker, shipped as **one container image** that runs anywhere from environment variables.
 
+**Try it** (needs only Docker):
 ```bash
+git clone https://github.com/apondi-art/assert_inventory.git && cd assert_inventory
 docker compose up --build        # → http://localhost:3000   (mail inbox: http://localhost:8025)
 bash scripts/demo-credentials.sh # demo logins, one per role (password Demo@Kisumu#2026)
 ```
-GitHub Codespaces: open the repo — the dev container runs the same command and forwards the ports.
+**Develop** (Node 22+ and Docker):
+```bash
+npm install && npm run setup     # once: database, dependencies, schema, demo data (~1 minute)
+npm run dev                      # API :4000 + web :3000 with live reload
+npm test                         # ~100 backend tests
+```
+GitHub Codespaces: open the repo — the dev container runs the demo for you. Full guide, demo logins and troubleshooting: **[docs/GETTING-STARTED.md](docs/GETTING-STARTED.md)**.
 
 ## What is in the box (Developer A: platform & security)
 | Area | Where | What it gives modules B and C |
@@ -23,12 +31,4 @@ GitHub Codespaces: open the repo — the dev container runs the same command and
 
 Developers B and C: read **docs/DEVELOPING-MODULES.md** and copy `backend/src/modules/_template/example.ts`.
 
-## Everyday commands
-```bash
-# database for tests/dev (any Postgres with PostGIS works)
-docker run -d --name iamrs-pg -e POSTGRES_USER=iamrs -e POSTGRES_PASSWORD=iamrs -e POSTGRES_DB=iamrs_test -p 5433:5432 postgis/postgis:16-3.4
-cd backend && npm ci && npm test            # 98 tests
-cd backend && npm run db:reset && npm run dev   # API on :4000 with demo data
-cd frontend && npm ci && npm run dev        # web on :3000, proxies /api to :4000
-```
-Docs: `docs/ARCHITECTURE.md` · `docs/DEVELOPING-MODULES.md` · `docs/OPERATIONS.md` · `docs/SECURITY.md` · `docs/DEMO.md` · `docs/adr/` · `deploy/README.md` · API reference at `/api/docs`.
+Docs: [Getting started](docs/GETTING-STARTED.md) · `docs/ARCHITECTURE.md` · `docs/DEVELOPING-MODULES.md` · `docs/OPERATIONS.md` · `docs/SECURITY.md` · `docs/DEMO.md` · `docs/adr/` · `deploy/README.md` · API reference at `/api/docs`.

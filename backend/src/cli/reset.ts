@@ -8,7 +8,7 @@ try {
   for (const s of ['core', 'iam', 'workflow', 'audit', 'notifications', 'reporting', 'imports', 'platform']) await db.raw(`DROP SCHEMA IF EXISTS ${s} CASCADE`);
   await db.raw('DROP TABLE IF EXISTS knex_migrations, knex_migrations_lock CASCADE');
   console.log('applied:', await migrateLatest(db));
-  await runSeed(db, config().SEED === 'none' ? 'demo' : config().SEED);
+  await runSeed(db, (process.env.SEED as 'reference' | 'demo' | undefined) ?? 'demo');
   console.log('reset + seeded');
 } finally {
   await closeDb();

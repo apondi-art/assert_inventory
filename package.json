@@ -1,0 +1,21 @@
+{
+  "name": "kisumu-iamrs",
+  "private": true,
+  "description": "County Government of Kisumu — Integrated Asset Register & Management System",
+  "scripts": {
+    "demo": "docker compose up --build",
+    "setup": "npm run db:up && npm --prefix backend ci && npm --prefix frontend ci && npm --prefix backend run db:reset && node scripts/setup-done.mjs",
+    "dev": "concurrently -k -n api,web -c blue,magenta \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
+    "db:up": "docker compose -f docker-compose.dev.yml up -d --wait",
+    "db:down": "docker compose -f docker-compose.dev.yml down",
+    "db:nuke": "docker compose -f docker-compose.dev.yml down -v",
+    "db:reset": "npm --prefix backend run db:reset",
+    "test": "npm --prefix backend test",
+    "lint": "npm --prefix backend run lint && npm --prefix frontend run lint",
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
+    "check": "npm run lint && npm run typecheck && npm test && npm --prefix frontend run check:contrast"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

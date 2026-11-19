@@ -9,3 +9,4 @@ backend/uploads/
 *.log
 .DS_Store
 coverage/
+!backend/.env.dev
