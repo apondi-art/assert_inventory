@@ -81,9 +81,9 @@ export default function ApprovalDetailPage() {
         </div>
       )}
 
-      <ConfirmDialog open={dialog === "approve"} onOpenChange={(o) => !o && setDialog(null)} title="Approve this document?" description={open?.esignRequired ? "Your approval is e-signed. You may be asked to confirm your identity." : undefined} confirmLabel="Approve" onConfirm={async () => { await act.mutateAsync({ action: "approve" }); }} />
-      <ConfirmDialog open={dialog === "return"} onOpenChange={(o) => !o && setDialog(null)} title="Return to the initiator" description="They will see your comment, fix the document and submit it again." askReason reasonLabel="What needs fixing?" confirmLabel="Return" onConfirm={async (r) => { await act.mutateAsync({ action: "return", comment: r }); }} />
-      <ConfirmDialog open={dialog === "reject"} onOpenChange={(o) => !o && setDialog(null)} title="Reject this document?" description="Rejection closes the document; it cannot be resubmitted." askReason reasonLabel="Reason for rejection" confirmLabel="Reject" destructive onConfirm={async (r) => { await act.mutateAsync({ action: "reject", comment: r }); }} />
+      <ConfirmDialog open={dialog === "approve"} onOpenChange={(o) => !o && setDialog(null)} title="Approve this request?" description={open?.esignRequired ? "Your approval is e-signed. You may be asked to confirm your identity." : undefined} confirmLabel="Approve" onConfirm={async () => { await act.mutateAsync({ action: "approve" }); }} />
+      <ConfirmDialog open={dialog === "return"} onOpenChange={(o) => !o && setDialog(null)} title="Return to the initiator" description="They will see your comment, fix it and send it again." askReason reasonLabel="What needs fixing?" confirmLabel="Return" onConfirm={async (r) => { await act.mutateAsync({ action: "return", comment: r }); }} />
+      <ConfirmDialog open={dialog === "reject"} onOpenChange={(o) => !o && setDialog(null)} title="Reject this request?" description="Rejection closes the request; it cannot be resubmitted." askReason reasonLabel="Reason for rejection" confirmLabel="Reject" destructive onConfirm={async (r) => { await act.mutateAsync({ action: "reject", comment: r }); }} />
       <ConfirmDialog open={dialog === "info"} onOpenChange={(o) => !o && setDialog(null)} title="Ask for more information" description="The approval clock pauses until the initiator responds." askReason reasonLabel="What do you need?" confirmLabel="Send" onConfirm={async (r) => { await act.mutateAsync({ action: "request_info", comment: r }); }} />
     </>
   );

@@ -17,7 +17,7 @@ export default function SubmissionsPage() {
     <>
       <PageHeader title="My submissions" description="Everything you have sent for approval, and where it is now." />
       <TabLinks items={[{ label: "Waiting for me", href: "/approvals" }, { label: "My submissions", href: "/approvals/submissions" }]} />
-      {q.data?.data.length === 0 && <EmptyState icon={Inbox} title="Nothing submitted yet" description="Documents you submit for approval will appear here." />}
+      {q.data?.data.length === 0 && <EmptyState icon={Inbox} title="Nothing submitted yet" description="Requests you submit for approval will appear here." />}
       <ul className="grid gap-2">
         {q.data?.data.map((r) => (
           <li key={r.id}>

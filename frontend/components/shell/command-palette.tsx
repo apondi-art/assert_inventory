@@ -19,7 +19,7 @@ function useDebounced<T>(v: T, ms = 220) {
   return d;
 }
 
-/** ⌘K / Ctrl+K: jump to any page, or search people, departments, documents (and, once built, assets by code or QR text). */
+/** ⌘K / Ctrl+K: jump to any page, or search people, departments, asset transactions (and, once built, assets by code or QR text). */
 export function CommandPalette() {
   const router = useRouter();
   const { canAny, can } = useAuth();
@@ -53,8 +53,8 @@ export function CommandPalette() {
         <span className="flex-1 text-left text-sm">Search or jump to…</span>
         <kbd className="hidden rounded border bg-muted px-1.5 text-[11px] font-medium sm:inline">Ctrl K</kbd>
       </Button>
-      <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Search people, departments, documents and pages">
-        <CommandInput value={text} onValueChange={setText} placeholder="Type a name, document number, asset code…" />
+      <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Search people, departments, asset transactions and pages">
+        <CommandInput value={text} onValueChange={setText} placeholder="Type a name, reference number, asset code…" />
         <CommandList>
           <CommandEmpty>{q.length >= 2 && !search.isFetching ? "Nothing found." : "Keep typing…"}</CommandEmpty>
           {search.data?.groups.map((g) => (

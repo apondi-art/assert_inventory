@@ -20,7 +20,7 @@ export default function NumberSeriesPage() {
   const [tpl, setTpl] = useState("");
   return (
     <>
-      <PageHeader title="Number series" description="Gap-free document and asset numbers. A format can only change before its first number is issued." />
+      <PageHeader title="Number series" description="Gap-free reference numbers for asset transactions and assets. A format can only change before its first number is issued." />
       <ResponsiveTable
         rows={q.data ?? []}
         rowKey={(s) => s.key}

@@ -55,11 +55,11 @@ export default function WorkflowPage() {
 
   return (
     <>
-      <PageHeader title="Approval routes" description="Who approves what, in which order, within which time. Routes are data: every edit creates a new version, and documents already in approval keep the version they started with." actions={can("workflow.route.configure") ? <Button onClick={() => { setName(""); setAmount(""); setDept(""); setSteps([blank()]); setOpen(true); }}><Plus className="size-4" /> New route</Button> : undefined} />
+      <PageHeader title="Approval routes" description="Who approves what, in which order, within which time. Routes are data: every edit creates a new version, and requests already in approval keep the version they started with." actions={can("workflow.route.configure") ? <Button onClick={() => { setName(""); setAmount(""); setDept(""); setSteps([blank()]); setOpen(true); }}><Plus className="size-4" /> New route</Button> : undefined} />
       <Tabs defaultValue="routes">
         <TabsList><TabsTrigger value="routes">Routes</TabsTrigger>{can("workflow.exception.view") && <TabsTrigger value="exceptions">Exception queue{exceptions.data?.length ? ` (${exceptions.data.length})` : ""}</TabsTrigger>}</TabsList>
         <TabsContent value="routes" className="mt-4 grid gap-3">
-          <SimpleSelect className="w-full sm:w-72" aria-label="Document type" value={type || "all"} onChange={(v) => setType(v === "all" ? "" : v)} options={[{ value: "all", label: "All document types" }, ...(types.data ?? []).map((t) => ({ value: t.code, label: t.name }))]} />
+          <SimpleSelect className="w-full sm:w-72" aria-label="Asset transaction" value={type || "all"} onChange={(v) => setType(v === "all" ? "" : v)} options={[{ value: "all", label: "All asset transactions" }, ...(types.data ?? []).map((t) => ({ value: t.code, label: t.name }))]} />
           {shown.map((r) => {
             const dt = types.data?.find((t) => t.code === r.document_type);
             const cond = r.conditions ?? {};
@@ -80,7 +80,7 @@ export default function WorkflowPage() {
           })}
         </TabsContent>
         <TabsContent value="exceptions" className="mt-4">
-          {exceptions.data?.length === 0 && <EmptyState title="No exceptions" description="Every document currently has an eligible approver." />}
+          {exceptions.data?.length === 0 && <EmptyState title="No exceptions" description="Every request currently has an eligible approver." />}
           <ul className="grid gap-2">
             {exceptions.data?.map((e) => (
               <li key={e.id} className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
@@ -92,7 +92,7 @@ export default function WorkflowPage() {
         </TabsContent>
       </Tabs>
 
-      <FormDialog wide open={open} onOpenChange={setOpen} title="Save approval route" description="Saving creates a new version. In-flight documents are not affected." disabled={name.trim().length < 2 || steps.some((s) => s.name.trim().length < 2)}
+      <FormDialog wide open={open} onOpenChange={setOpen} title="Save approval route" description="Saving creates a new version. Requests already in approval are not affected." disabled={name.trim().length < 2 || steps.some((s) => s.name.trim().length < 2)}
         onSubmit={async () => {
           const conditions: Record<string, unknown> = {};
           if (amount) conditions.amount_gte = amount;
@@ -101,9 +101,9 @@ export default function WorkflowPage() {
           toast.success("Route saved as a new version"); qc.invalidateQueries({ queryKey: ["routes"] });
         }}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Document type"><SimpleSelect value={docType} onChange={setDocType} options={(types.data ?? []).map((t) => ({ value: t.code, label: t.name }))} /></Field>
+          <Field label="Asset transaction"><SimpleSelect value={docType} onChange={setDocType} options={(types.data ?? []).map((t) => ({ value: t.code, label: t.name }))} /></Field>
           <Field label="Route name" htmlFor="rn" required><Input id="rn" value={name} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label="Only when value is at least (KES)" htmlFor="ra" hint="Adds steps for high-value documents"><Input id="ra" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label="Only when value is at least (KES)" htmlFor="ra" hint="Adds steps for high-value asset transactions"><Input id="ra" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label="Only for department"><SimpleSelect value={dept} onChange={setDept} placeholder="Any department" options={[{ value: "", label: "Any department" }, ...owners.data.map((o) => ({ value: o.id, label: o.name }))]} /></Field>
         </div>
         <div className="grid gap-3">

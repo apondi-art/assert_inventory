@@ -49,7 +49,7 @@ export function registerPlatformDatasets(): void {
       { key: 'action', label: 'Action', type: 'enum', sql: 'e.action', width: 14 },
       { key: 'object_type', label: 'Record type', type: 'text', sql: 'e.object_type', width: 18 },
       { key: 'object_id', label: 'Record', type: 'text', sql: 'e.object_id', width: 20 },
-      { key: 'document_no', label: 'Document no.', type: 'text', sql: 'e.document_no', width: 22 },
+      { key: 'document_no', label: 'Reference no.', type: 'text', sql: 'e.document_no', width: 22 },
       { key: 'department', label: 'Department', type: 'text', sql: 'ad.name', width: 24 },
       { key: 'reason', label: 'Reason / comment', type: 'text', sql: 'e.reason', width: 30 },
       { key: 'ip', label: 'IP', type: 'text', sql: 'e.ip', permission: 'audit.event.view_all', width: 14 },
@@ -68,13 +68,13 @@ export function registerPlatformDatasets(): void {
   });
 
   registerDataset({
-    key: 'approvals', label: 'Approvals', module: 'workflow', description: 'Documents in or through the approval workflow',
+    key: 'approvals', label: 'Approvals', module: 'workflow', description: 'Asset transactions in or through the approval workflow',
     from: `workflow.instance i JOIN iam.users iu ON iu.id = i.initiator_id LEFT JOIN core.org_unit d ON d.id = i.department_id`,
     viewPermission: 'workflow.queue.view', pk: 'i.id', link: '/approvals/{id}',
     searchColumns: ['document_no', 'title'],
     columns: [
-      { key: 'document_no', label: 'Document no.', type: 'text', sql: 'i.document_no', width: 24 },
-      { key: 'document_type', label: 'Type', type: 'text', sql: 'i.document_type', width: 8 },
+      { key: 'document_no', label: 'Reference no.', type: 'text', sql: 'i.document_no', width: 24 },
+      { key: 'document_type', label: 'Asset transaction', type: 'text', sql: 'i.document_type', width: 8 },
       { key: 'title', label: 'Title', type: 'text', sql: 'i.title', width: 30 },
       { key: 'state', label: 'State', type: 'enum', sql: 'i.state', enumValues: ['in_approval', 'approved', 'posted', 'returned', 'rejected', 'cancelled', 'reversed', 'exception'], width: 12 },
       { key: 'initiator', label: 'Initiated by', type: 'text', sql: 'iu.full_name', width: 22 },

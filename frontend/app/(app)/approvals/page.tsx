@@ -25,10 +25,10 @@ export default function ApprovalsPage() {
   const q = useQuery({ queryKey: ["inbox", type, page], queryFn: () => api.get<Page<Row>>("/workflow/inbox", { type, page, pageSize: 25 }) });
   return (
     <>
-      <PageHeader title="Approvals" description="Documents waiting for you, oldest first." />
+      <PageHeader title="Approvals" description="Requests waiting for you, oldest first." />
       <TabLinks items={[{ label: "Waiting for me", href: "/approvals" }, { label: "My submissions", href: "/approvals/submissions" }]} />
       <div className="mb-3">
-        <SimpleSelect className="w-full sm:w-64" aria-label="Filter by document type" value={type || "all"} onChange={(v) => { setType(v === "all" ? "" : v); setPage(1); }} options={[{ value: "all", label: "All document types" }, ...(types.data ?? []).map((t) => ({ value: t.code, label: `${t.code} — ${t.name}` }))]} />
+        <SimpleSelect className="w-full sm:w-64" aria-label="Filter by asset transaction" value={type || "all"} onChange={(v) => { setType(v === "all" ? "" : v); setPage(1); }} options={[{ value: "all", label: "All asset transactions" }, ...(types.data ?? []).map((t) => ({ value: t.code, label: `${t.code} — ${t.name}` }))]} />
       </div>
       {q.isLoading && <div className="grid gap-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-xl" />)}</div>}
       {q.data?.data.length === 0 && <EmptyState icon={ClipboardCheck} title="You're all caught up" description="Nothing is waiting for your approval." />}

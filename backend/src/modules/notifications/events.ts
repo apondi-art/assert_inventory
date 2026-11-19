@@ -9,13 +9,13 @@ export interface EventDef {
 }
 
 export const EVENTS: EventDef[] = [
-  { type: 'approval_waiting', description: 'A document is waiting for your approval', title: '{{docType}} {{docNo}} needs your approval', body: '{{initiator}} submitted {{docType}} {{docNo}} ({{title}}). Step: {{step}}. Due {{due}}.', mandatory: true, email: true },
+  { type: 'approval_waiting', description: 'A request is waiting for your approval', title: '{{docType}} {{docNo}} needs your approval', body: '{{initiator}} submitted {{docType}} {{docNo}} ({{title}}). Step: {{step}}. Due {{due}}.', mandatory: true, email: true },
   { type: 'approval_reminder', description: 'SLA reminder for a pending approval', title: 'Reminder: {{docNo}} is {{percent}}% through its SLA', body: '{{docType}} {{docNo}} has been waiting since {{since}}.', mandatory: true, email: true },
   { type: 'approval_escalated', description: 'Approval escalated after SLA breach', title: 'Escalation: {{docNo}} breached its SLA', body: '{{docType}} {{docNo}} has waited twice its SLA at step {{step}}.', mandatory: true, email: true },
-  { type: 'approval_returned', description: 'Your document was returned', title: '{{docNo}} was returned to you', body: '{{actor}} returned {{docType}} {{docNo}}: {{comment}}', mandatory: true, email: true },
-  { type: 'approval_rejected', description: 'Your document was rejected', title: '{{docNo}} was rejected', body: '{{actor}} rejected {{docType}} {{docNo}}: {{comment}}', mandatory: true, email: true },
-  { type: 'approval_posted', description: 'Your document was posted', title: '{{docNo}} has been posted', body: '{{docType}} {{docNo}} completed approval and was posted.', mandatory: false, email: false },
-  { type: 'workflow_exception', description: 'No eligible approver for a document', title: 'No eligible approver for {{docNo}}', body: '{{docType}} {{docNo}} has no eligible approver at step {{step}} and needs the exception queue.', mandatory: true, email: true },
+  { type: 'approval_returned', description: 'Your request was returned', title: '{{docNo}} was returned to you', body: '{{actor}} returned {{docType}} {{docNo}}: {{comment}}', mandatory: true, email: true },
+  { type: 'approval_rejected', description: 'Your request was rejected', title: '{{docNo}} was rejected', body: '{{actor}} rejected {{docType}} {{docNo}}: {{comment}}', mandatory: true, email: true },
+  { type: 'approval_posted', description: 'Your asset transaction was posted', title: '{{docNo}} has been posted', body: '{{docType}} {{docNo}} completed approval and was posted.', mandatory: false, email: false },
+  { type: 'workflow_exception', description: 'No eligible approver for a request', title: 'No eligible approver for {{docNo}}', body: '{{docType}} {{docNo}} has no eligible approver at step {{step}} and needs the exception queue.', mandatory: true, email: true },
   { type: 'asset_assigned', description: 'An asset was assigned to you', title: 'Asset {{assetCode}} assigned to you', body: 'Please acknowledge custody of {{assetCode}} — {{description}}.', mandatory: true, email: true },
   { type: 'signout_due', description: 'Equipment return due or overdue', title: 'Return due: {{assetCode}}', body: '{{assetCode}} is due back on {{due}}.', mandatory: true, email: true },
   { type: 'imprest_due', description: 'Imprest surrender due or overdue', title: 'Imprest surrender due {{due}}', body: 'Warrant {{warrant}} must be surrendered by {{due}}.', mandatory: true, email: true },

@@ -118,13 +118,20 @@ async function openSteps(db: Db, inst: Record<string, any>, seq: number, involve
     await db('workflow.pending_step').insert({ instance_id: inst.id, step_id: st.id, seq: st.seq, eligible_user_ids: eligible, due_at: due });
     if (!eligible.length) {
       anyExceptional = true;
-      await notify(db, { userIds: await usersWithRoles(db, ['HAMU']), eventType: 'workflow_exception', vars: { docType: inst.document_type, docNo: inst.document_no, step: st.name }, link: '/workflow/exceptions', dedupeKey: `exc-${inst.id}-${st.id}` });
+      await notify(db, { userIds: await usersWithRoles(db, ['HAMU']), eventType: 'workflow_exception', vars: { docType: await typeName(db, inst.document_type), docNo: inst.document_no, step: st.name }, link: '/workflow/exceptions', dedupeKey: `exc-${inst.id}-${st.id}` });
     } else {
-      await notify(db, { userIds: eligible, eventType: 'approval_waiting', vars: { docType: inst.document_type, docNo: inst.document_no, title: inst.title, initiator: await nameOf(db, inst.initiator_id), step: st.name, due: due.toISOString().slice(0, 16).replace('T', ' ') }, link: `/approvals/${inst.id}`, dedupeKey: `wait-${inst.id}-${st.id}` });
+      await notify(db, { userIds: eligible, eventType: 'approval_waiting', vars: { docType: await typeName(db, inst.document_type), docNo: inst.document_no, title: inst.title, initiator: await nameOf(db, inst.initiator_id), step: st.name, due: due.toISOString().slice(0, 16).replace('T', ' ') }, link: `/approvals/${inst.id}`, dedupeKey: `wait-${inst.id}-${st.id}` });
     }
   }
   await db('workflow.instance').where({ id: inst.id }).update({ current_seq: seq, state: anyExceptional ? 'exception' : 'in_approval', updated_at: db.fn.now() });
   return !anyExceptional;
+}
+
+/** Transaction type shown in plain words in messages ("Asset transfer", not TRF). */
+const typeNames = new Map<string, string>();
+async function typeName(db: Db, code: string): Promise<string> {
+  if (!typeNames.has(code)) typeNames.set(code, (await db('workflow.document_type').where({ code }).first('name'))?.name ?? code);
+  return typeNames.get(code)!;
 }
 
 const nameOf = async (db: Db, id: string) => (await db('iam.users').where({ id }).first('full_name'))?.full_name ?? 'Someone';
@@ -138,16 +145,16 @@ async function mirror(db: Db, inst: { document_type: string; document_id: string
 // ── submit ──────────────────────────────────────────────────────────────────
 export async function submit(db: Db, ctx: Ctx, type: string, documentId: string, override?: Partial<DocumentSnapshot>) {
   const dt = await db('workflow.document_type').where({ code: type }).first();
-  if (!dt) throw badRequest(`Unknown document type ${type}`);
+  if (!dt) throw badRequest(`Unknown asset transaction type ${type}`);
   const h = getHandler(type);
   const base = h ? await h.load(db as never, documentId) : undefined;
   if (!base && !override) throw badRequest(`No handler registered for ${type}`);
   const snap: DocumentSnapshot = { documentNo: documentId, title: type, initiatorId: ctx.user.id, departmentId: null, ...base, ...override } as DocumentSnapshot;
-  if (snap.initiatorId !== ctx.user.id) throw forbidden('Only the person who created this document can submit it');
+  if (snap.initiatorId !== ctx.user.id) throw forbidden('Only the person who created this request can submit it');
   const live = await db('workflow.instance').where({ document_type: type, document_id: documentId }).whereIn('state', ['in_approval', 'approved', 'exception']).first('id');
-  if (live) throw invalidState('This document is already in approval');
+  if (live) throw invalidState('This request is already in approval');
   const done = await db('workflow.instance').where({ document_type: type, document_id: documentId }).whereIn('state', ['posted', 'reversed']).first('id');
-  if (done) throw invalidState('This document has already been posted');
+  if (done) throw invalidState('This asset transaction has already been posted');
 
   const route = await selectRoute(db, type, snap);
   const first = await db('workflow.step').where({ route_id: route.id }).min({ m: 'seq' }).first();
@@ -184,7 +191,7 @@ export async function act(db: Db, ctx: Ctx, instanceId: string, input: { action:
     await db('workflow.action').insert({ instance_id: instanceId, user_id: ctx.user.id, action: 'provide_info', comment: input.comment ?? null, ip: ctx.ip });
     return getInstance(db, instanceId);
   }
-  if (inst.state !== 'in_approval') throw invalidState(inst.state === 'exception' ? 'This document is in the exception queue; the Head of AMU must assign an approver' : `This document is ${inst.state}`);
+  if (inst.state !== 'in_approval') throw invalidState(inst.state === 'exception' ? 'This request is in the exception queue; the Head of AMU must assign an approver' : `This document is ${inst.state}`);
 
   const pend: any[] = await db('workflow.pending_step as p').join('workflow.step as s', 's.id', 'p.step_id')
     .where('p.instance_id', instanceId).whereNull('p.completed_at').modify((q) => input.stepId && q.where('p.step_id', input.stepId)).select('p.*', 's.name as step_name', 's.can_return', 's.esign_required', 's.action_kind');
@@ -196,8 +203,8 @@ export async function act(db: Db, ctx: Ctx, instanceId: string, input: { action:
   if ((snapMeta.involved ?? []).includes(ctx.user.id)) throw sodViolation('You cannot approve a transaction where you are the custodian, borrower or holder');
   // A failed posting reopens the last step; that approver may retry (they are not approving a new step).
   const retry = !!inst.post_error && !!(await db('workflow.action').where({ instance_id: instanceId, user_id: ctx.user.id, action: 'approve', step_id: mine?.step_id ?? null }).first('id'));
-  if (!retry && (await priorActorIds(db, inst.id)).includes(ctx.user.id)) throw sodViolation('You already acted on this document; another officer must take the next step');
-  if (!mine) throw forbidden('You are not an eligible approver for the open step of this document');
+  if (!retry && (await priorActorIds(db, inst.id)).includes(ctx.user.id)) throw sodViolation('You already acted on this request; another officer must take the next step');
+  if (!mine) throw forbidden('You are not an eligible approver for the open step of this request');
 
   const actingFor = ctx.user.grants.find((g) => g.actingFor)?.actingFor ?? null;
   const base = { instance_id: instanceId, step_id: mine.step_id, seq: mine.seq, user_id: ctx.user.id, acting_for_user_id: actingFor, ip: ctx.ip, device: ctx.userAgent.slice(0, 200) };
@@ -207,21 +214,21 @@ export async function act(db: Db, ctx: Ctx, instanceId: string, input: { action:
   if (input.action === 'request_info') {
     await db('workflow.instance').where({ id: instanceId }).update({ sla_paused_at: db.fn.now() });
     await db('workflow.action').insert({ ...base, action: 'request_info', comment: input.comment ?? null });
-    await notify(db, { userIds: [inst.initiator_id], eventType: 'approval_returned', vars: { actor: ctx.user.fullName, docType: inst.document_type, docNo: inst.document_no, comment: `More information requested: ${input.comment ?? ''}` }, link: `/approvals/${instanceId}` });
+    await notify(db, { userIds: [inst.initiator_id], eventType: 'approval_returned', vars: { actor: ctx.user.fullName, docType: await typeName(db, inst.document_type), docNo: inst.document_no, comment: `More information requested: ${input.comment ?? ''}` }, link: `/approvals/${instanceId}` });
     return getInstance(db, instanceId);
   }
 
   if (input.action === 'return') {
-    if (!mine.can_return) throw badRequest('This step cannot return the document');
+    if (!mine.can_return) throw badRequest('This step cannot return the request');
     await db('workflow.action').insert({ ...base, action: 'return', comment: input.comment });
     await closeInstance(db, inst, 'returned', input.comment!, ctx);
-    await notify(db, { userIds: [inst.initiator_id], eventType: 'approval_returned', vars: { actor: ctx.user.fullName, docType: inst.document_type, docNo: inst.document_no, comment: input.comment }, link: `/approvals/${instanceId}` });
+    await notify(db, { userIds: [inst.initiator_id], eventType: 'approval_returned', vars: { actor: ctx.user.fullName, docType: await typeName(db, inst.document_type), docNo: inst.document_no, comment: input.comment }, link: `/approvals/${instanceId}` });
     return getInstance(db, instanceId);
   }
   if (input.action === 'reject') {
     await db('workflow.action').insert({ ...base, action: 'reject', comment: input.comment });
     await closeInstance(db, inst, 'rejected', input.comment!, ctx);
-    await notify(db, { userIds: [inst.initiator_id], eventType: 'approval_rejected', vars: { actor: ctx.user.fullName, docType: inst.document_type, docNo: inst.document_no, comment: input.comment }, link: `/approvals/${instanceId}` });
+    await notify(db, { userIds: [inst.initiator_id], eventType: 'approval_rejected', vars: { actor: ctx.user.fullName, docType: await typeName(db, inst.document_type), docNo: inst.document_no, comment: input.comment }, link: `/approvals/${instanceId}` });
     return getInstance(db, instanceId);
   }
 
@@ -268,14 +275,14 @@ async function postInstance(db: Db, ctx: Ctx, inst: Record<string, any>, lastPen
     await db('workflow.pending_step').where({ id: lastPending.id }).update({ completed_at: null, reminded_50_at: null, reminded_100_at: null });
     await db('workflow.instance').where({ id: inst.id }).update({ state: 'in_approval', post_error: msg, updated_at: db.fn.now() });
     await db('workflow.action').insert({ instance_id: inst.id, step_id: lastPending.step_id, seq: lastPending.seq, user_id: ctx.user.id, action: 'post_failed', comment: msg });
-    await notify(db, { userIds: [ctx.user.id], eventType: 'approval_returned', vars: { actor: 'System', docType: inst.document_type, docNo: inst.document_no, comment: `Posting failed: ${msg}` }, link: `/approvals/${inst.id}` });
+    await notify(db, { userIds: [ctx.user.id], eventType: 'approval_returned', vars: { actor: 'System', docType: await typeName(db, inst.document_type), docNo: inst.document_no, comment: `Posting failed: ${msg}` }, link: `/approvals/${inst.id}` });
     return;
   }
   await db('workflow.instance').where({ id: inst.id }).update({ state: 'posted', finished_at: db.fn.now(), post_error: null, updated_at: db.fn.now() });
   await db('workflow.action').insert({ instance_id: inst.id, user_id: ctx.user.id, action: 'post', ip: ctx.ip });
   await recordAudit(db, actorOf(ctx), { action: 'post', objectType: inst.document_type, objectId: inst.document_id, documentNo: inst.document_no, departmentId: inst.department_id });
   await mirror(db, inst as never, 'posted', undefined, ctx.user.id);
-  await notify(db, { userIds: [inst.initiator_id], eventType: 'approval_posted', vars: { docType: inst.document_type, docNo: inst.document_no }, link: `/approvals/${inst.id}` });
+  await notify(db, { userIds: [inst.initiator_id], eventType: 'approval_posted', vars: { docType: await typeName(db, inst.document_type), docNo: inst.document_no }, link: `/approvals/${inst.id}` });
 }
 
 /** Initiator withdraws. Recall = back to draft; cancel = closed. Both only before the first approval. */
@@ -285,8 +292,8 @@ export async function withdraw(db: Db, ctx: Ctx, type: string, documentId: strin
     if (kind === 'cancel') return { cancelled: true };
     throw notFound('Approval');
   }
-  if (inst.initiator_id !== ctx.user.id) throw forbidden('Only the initiator can withdraw a document');
-  if (!['in_approval', 'exception', 'returned'].includes(inst.state)) throw invalidState(`A ${inst.state} document cannot be withdrawn`);
+  if (inst.initiator_id !== ctx.user.id) throw forbidden('Only the initiator can withdraw a request');
+  if (!['in_approval', 'exception', 'returned'].includes(inst.state)) throw invalidState(`A ${inst.state} request cannot be withdrawn`);
   const approvals = await db('workflow.action').where({ instance_id: inst.id, action: 'approve' }).count({ n: '*' }).first();
   if (Number(approvals?.n ?? 0) > 0) throw invalidState('It already has an approval; ask the next approver to return it');
   await db('workflow.action').insert({ instance_id: inst.id, user_id: ctx.user.id, action: kind, comment: comment ?? null, ip: ctx.ip });
@@ -303,7 +310,7 @@ export async function withdraw(db: Db, ctx: Ctx, type: string, documentId: strin
 
 export async function reverse(db: Db, ctx: Ctx, type: string, documentId: string, reason: string) {
   const inst = await db('workflow.instance').where({ document_type: type, document_id: documentId, state: 'posted' }).forUpdate().first();
-  if (!inst) throw invalidState('Only a posted document can be reversed');
+  if (!inst) throw invalidState('Only a posted asset transaction can be reversed');
   const h = getHandler(type);
   if (!h?.reverse) throw badRequest(`${type} does not support reversal`);
   await (db as any).transaction(async (sp: Db) => h.reverse!(sp as never, documentId, { ctx, instanceId: inst.id, reason }));
@@ -316,16 +323,16 @@ export async function reverse(db: Db, ctx: Ctx, type: string, documentId: string
 /** HAMU exception queue: nominate an approver when nobody is eligible. SoD still applies. */
 export async function resolveException(db: Db, ctx: Ctx, instanceId: string, userId: string, note: string) {
   const inst = await lockInstance(db, instanceId);
-  if (inst.state !== 'exception') throw invalidState('This document is not in the exception queue');
+  if (inst.state !== 'exception') throw invalidState('This request is not in the exception queue');
   const excluded = new Set([inst.initiator_id, ...(await priorActorIds(db, inst.id)), ...(((inst.snapshot as { involved?: string[] })?.involved) ?? [])]);
-  if (excluded.has(userId)) throw sodViolation('That officer cannot approve this document (initiator or prior actor)');
+  if (excluded.has(userId)) throw sodViolation('That officer cannot approve this request (initiator or prior actor)');
   const target = await db('iam.users').where({ id: userId, status: 'active' }).first();
   if (!target) throw notFound('Approver');
   await db('workflow.pending_step').where({ instance_id: instanceId }).whereNull('completed_at').andWhereRaw('cardinality(eligible_user_ids) = 0').update({ eligible_user_ids: [userId] });
   await db('workflow.instance').where({ id: instanceId }).update({ state: 'in_approval' });
   await db('workflow.action').insert({ instance_id: instanceId, user_id: ctx.user.id, action: 'resolve_exception', comment: `${note} (assigned ${target.full_name})`, ip: ctx.ip });
   await audit(db, ctx, { action: 'configure', objectType: 'workflow_exception', objectId: instanceId, reason: note, after: { assigned: userId } });
-  await notify(db, { userIds: [userId], eventType: 'approval_waiting', vars: { docType: inst.document_type, docNo: inst.document_no, title: inst.title, initiator: await nameOf(db, inst.initiator_id), step: 'Assigned by exception queue', due: '' }, link: `/approvals/${instanceId}` });
+  await notify(db, { userIds: [userId], eventType: 'approval_waiting', vars: { docType: await typeName(db, inst.document_type), docNo: inst.document_no, title: inst.title, initiator: await nameOf(db, inst.initiator_id), step: 'Assigned by exception queue', due: '' }, link: `/approvals/${instanceId}` });
 }
 
 // ── reads ───────────────────────────────────────────────────────────────────
@@ -421,7 +428,7 @@ export async function processSla(db: Db): Promise<{ reminded: number; escalated:
   for (const p of open) {
     const hours = workingHoursBetween(new Date(p.opened_at), new Date(), holidays) - p.paused_seconds / 3600;
     const pct = (hours / p.sla_hours) * 100;
-    const vars = { docType: p.document_type, docNo: p.document_no, step: p.step_name, since: new Date(p.opened_at).toISOString().slice(0, 16).replace('T', ' ') };
+    const vars = { docType: await typeName(db, p.document_type), docNo: p.document_no, step: p.step_name, since: new Date(p.opened_at).toISOString().slice(0, 16).replace('T', ' ') };
     if (pct >= 50 && !p.reminded_50_at) {
       await notify(db, { userIds: p.eligible_user_ids, eventType: 'approval_reminder', vars: { ...vars, percent: 50 }, link: `/approvals/${p.instance_id}`, dedupeKey: `r50-${p.id}` });
       await db('workflow.pending_step').where({ id: p.id }).update({ reminded_50_at: db.fn.now() });

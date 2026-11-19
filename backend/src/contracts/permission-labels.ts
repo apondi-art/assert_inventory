@@ -41,7 +41,7 @@ const OBJECTS: Record<string, ObjectDef> = {
   'imports.batch': { group: 'Bulk import', noun: 'bulk imports', order: 62 },
   'workflow.queue': { group: 'Approvals', noun: 'the approvals inbox', order: 70 },
   'workflow.route': { group: 'Approvals', noun: 'approval routes', order: 70 },
-  'workflow.exception': { group: 'Approvals', noun: 'documents with no approver', order: 70 },
+  'workflow.exception': { group: 'Approvals', noun: 'requests with no approver', order: 70 },
   'iam.user': { group: 'Users and access', noun: 'user accounts', order: 80 },
   'iam.role': { group: 'Users and access', noun: 'role assignments', order: 80 },
   'iam.matrix': { group: 'Users and access', noun: 'the permission matrix', order: 80 },
@@ -89,7 +89,7 @@ const ACTIONS: Record<string, { verb: string; sentence: (n: string) => string }>
 
 /** Specific wording where the template reads badly. */
 const OVERRIDES: Record<string, { label: string; description: string }> = {
-  'workflow.queue.view': { label: 'Use the approvals inbox', description: 'Sees documents waiting for them to approve and the ones they submitted.' },
+  'workflow.queue.view': { label: 'Use the approvals inbox', description: 'Sees requests waiting for them to approve and the ones they submitted.' },
   'reporting.dashboard.view': { label: 'See dashboards', description: 'Sees the dashboard for their role (executives see county summaries only).' },
   'assets.asset.view': { label: 'See assets', description: 'Can open and read assets in the register, within their department or store scope.' },
   'assets.custody.create': { label: 'Assign assets to custodians', description: 'Can assign or reassign the officer responsible for an asset.' },
