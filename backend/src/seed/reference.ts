@@ -163,7 +163,8 @@ export async function seedReference(db: Db): Promise<void> {
 
   // document types + default approval routes
   for (const d of DOCUMENT_TYPES) {
-    await db('workflow.document_type').insert({ code: d.code, name: d.name, module: d.module, permission_prefix: d.prefix }).onConflict('code').merge({ name: d.name, module: d.module, permission_prefix: d.prefix });
+    const proc = { group_label: d.group, description: d.description, start_text: d.start, outcome_text: d.outcome, initiator_roles: db.raw('?::text[]', [`{${(d.startedBy === 'system' ? [] : d.startedBy).join(',')}}`]), started_by_system: d.startedBy === 'system', sort_order: DOCUMENT_TYPES.indexOf(d) };
+    await db('workflow.document_type').insert({ code: d.code, name: d.name, module: d.module, permission_prefix: d.prefix, ...proc }).onConflict('code').merge({ name: d.name, module: d.module, permission_prefix: d.prefix, ...proc });
     const has = await db('workflow.route').where({ document_type: d.code }).first('id');
     if (!has && d.steps.length) await saveRoute(db, null, { documentType: d.code, name: `${d.name} — default`, steps: d.steps });
   }

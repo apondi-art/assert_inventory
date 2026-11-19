@@ -49,7 +49,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Code tables", href: "/admin/codes", icon: Tags, perm: ["core.code_table.view"] },
       { label: "Financial periods", href: "/admin/periods", icon: CalendarClock, perm: ["core.period.view"] },
       { label: "Number series", href: "/admin/number-series", icon: Hash, perm: ["core.series.view"] },
-      { label: "Approval routes", href: "/admin/workflow", icon: GitBranch, perm: ["workflow.route.view"] },
+      { label: "Workflows", href: "/admin/workflow", icon: GitBranch, perm: ["workflow.route.view"] },
       { label: "Notification texts", href: "/admin/notifications", icon: Bell, perm: ["notifications.template.view"] },
     ],
   },

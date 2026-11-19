@@ -52,4 +52,4 @@ export async function listRoutes(db: Db, documentType?: string) {
   return routes.map((r) => ({ ...r, steps: steps.filter((s) => s.route_id === r.id) }));
 }
 
-export const listDocumentTypes = (db: Db) => db('workflow.document_type').orderBy(['module', 'code']);
+export const listDocumentTypes = (db: Db) => db('workflow.document_type').orderBy(['sort_order', 'code']);

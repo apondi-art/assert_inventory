@@ -156,7 +156,8 @@ describe('routes are data', () => {
     expect(before.steps).toHaveLength(1);
 
     const hamu = await ctxFor(DEMO.hamu);
-    await db.transaction((t) => saveRoute(t, hamu, { documentType: 'MOV', name: 'Internal movement — default', steps: [{ name: 'Dept approval', roles: ['DACO'], scope: 'initiator_department' }, { name: 'AMU check', roles: ['AMUO'], scope: 'county', kind: 'validate' }] }));
+    const seeded = await db('workflow.route').where({ document_type: 'MOV' }).first('name');
+    await db.transaction((t) => saveRoute(t, hamu, { documentType: 'MOV', name: seeded.name, steps: [{ name: 'Dept approval', roles: ['DACO'], scope: 'initiator_department' }, { name: 'AMU check', roles: ['AMUO'], scope: 'county', kind: 'validate' }] }));
     await db.transaction((t) => saveRoute(t, hamu, { documentType: 'MOV', name: 'High value movement', conditions: { amount_gte: '1000000' }, steps: [{ name: 'Dept approval', roles: ['DACO'], scope: 'initiator_department' }, { name: 'Finance', roles: ['FACC'], scope: 'county' }, { name: 'HAMU', roles: ['HAMU'], scope: 'county', kind: 'validate' }] }));
 
     // in-flight stays on v1 with 1 step
@@ -289,4 +290,25 @@ it('document types stay synced', async () => {
   await syncDocumentTypes(db);
   expect((await db('workflow.document_type').where({ code: 'REG' }).first()).module).toBe('test');
   expect(await hashPassword('x')).toBeTruthy();
+});
+
+describe('whole-process wording', () => {
+  it('every transaction says who starts it, what the starter does and what the outcome is', async () => {
+    const types = await db('workflow.document_type').whereNotNull('group_label');
+    expect(types.length).toBeGreaterThan(35);
+    for (const t of types) {
+      expect(t.name, t.code).toBeTruthy();
+      expect(t.description, t.code).toBeTruthy();
+      expect(t.start_text, t.code).toBeTruthy();
+      expect(t.outcome_text, t.code).toBeTruthy();
+      expect(t.started_by_system || t.initiator_roles.length > 0, t.code).toBe(true);
+    }
+    const reg = types.find((t) => t.code === 'REG');
+    expect(reg.name).toBe('Register a new asset');
+    expect(reg.initiator_roles).toEqual(expect.arrayContaining(['DASO', 'PROC']));
+    expect(types.find((t) => t.code === 'DEP').started_by_system).toBe(true);
+    expect(types.find((t) => t.code === 'RTE').initiator_roles).toEqual(['VAL']);
+    const a = await loginAs(DEMO.dasoHealth);
+    expect((await a.get('/api/v1/workflow/document-types')).body.find((t: { code: string }) => t.code === 'REG').start_text).toMatch(/invoice/);
+  });
 });

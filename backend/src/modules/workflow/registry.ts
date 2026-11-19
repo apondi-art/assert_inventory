@@ -59,6 +59,6 @@ export const registeredTypes = (): DocumentHandler[] => [...handlers.values()];
 export async function syncDocumentTypes(db: Db): Promise<void> {
   for (const h of handlers.values()) {
     await db('workflow.document_type').insert({ code: h.code, name: h.name, module: h.module, permission_prefix: h.permissionPrefix })
-      .onConflict('code').merge({ name: h.name, module: h.module, permission_prefix: h.permissionPrefix });
+      .onConflict('code').merge({ module: h.module, permission_prefix: h.permissionPrefix }); // the plain-language name set by the County/seed is never overwritten by a module
   }
 }
