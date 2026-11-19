@@ -1,66 +1,53 @@
 /**
- * KatIMS — Shared Coding Conventions
- * ─────────────────────────────────────────────────────────────────────────────
- * This file is the single source of truth for:
- *   1. ID format
- *   2. Money (currency) handling
- *   3. Date handling
- *   4. Row versioning
- *   5. API error response format
- *
- * Every module must import from here instead of inventing its own approach.
- * ─────────────────────────────────────────────────────────────────────────────
+ * Shared coding conventions (Developer Guide §9, §16). Single source of truth for:
+ *   1. IDs        — UUID v4
+ *   2. Money      — decimal strings, numeric(18,2), ROUND_HALF_UP  (changed from PR #1)
+ *   3. Dates      — UTC / ISO 8601
+ *   4. Row version— optimistic locking, stale write = 409
+ *   5. Errors     — RFC 7807 problem+json (still carries legacy `error` + `code`)
  */
-
-import { Request, Response } from 'express';
+import type { Response } from 'express';
+import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
+import { AppError, ErrorCode, sendProblem } from '../platform/errors.js';
+
+export { ErrorCode } from '../platform/errors.js';
+export type { ErrorCodeType } from '../platform/errors.js';
 
 // ─── 1. IDs ──────────────────────────────────────────────────────────────────
-//
-// All primary keys are UUID v4 strings.
-// Never use auto-increment integers as public-facing IDs.
-//
-// Example:  "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
-//
-// Usage:
-//   const id = newId();
-//
 export const newId = (): string => uuidv4();
 
 // ─── 2. Money ────────────────────────────────────────────────────────────────
-//
-// Money is stored in the database as INTEGER (whole KES — no decimals).
-// Never use JavaScript floats for currency (0.1 + 0.2 !== 0.3).
-//
-// Rule:  store KES 350,000  as  350000  (integer)
-//        store KES 1,500.50 as  1501    (round up — no fractions in KES)
-//
-// Usage:
-//   const stored   = moneyToInt(350000);     // → 350000  (store this in DB)
-//   const display  = moneyToDisplay(350000); // → "350,000" (show this in UI)
-//
-export const moneyToInt = (amount: number): number => Math.round(amount);
+// Never use JS floats for money. Amounts travel as decimal STRINGS ("120000.00"),
+// are stored as numeric(18,2) (unit costs numeric(18,4), quantities numeric(18,3))
+// and are computed with decimal.js. Rounding is ROUND_HALF_UP at posting time.
+Decimal.set({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
 
-export const moneyToDisplay = (amount: number): string =>
-  new Intl.NumberFormat('en-KE', {
-    style: 'currency',
-    currency: 'KES',
-    minimumFractionDigits: 0,
-  }).format(amount);
+export type MoneyInput = string | number | Decimal;
+export const D = (v: MoneyInput): Decimal => new Decimal(v);
+
+/** Round to 2 dp (KES) and return as a string for the API / numeric(18,2) column. */
+export const money = (v: MoneyInput): string => D(v).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);
+/** Unit cost / MAC: numeric(18,4). */
+export const unitCost = (v: MoneyInput): string => D(v).toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toFixed(4);
+/** Quantity: numeric(18,3). */
+export const quantity = (v: MoneyInput): string => D(v).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toFixed(3);
+
+export const addMoney = (...vs: MoneyInput[]): string => money(vs.reduce<Decimal>((a, b) => a.plus(b), D(0)));
+export const subMoney = (a: MoneyInput, b: MoneyInput): string => money(D(a).minus(b));
+export const mulMoney = (a: MoneyInput, b: MoneyInput): string => money(D(a).times(b));
+export const divMoney = (a: MoneyInput, b: MoneyInput): string => money(D(a).div(b));
+export const cmpMoney = (a: MoneyInput, b: MoneyInput): -1 | 0 | 1 => D(a).comparedTo(b) as -1 | 0 | 1;
+
+export const moneyToDisplay = (amount: MoneyInput): string =>
+  new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', minimumFractionDigits: 2 }).format(
+    D(amount).toDecimalPlaces(2).toNumber(),
+  );
+
+/** @deprecated PR #1 stored whole shillings. Money now keeps 2 dp; this returns a 2-dp number. Use `money()`. */
+export const moneyToInt = (amount: number): number => D(amount).toDecimalPlaces(2).toNumber();
 
 // ─── 3. Dates ────────────────────────────────────────────────────────────────
-//
-// All dates are stored in UTC in the database.
-// All dates are returned as ISO 8601 strings in API responses.
-//
-// Rule:  never store local time strings like "15/01/2024"
-//        always store/return  "2024-01-15T10:30:00.000Z"
-//
-// Usage:
-//   const now      = nowUtc();                        // current UTC timestamp
-//   const iso      = toIso(someDate);                 // Date → ISO string
-//   const parsed   = parseDate("2024-01-15");         // string → Date (UTC)
-//
 export const nowUtc = (): Date => new Date();
 
 export const toIso = (date: Date | string | null | undefined): string | null => {
@@ -70,110 +57,55 @@ export const toIso = (date: Date | string | null | undefined): string | null => 
 
 export const parseDate = (dateStr: string): Date => {
   const d = new Date(dateStr);
-  if (isNaN(d.getTime())) {
-    throw new Error(`Invalid date string: "${dateStr}"`);
-  }
+  if (isNaN(d.getTime())) throw new AppError(400, `Invalid date string: "${dateStr}"`, ErrorCode.VALIDATION_ERROR);
   return d;
 };
 
-// ─── 4. Row Versioning ───────────────────────────────────────────────────────
-//
-// Every table that can be edited concurrently must have a `row_version` column.
-// When you update a row, you must pass the version you last read.
-// If the DB version has moved on, the update is rejected (someone else edited it).
-//
-// Database column:
-//   row_version  INTEGER  NOT NULL  DEFAULT 1
-//
-// Usage in service:
-//   await assertRowVersion('requisitions', id, clientVersion);
-//   await db('requisitions').where({ id }).update({ ..., row_version: db.raw('row_version + 1') });
-//
-// Usage in controller (get version from request body):
-//   const { row_version } = req.body;
-//
+/** yyyy-mm-dd in UTC, for `date` columns. */
+export const toDateOnly = (d: Date | string): string => new Date(d).toISOString().slice(0, 10);
+
+// ─── 4. Row versioning ───────────────────────────────────────────────────────
+// Every editable table has `row_version integer not null default 1`.
+// Update with: `.where({ id, row_version: clientVersion }).update({ ..., row_version: db.raw('row_version + 1') })`
+// then call `expectUpdated(count)`; or use assertRowVersion() before the write.
 export const assertRowVersion = async (
   db: any,
   table: string,
   id: string,
-  clientVersion: number
+  clientVersion: number,
 ): Promise<void> => {
   const row = await db(table).where({ id }).select('row_version').first();
-  if (!row) {
-    throw { status: 404, message: `${table} record not found` };
-  }
+  if (!row) throw new AppError(404, `${table} record not found`, ErrorCode.NOT_FOUND);
   if (row.row_version !== clientVersion) {
-    throw {
-      status: 409,
-      message: 'This record was modified by someone else. Please refresh and try again.',
-      code: 'VERSION_CONFLICT',
-    };
+    throw new AppError(
+      409,
+      'This record was modified by someone else. Please refresh and try again.',
+      ErrorCode.VERSION_CONFLICT,
+    );
   }
 };
 
-// ─── 5. API Error Format ─────────────────────────────────────────────────────
-//
-// Every error response from the API must look exactly like this:
-//
-//   {
-//     "error":   "Human-readable message",
-//     "code":    "MACHINE_READABLE_CODE",   ← optional but recommended
-//     "details": { ... }                    ← optional, for validation errors
-//   }
-//
-// Never return:  { "message": "..." }   or   { "msg": "..." }
-// Always return: { "error": "..." }
-//
-// Usage in controllers:
-//   return sendError(res, 400, 'Item description is required', 'VALIDATION_ERROR');
-//   return sendError(res, 404, 'Requisition not found',        'NOT_FOUND');
-//   return sendError(res, 403, 'Access denied',                'FORBIDDEN');
-//   return sendError(res, 409, 'Version conflict',             'VERSION_CONFLICT');
-//   return sendError(res, 500, 'Something went wrong');
-//
+/** Use after `update().where({id,row_version})`: 0 rows means a stale version. */
+export const expectUpdated = (count: number): void => {
+  if (count === 0) {
+    throw new AppError(409, 'This record was modified by someone else. Please refresh and try again.', ErrorCode.VERSION_CONFLICT);
+  }
+};
+
+// ─── 5. API errors ───────────────────────────────────────────────────────────
+// Throw AppError (or helpers in platform/errors.ts) from handlers; the error
+// middleware renders application/problem+json. sendError is kept for PR #1 callers.
 export const sendError = (
   res: Response,
   status: number,
   message: string,
-  code?: string,
-  details?: Record<string, any>
-): Response => {
-  return res.status(status).json({
-    error: message,
-    ...(code    && { code }),
-    ...(details && { details }),
-  });
-};
+  code: string = ErrorCode.INTERNAL_ERROR,
+  details?: Record<string, unknown>,
+): Response => sendProblem(res, undefined, status, message, code, undefined, details ? { details } : undefined);
 
-//
-// Usage for success responses:
-//   return sendSuccess(res, 201, { requisition }, 'Requisition created');
-//   return sendSuccess(res, 200, { projects });
-//
 export const sendSuccess = (
   res: Response,
   status: number,
-  data: Record<string, any>,
-  message?: string
-): Response => {
-  return res.status(status).json({
-    ...(message && { message }),
-    ...data,
-  });
-};
-
-// ─── Common Error Codes ───────────────────────────────────────────────────────
-//
-// Use these constants instead of typing raw strings, to avoid typos.
-//
-export const ErrorCode = {
-  NOT_FOUND:        'NOT_FOUND',
-  FORBIDDEN:        'FORBIDDEN',
-  UNAUTHORIZED:     'UNAUTHORIZED',
-  VALIDATION_ERROR: 'VALIDATION_ERROR',
-  VERSION_CONFLICT: 'VERSION_CONFLICT',
-  ALREADY_EXISTS:   'ALREADY_EXISTS',
-  INTERNAL_ERROR:   'INTERNAL_ERROR',
-} as const;
-
-export type ErrorCodeType = typeof ErrorCode[keyof typeof ErrorCode];
+  data: Record<string, unknown>,
+  message?: string,
+): Response => res.status(status).json({ ...(message && { message }), ...data });

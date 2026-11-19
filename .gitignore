@@ -1,22 +1,11 @@
 # Environment files — never commit real secrets
 .env
-.env.development
-.env.staging
-.env.production
-.env.local
-
-# Dependencies
+.env.*
+!.env.example
 node_modules/
-
-# Build output
 dist/
 .next/
-
-# Uploads (user files)
 backend/uploads/
-
-# Logs
 *.log
-
-# OS files
 .DS_Store
+coverage/
