@@ -150,8 +150,8 @@ export function registerPlatformTiles(): void {
   registerDashboardTile({
     key: 'users_by_role', title: 'Active users by role', kind: 'bars', permission: 'iam.user.view', link: '/admin/users',
     load: async (db) => {
-      const r = await db('iam.user_roles as r').join('iam.users as u', 'u.id', 'r.user_id').whereNull('r.revoked_at').where('u.status', 'active').groupBy('r.role_code').select('r.role_code').count({ n: '*' }).orderBy('n', 'desc');
-      return { items: (r as unknown as { role_code: string; n: string }[]).map((x) => ({ label: x.role_code, value: Number(x.n) })) };
+      const r = await db('iam.user_roles as r').join('iam.users as u', 'u.id', 'r.user_id').join('iam.roles as ro', 'ro.code', 'r.role_code').whereNull('r.revoked_at').where('u.status', 'active').groupBy('ro.name').select('ro.name').count({ n: '*' }).orderBy('n', 'desc');
+      return { items: (r as unknown as { name: string; n: string }[]).map((x) => ({ label: x.name, value: Number(x.n) })) };
     },
   });
   registerDashboardTile({

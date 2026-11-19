@@ -16,7 +16,7 @@ export function registerPlatformDatasets(): void {
       { key: 'phone', label: 'Phone', type: 'text', sql: 'u.phone', mask: 'pii', width: 16 },
       { key: 'status', label: 'Status', type: 'enum', sql: 'u.status', enumValues: ['pending', 'active', 'locked', 'deactivated'], width: 12 },
       { key: 'department', label: 'Home unit', type: 'text', sql: 'hu.name', width: 28 },
-      { key: 'roles', label: 'Roles', type: 'text', sql: `(SELECT string_agg(r.role_code, ', ' ORDER BY r.role_code) FROM iam.user_roles r WHERE r.user_id = u.id AND r.revoked_at IS NULL)`, sortable: false, width: 20 },
+      { key: 'roles', label: 'Roles', type: 'text', sql: `(SELECT string_agg(ro.name, ', ' ORDER BY ro.name) FROM iam.user_roles r JOIN iam.roles ro ON ro.code = r.role_code WHERE r.user_id = u.id AND r.revoked_at IS NULL)`, sortable: false, width: 20 },
       { key: 'mfa_enabled', label: 'MFA', type: 'boolean', sql: 'u.mfa_enabled', width: 8 },
       { key: 'last_login_at', label: 'Last sign-in', type: 'datetime', sql: 'u.last_login_at', width: 18 },
       { key: 'created_at', label: 'Created', type: 'datetime', sql: 'u.created_at', width: 18 },
@@ -45,7 +45,7 @@ export function registerPlatformDatasets(): void {
     columns: [
       { key: 'occurred_at', label: 'When', type: 'datetime', sql: 'e.occurred_at', width: 18 },
       { key: 'user', label: 'User', type: 'text', sql: 'au.full_name', width: 24 },
-      { key: 'role', label: 'Role', type: 'text', sql: 'e.role_used', width: 8 },
+      { key: 'role', label: 'Role', type: 'text', sql: '(SELECT name FROM iam.roles WHERE code = e.role_used)', width: 24 },
       { key: 'action', label: 'Action', type: 'enum', sql: 'e.action', width: 14 },
       { key: 'object_type', label: 'Record type', type: 'text', sql: 'e.object_type', width: 18 },
       { key: 'object_id', label: 'Record', type: 'text', sql: 'e.object_id', width: 20 },

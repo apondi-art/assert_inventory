@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Users } from "lucide-react";
+import { ChevronRight, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,7 +27,7 @@ export default function PermissionsOverview() {
             <li key={r.code}>
               <Link href={`/admin/permissions/${r.code}`} className="group flex h-full flex-col rounded-xl border bg-card p-4 transition-shadow hover:shadow-md focus-visible:outline-2">
                 <div className="flex items-start gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-secondary text-xs font-semibold text-secondary-foreground">{r.code}</span>
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground"><ShieldCheck className="size-5" aria-hidden /></span>
                   <div className="min-w-0 flex-1">
                     <p className="font-medium leading-snug">{r.name}</p>
                     <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{r.description}</p>

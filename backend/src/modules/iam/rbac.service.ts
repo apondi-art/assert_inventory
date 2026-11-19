@@ -105,6 +105,27 @@ export async function withdrawMatrixChange(db: Db, ctx: Ctx, id: string) {
   await audit(db, ctx, { action: 'update', objectType: 'matrix_change', objectId: id, reason: 'withdrawn' });
 }
 
+/** Role code → current display names (admins can rename roles). Any signed-in user may read them. */
+export async function roleNames(db: Db) {
+  return (await db('iam.roles').orderBy('name').select('code', 'name', 'short_name', 'default_scope')).map((r) => ({ code: r.code, name: r.name, shortName: r.short_name, defaultScope: r.default_scope }));
+}
+
+/** Who actually holds each role right now (for the workflow diagram): people with the department or store they cover. */
+export async function roleHolders(db: Db) {
+  const rows = await db('iam.user_roles as r').join('iam.users as u', 'u.id', 'r.user_id').where('u.status', 'active').whereNull('r.revoked_at')
+    .select('r.role_code', 'r.scope_type', 'r.scope_ids', 'u.id', 'u.full_name', 'u.job_title') as any[];
+  const unitIds = [...new Set(rows.flatMap((r) => (r.scope_ids ?? []) as string[]))];
+  const units = unitIds.length ? await db('core.org_unit').whereIn('id', unitIds).select('id', 'name') : [];
+  const unitName = new Map(units.map((u) => [u.id as string, u.name as string]));
+  const out: Record<string, { id: string; name: string; title: string | null; scope: string }[]> = {};
+  for (const r of rows) {
+    const scope = r.scope_type === 'county' ? 'County-wide' : r.scope_type === 'own' ? 'Own assets' : ((r.scope_ids ?? []) as string[]).map((i) => unitName.get(i) ?? '').filter(Boolean).join(', ') || r.scope_type;
+    (out[r.role_code] ??= []).push({ id: r.id, name: r.full_name, title: r.job_title, scope });
+  }
+  for (const k of Object.keys(out)) out[k]!.sort((a, b) => a.name.localeCompare(b.name));
+  return out;
+}
+
 // ── delegation ──
 const MAX_DELEGATION_DAYS = 90;
 export async function createDelegation(db: Db, ctx: Ctx, input: { toUserId: string; roleCode: string; startsAt: string; endsAt: string; reason: string }) {
@@ -120,7 +141,8 @@ export async function createDelegation(db: Db, ctx: Ctx, input: { toUserId: stri
   if ((e.getTime() - s.getTime()) / 86400_000 > MAX_DELEGATION_DAYS) throw badRequest(`Delegations last at most ${MAX_DELEGATION_DAYS} days`);
   const [d] = await db('iam.delegations').insert({ from_user_id: from, to_user_id: input.toUserId, role_code: input.roleCode, starts_at: s, ends_at: e, reason: input.reason, created_by: from }).returning('id');
   await audit(db, ctx, { action: 'delegate', objectType: 'delegation', objectId: d.id, reason: input.reason, after: input });
-  await notify(db, { userIds: (await usersWithRoles(db, ['HAMU'])).filter((i) => i !== from), eventType: 'delegation_pending', vars: { actor: ctx.user.fullName, role: input.roleCode, delegate: to.full_name, from: input.startsAt.slice(0, 10), to: input.endsAt.slice(0, 10) }, link: '/admin/delegations' });
+  const roleRow = await db('iam.roles').where({ code: input.roleCode }).first('name');
+  await notify(db, { userIds: (await usersWithRoles(db, ['HAMU'])).filter((i) => i !== from), eventType: 'delegation_pending', vars: { actor: ctx.user.fullName, role: roleRow?.name ?? input.roleCode, delegate: to.full_name, from: input.startsAt.slice(0, 10), to: input.endsAt.slice(0, 10) }, link: '/admin/delegations' });
   return d.id as string;
 }
 

@@ -110,6 +110,8 @@ u.delete('/sessions/:id', {
 const r = api('/iam');
 export const iamRouter = r.router;
 
+r.get('/role-names', { summary: 'Display names of all roles (any signed-in user)', handler: () => rbac.roleNames(db) });
+r.get('/role-holders', { summary: 'People currently holding each role', permission: ['workflow.route.view', 'iam.role.view'], handler: () => rbac.roleHolders(db) });
 r.get('/roles', { summary: 'Roles with permission and user counts', permission: ['iam.role.view', 'iam.user.view'], handler: () => rbac.listRoles(db) });
 r.get('/matrix', { summary: 'The role × permission matrix', permission: 'iam.matrix.view', handler: () => rbac.getMatrix(db) });
 r.patch('/permissions/:key', {

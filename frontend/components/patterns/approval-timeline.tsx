@@ -1,8 +1,10 @@
+"use client";
 import { CheckCircle2, CircleDashed, Clock, MessageSquare, Pencil, Send, ShieldAlert, Undo2, XCircle } from "lucide-react";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { formatDateTime } from "@/lib/format";
 import type { WorkflowInstance } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useRoleLabels } from "@/lib/hooks";
 
 const ACTION: Record<string, { label: string; icon: React.ComponentType<{ className?: string }>; tone: string }> = {
   submit: { label: "Submitted", icon: Send, tone: "text-primary" },
@@ -22,6 +24,7 @@ const ACTION: Record<string, { label: string; icon: React.ComponentType<{ classN
 
 /** The approval chain with who is due, and the full who-did-what history. */
 export function ApprovalSteps({ steps }: { steps: WorkflowInstance["steps"] }) {
+  const labels = useRoleLabels();
   return (
     <ol className="grid gap-0">
       {steps.map((s, i) => (
@@ -35,7 +38,7 @@ export function ApprovalSteps({ steps }: { steps: WorkflowInstance["steps"] }) {
               <p className="text-sm font-medium">{s.name}</p>
               <StatusBadge status={s.status} />
             </div>
-            <p className="text-xs text-muted-foreground">{s.roles.join(" / ")} · {s.slaHours} working hours</p>
+            <p className="text-xs text-muted-foreground">{s.roles.map((r) => labels.name(r)).join(" / ")} · {s.slaHours} working hours</p>
             {s.status === "open" && (
               <p className="mt-1 text-xs">
                 {s.eligible.length ? <>Waiting for {s.eligible.map((e) => e.name).join(", ")}</> : <span className="text-destructive">No eligible approver — in the exception queue</span>}

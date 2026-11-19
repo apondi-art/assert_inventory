@@ -4,8 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SimpleSelect } from "@/components/ui/simple-select";
-import { useOrg, useOwners } from "@/lib/hooks";
-import { ROLE_OPTIONS, defaultScope } from "@/lib/roles";
+import { useOrg, useOwners, useRoleLabels } from "@/lib/hooks";
 import type { RoleCode } from "@/lib/types";
 
 export interface RoleAssignment {
@@ -17,6 +16,7 @@ export interface RoleAssignment {
 /** Role + scope picker: department / store roles need the departments or stores they cover. */
 export function RoleEditor({ value, onChange }: { value: RoleAssignment[]; onChange: (v: RoleAssignment[]) => void }) {
   const owners = useOwners();
+  const labels = useRoleLabels();
   const stores = useOrg("store");
   const set = (i: number, p: Partial<RoleAssignment>) => onChange(value.map((r, j) => (j === i ? { ...r, ...p } : r)));
   return (
@@ -26,7 +26,7 @@ export function RoleEditor({ value, onChange }: { value: RoleAssignment[]; onCha
         return (
           <div key={i} className="grid gap-2 rounded-lg border bg-muted/30 p-3">
             <div className="flex items-center gap-2">
-              <SimpleSelect aria-label="Role" value={r.role} onChange={(v) => set(i, { role: v as RoleCode, scopeType: defaultScope(v as RoleCode), scopeIds: [] })} options={ROLE_OPTIONS} />
+              <SimpleSelect aria-label="Role" value={r.role} onChange={(v) => set(i, { role: v as RoleCode, scopeType: labels.scopeOf(v), scopeIds: [] })} options={labels.options} />
               <Button type="button" variant="ghost" size="icon" aria-label="Remove role" onClick={() => onChange(value.filter((_, j) => j !== i))}><Trash2 className="size-4" /></Button>
             </div>
             {(r.scopeType === "department" || r.scopeType === "store") && (

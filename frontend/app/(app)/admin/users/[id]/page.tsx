@@ -18,8 +18,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
-import { ROLES } from "@/lib/roles";
-import { useOwners } from "@/lib/hooks";
+import { useOwners, useRoleLabels } from "@/lib/hooks";
 import type { RoleCode } from "@/lib/types";
 import { useAuth } from "@/components/providers/providers";
 
@@ -28,6 +27,7 @@ export default function UserDetailPage() {
   const { can } = useAuth();
   const qc = useQueryClient();
   const owners = useOwners();
+  const labels = useRoleLabels();
   const q = useQuery({ queryKey: ["user", id], queryFn: () => api.get<any>(`/users/${id}`) });
   const sessions = useQuery({ queryKey: ["user-sessions", id], queryFn: () => api.get<any[]>(`/users/${id}/sessions`), enabled: can("iam.session.view") });
   const [dlg, setDlg] = useState<null | "roles" | "deactivate" | "reactivate" | "mfa" | "statutory">(null);
@@ -58,7 +58,7 @@ export default function UserDetailPage() {
             <ul className="grid gap-2">
               {u.roles.map((r: any) => (
                 <li key={r.id} className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
-                  <span className="font-medium">{ROLES[r.role_code as RoleCode]?.name ?? r.role_code}</span>
+                  <span className="font-medium">{labels.name(r.role_code)}</span>
                   <span className="text-muted-foreground"> · {r.scope_type === "department" || r.scope_type === "store" ? ownerName(r.scope_ids) || r.scope_type : r.scope_type === "own" ? "own assets only" : "county-wide"}</span>
                 </li>
               ))}

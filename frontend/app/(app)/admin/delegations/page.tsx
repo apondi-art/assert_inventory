@@ -14,12 +14,14 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
+import { useRoleLabels } from "@/lib/hooks";
 import { useAuth } from "@/components/providers/providers";
 
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 export default function DelegationsPage() {
   const { can, me } = useAuth();
+  const labels = useRoleLabels();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["delegations"], queryFn: () => api.get<any[]>("/iam/delegations", { all: true }) });
   const users = useQuery({ queryKey: ["users-pick"], queryFn: () => api.get<any>("/users", { pageSize: 200, status: "active" }), enabled: can("iam.delegation.create") });
@@ -35,7 +37,7 @@ export default function DelegationsPage() {
         {q.data?.map((d) => (
           <li key={d.id} className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
             <div className="min-w-0 flex-1">
-              <p className="font-medium">{d.from_name} → {d.to_name} <span className="font-normal text-muted-foreground">· {d.role_code}</span></p>
+              <p className="font-medium">{d.from_name} → {d.to_name} <span className="font-normal text-muted-foreground">· {labels.name(d.role_code)}</span></p>
               <p className="text-sm text-muted-foreground">{formatDate(d.starts_at)} – {formatDate(d.ends_at)} · {d.reason}</p>
             </div>
             <StatusBadge status={d.status} />
@@ -47,7 +49,7 @@ export default function DelegationsPage() {
       <FormDialog open={open} onOpenChange={setOpen} title="New delegation" disabled={!f.toUserId || !f.roleCode || f.reason.trim().length < 3}
         onSubmit={async () => { await api.post("/iam/delegations", { ...f, startsAt: new Date(f.startsAt).toISOString(), endsAt: new Date(f.endsAt).toISOString() }); toast.success("Sent for approval"); refresh(); }}>
         <Field label="Delegate to"><SimpleSelect value={f.toUserId} onChange={(v) => setF({ ...f, toUserId: v })} placeholder="Choose a person" options={(users.data?.data ?? []).filter((u: any) => u.id !== me?.user.id).map((u: any) => ({ value: u.id, label: u.full_name }))} /></Field>
-        <Field label="Role to delegate"><SimpleSelect value={f.roleCode} onChange={(v) => setF({ ...f, roleCode: v })} options={myRoles.map((r) => ({ value: String(r), label: String(r) }))} /></Field>
+        <Field label="Role to delegate"><SimpleSelect value={f.roleCode} onChange={(v) => setF({ ...f, roleCode: v })} options={myRoles.map((r) => ({ value: String(r), label: labels.name(String(r)) }))} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="From" htmlFor="d-from"><Input id="d-from" type="datetime-local" value={f.startsAt} onChange={(e) => setF({ ...f, startsAt: e.target.value })} /></Field>
           <Field label="Until" htmlFor="d-to" hint="At most 90 days"><Input id="d-to" type="datetime-local" value={f.endsAt} onChange={(e) => setF({ ...f, endsAt: e.target.value })} /></Field>

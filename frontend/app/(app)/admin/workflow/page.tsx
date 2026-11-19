@@ -15,9 +15,9 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { api, errorMessage } from "@/lib/api";
-import { ROLE_OPTIONS } from "@/lib/roles";
+import { RouteFlow, type Holders } from "@/components/workflow/route-flow";
 import { formatDateTime } from "@/lib/format";
-import { useOwners } from "@/lib/hooks";
+import { useOwners, useRoleLabels } from "@/lib/hooks";
 import { useAuth } from "@/components/providers/providers";
 
 interface StepDraft { name: string; roles: string; scope: string; kind: string; sla: number; canReturn: boolean; esign: boolean }
@@ -31,6 +31,8 @@ export default function WorkflowPage() {
   const exceptions = useQuery({ queryKey: ["exceptions"], queryFn: () => api.get<any[]>("/workflow/exceptions"), enabled: can("workflow.exception.view") });
   const users = useQuery({ queryKey: ["users-pick"], queryFn: () => api.get<any>("/users", { pageSize: 200, status: "active" }), enabled: can("workflow.exception.resolve") });
   const owners = useOwners();
+  const labels = useRoleLabels();
+  const holders = useQuery({ queryKey: ["role-holders"], queryFn: () => api.get<Holders>("/iam/role-holders"), staleTime: 30_000 });
   const [type, setType] = useState("");
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -57,36 +59,32 @@ export default function WorkflowPage() {
       <Tabs defaultValue="routes">
         <TabsList><TabsTrigger value="routes">Routes</TabsTrigger>{can("workflow.exception.view") && <TabsTrigger value="exceptions">Exception queue{exceptions.data?.length ? ` (${exceptions.data.length})` : ""}</TabsTrigger>}</TabsList>
         <TabsContent value="routes" className="mt-4 grid gap-3">
-          <SimpleSelect className="w-72" aria-label="Document type" value={type || "all"} onChange={(v) => setType(v === "all" ? "" : v)} options={[{ value: "all", label: "All document types" }, ...(types.data ?? []).map((t) => ({ value: t.code, label: `${t.code} — ${t.name}` }))]} />
-          {shown.map((r) => (
-            <section key={r.id} className="rounded-xl border bg-card p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="grid h-7 min-w-10 place-items-center rounded bg-accent px-1.5 text-xs font-semibold text-accent-foreground">{r.document_type}</span>
-                <p className="font-medium">{r.name}</p><span className="text-xs text-muted-foreground">v{r.version}</span>
-                <StatusBadge status={r.is_active ? "active" : "closed"} label={r.is_active ? "Active" : "Superseded"} />
-                {Object.keys(r.conditions ?? {}).length > 0 && <span className="rounded bg-gold-soft px-1.5 py-0.5 text-xs text-gold-soft-foreground">{JSON.stringify(r.conditions)}</span>}
-                {r.is_active && can("workflow.route.configure") && <Button size="sm" variant="ghost" className="ml-auto" onClick={() => edit(r)}>Edit (new version)</Button>}
-              </div>
-              <ol className="mt-3 flex flex-wrap items-stretch gap-2">
-                {r.steps.map((s: any, i: number) => (
-                  <li key={s.id} className="flex items-center gap-2">
-                    <div className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">
-                      <p className="font-medium"><span className="text-muted-foreground">{i + 1}.</span> {s.name}</p>
-                      <p className="text-xs text-muted-foreground">{s.approver_roles.join(" / ")} · {s.scope_rule.replace(/_/g, " ")} · {s.sla_hours} h</p>
-                    </div>
-                    {i < r.steps.length - 1 && <span aria-hidden className="text-muted-foreground">→</span>}
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ))}
+          <SimpleSelect className="w-full sm:w-72" aria-label="Document type" value={type || "all"} onChange={(v) => setType(v === "all" ? "" : v)} options={[{ value: "all", label: "All document types" }, ...(types.data ?? []).map((t) => ({ value: t.code, label: t.name }))]} />
+          {shown.map((r) => {
+            const dt = types.data?.find((t) => t.code === r.document_type);
+            const cond = r.conditions ?? {};
+            const when = [cond.amount_gte ? `value is at least KES ${Number(cond.amount_gte).toLocaleString("en-KE")}` : "", cond.department?.length ? `for ${owners.data.find((o) => o.id === cond.department[0])?.name ?? "one department"}` : "", cond.asset_class?.length ? `asset class ${cond.asset_class.join(", ")}` : ""].filter(Boolean).join(" · ");
+            return (
+              <section key={r.id} className="rounded-xl border bg-muted/30 p-4 sm:p-5" aria-label={dt?.name ?? r.name}>
+                <div className="mb-4 flex flex-wrap items-start gap-x-3 gap-y-2">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-base font-semibold leading-snug">{dt?.name ?? r.name}</h2>
+                    <p className="mt-0.5 text-sm text-muted-foreground">{when ? `Used when ${when}` : r.name.replace(/ — default$/, "") === dt?.name ? "Standard route" : r.name}</p>
+                  </div>
+                  <StatusBadge status={r.is_active ? "active" : "closed"} label={r.is_active ? `Active · version ${r.version}` : `Replaced · version ${r.version}`} />
+                  {r.is_active && can("workflow.route.configure") && <Button size="sm" variant="outline" onClick={() => edit(r)}>Change this route</Button>}
+                </div>
+                <div className="overflow-x-auto pb-1"><RouteFlow steps={r.steps} holders={holders.data ?? {}} roleName={labels.name} /></div>
+              </section>
+            );
+          })}
         </TabsContent>
         <TabsContent value="exceptions" className="mt-4">
           {exceptions.data?.length === 0 && <EmptyState title="No exceptions" description="Every document currently has an eligible approver." />}
           <ul className="grid gap-2">
             {exceptions.data?.map((e) => (
               <li key={e.id} className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
-                <div className="min-w-0 flex-1"><p className="font-medium">{e.document_no} <span className="text-muted-foreground">· {e.document_type}</span></p><p className="text-sm text-muted-foreground">{e.title} · {e.initiator_name} · {formatDateTime(e.started_at)}</p></div>
+                <div className="min-w-0 flex-1"><p className="font-medium">{e.document_no}</p><p className="text-sm text-muted-foreground">{e.title} · {e.initiator_name} · {formatDateTime(e.started_at)}</p></div>
                 {can("workflow.exception.resolve") && <Button size="sm" onClick={() => { setResolve(e); setApprover(""); setNote(""); }}>Assign approver</Button>}
               </li>
             ))}
@@ -103,7 +101,7 @@ export default function WorkflowPage() {
           toast.success("Route saved as a new version"); qc.invalidateQueries({ queryKey: ["routes"] });
         }}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Document type"><SimpleSelect value={docType} onChange={setDocType} options={(types.data ?? []).map((t) => ({ value: t.code, label: `${t.code} — ${t.name}` }))} /></Field>
+          <Field label="Document type"><SimpleSelect value={docType} onChange={setDocType} options={(types.data ?? []).map((t) => ({ value: t.code, label: t.name }))} /></Field>
           <Field label="Route name" htmlFor="rn" required><Input id="rn" value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Only when value is at least (KES)" htmlFor="ra" hint="Adds steps for high-value documents"><Input id="ra" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label="Only for department"><SimpleSelect value={dept} onChange={setDept} placeholder="Any department" options={[{ value: "", label: "Any department" }, ...owners.data.map((o) => ({ value: o.id, label: o.name }))]} /></Field>
@@ -119,7 +117,7 @@ export default function WorkflowPage() {
                 <Button type="button" variant="ghost" size="icon" aria-label="Remove step" onClick={() => setSteps(steps.filter((_, j) => j !== i))} disabled={steps.length === 1}><Trash2 className="size-4" /></Button>
               </div>
               <div className="grid gap-3 sm:grid-cols-4">
-                <Field label="Role"><SimpleSelect value={s.roles.split(",")[0]} onChange={(v) => upd(i, { roles: v })} options={ROLE_OPTIONS} /></Field>
+                <Field label="Role"><SimpleSelect value={s.roles.split(",")[0]} onChange={(v) => upd(i, { roles: v })} options={labels.options} /></Field>
                 <Field label="Whose scope"><SimpleSelect value={s.scope} onChange={(v) => upd(i, { scope: v })} options={[{ value: "initiator_department", label: "Initiator's department" }, { value: "receiving_department", label: "Receiving department" }, { value: "county", label: "County (AMU)" }]} /></Field>
                 <Field label="Action"><SimpleSelect value={s.kind} onChange={(v) => upd(i, { kind: v })} options={["approve", "endorse", "accept", "validate", "statutory_approve"].map((k) => ({ value: k, label: k.replace("_", " ") }))} /></Field>
                 <Field label="SLA (working h)"><Input type="number" min={1} value={s.sla} onChange={(e) => upd(i, { sla: Number(e.target.value) })} /></Field>

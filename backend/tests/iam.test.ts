@@ -6,6 +6,7 @@ import { routeDocs } from '../src/platform/http.js';
 import { can, roleHas, scopeFor } from '../src/modules/iam/permissions.js';
 import { app, ctxFor, db, DEMO, DEMO_PASSWORD, deptId, loginAs, prepare, stepUp, userId } from './helpers.js';
 import * as perms from '../src/middleware/permissions.js';
+import { registerPlatformDatasets } from '../src/modules/reporting/platform-datasets.js';
 
 beforeAll(prepare);
 
@@ -251,5 +252,24 @@ describe('plain-language wording', () => {
     expect((await db('iam.roles').where({ code: 'DACO' }).first()).short_name).toBe('Accounting Officer');
     expect((await db('audit.audit_event').where({ object_type: 'permission_wording', object_id: 'assets.transfer.approve' })).length).toBe(1);
     expect((await hamu.patch('/api/v1/iam/permissions/nope.nope.nope').send({ label: 'Whatever' })).status).toBe(404);
+  });
+});
+
+describe('role names for the UI', () => {
+  it('any signed-in user can read role names; the workflow diagram can list who holds each role', async () => {
+    const daso = await loginAs(DEMO.dasoHealth);
+    const names = await daso.get('/api/v1/iam/role-names');
+    expect(names.status).toBe(200);
+    expect(names.body.find((r: { code: string }) => r.code === 'DACO').name).toBeTruthy();
+    expect((await daso.get('/api/v1/iam/role-holders')).status).toBe(403);
+    const hamu = await loginAs(DEMO.hamu);
+    const holders = await hamu.get('/api/v1/iam/role-holders');
+    expect(holders.status).toBe(200);
+    const daco = holders.body.DACO.map((p: { name: string; scope: string }) => `${p.name}|${p.scope}`);
+    expect(daco).toContain('Dr. Grace Atieno|Medical Services, Public Health and Sanitation');
+    registerPlatformDatasets();
+    const users = await hamu.post('/api/v1/reporting/query').send({ dataset: 'users', filters: [{ field: 'email', op: 'eq', value: DEMO.dacoHealth }] });
+    expect(users.status, JSON.stringify(users.body)).toBe(200);
+    expect(users.body.rows[0].roles).not.toMatch(/^DACO$/);
   });
 });

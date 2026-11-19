@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ChevronDown, Lock, Pencil, Search, Users } from "lucide-react";
+import { ArrowLeft, ChevronDown, Lock, Pencil, Search, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -55,7 +55,7 @@ export default function RolePage() {
 
       <header className="mb-5 rounded-xl border bg-card p-4 sm:p-5">
         <div className="flex items-start gap-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground">{role.code}</span>
+          <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground"><ShieldCheck className="size-5" aria-hidden /></span>
           <div className="min-w-0 flex-1">
             <h1 className="text-xl font-semibold leading-tight sm:text-2xl">{role.name}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{role.description}</p>
@@ -135,7 +135,7 @@ export default function RolePage() {
         })}
       </div>
 
-      <FormDialog open={editRole} onOpenChange={setEditRole} title="Edit role wording" description={`The code (${role.code}) never changes; only how it reads.`} disabled={w.a.trim().length < 3 || w.b.trim().length < 2}
+      <FormDialog open={editRole} onOpenChange={setEditRole} title="Edit role wording" description="Change how this role is named and described." disabled={w.a.trim().length < 3 || w.b.trim().length < 2}
         onSubmit={async () => { await api.patch(`/iam/roles/${role.code}`, { name: w.a, shortName: w.b, description: w.c }); toast.success("Saved"); qc.invalidateQueries({ queryKey: ["matrix"] }); }}>
         <Field label="Full name" htmlFor="rn"><Input id="rn" value={w.a} onChange={(e) => setW({ ...w, a: e.target.value })} /></Field>
         <Field label="Short name" htmlFor="rs"><Input id="rs" value={w.b} onChange={(e) => setW({ ...w, b: e.target.value })} /></Field>

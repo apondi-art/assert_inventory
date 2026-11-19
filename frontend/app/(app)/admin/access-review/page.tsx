@@ -7,12 +7,14 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api, errorMessage } from "@/lib/api";
+import { useRoleLabels } from "@/lib/hooks";
 import { useAuth } from "@/components/providers/providers";
 
 const quarter = () => { const d = new Date(); return `${d.getFullYear()}-Q${Math.floor(d.getMonth() / 3) + 1}`; };
 
 export default function AccessReviewPage() {
   const { can } = useAuth();
+  const labels = useRoleLabels();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["access-review"], queryFn: () => api.get<any[]>("/iam/access-reviews/mine") });
   const decide = async (id: string, decision: "keep" | "revoke") => { try { await api.post(`/iam/access-reviews/${id}/decision`, { decision }); qc.invalidateQueries({ queryKey: ["access-review"] }); } catch (e) { toast.error(errorMessage(e)); } };
@@ -23,7 +25,7 @@ export default function AccessReviewPage() {
       <ul className="grid gap-2">
         {q.data?.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
-            <div className="min-w-0 flex-1"><p className="font-medium">{r.full_name}</p><p className="text-sm text-muted-foreground">{r.email} · {(r.roles as any[]).map((x) => x.role).join(", ")} · {r.quarter}</p></div>
+            <div className="min-w-0 flex-1"><p className="font-medium">{r.full_name}</p><p className="text-sm text-muted-foreground">{r.email} · {(r.roles as any[]).map((x) => labels.short(x.role)).join(", ")} · {r.quarter}</p></div>
             {r.decision ? <StatusBadge status={r.decision === "keep" ? "approved" : "rejected"} label={r.decision === "keep" ? "Keep" : "Revoke"} /> : <><Button size="sm" variant="outline" onClick={() => decide(r.id, "revoke")}>Revoke</Button><Button size="sm" onClick={() => decide(r.id, "keep")}>Keep access</Button></>}
           </li>
         ))}

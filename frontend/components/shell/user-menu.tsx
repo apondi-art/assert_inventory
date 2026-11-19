@@ -8,13 +8,15 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/components/providers/providers";
 import { initials } from "@/lib/format";
+import { useRoleLabels } from "@/lib/hooks";
 
 export function UserMenu() {
   const { me, signOut } = useAuth();
   const { theme, setTheme } = useTheme();
+  const labels = useRoleLabels();
   const router = useRouter();
   if (!me) return null;
-  const roles = [...new Set(me.user.roles.map((r) => r.role))].join(", ");
+  const roles = [...new Set(me.user.roles.map((r) => labels.short(r.role)))].join(", ");
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
