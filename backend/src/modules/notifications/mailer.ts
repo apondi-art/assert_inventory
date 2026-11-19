@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import { createTransport, type Transporter } from 'nodemailer';
 import { config } from '../../platform/config.js';
 import { logger } from '../../platform/logger.js';
 
@@ -21,12 +21,12 @@ ${link ? `<a href="${esc(link)}" style="display:inline-block;background:#0b6a9e;
 </table></td></tr></table></body></html>`;
 }
 
-let transport: nodemailer.Transporter | null | undefined;
+let transport: Transporter | null | undefined;
 
-function getTransport(): nodemailer.Transporter | null {
+function getTransport(): Transporter | null {
   if (transport !== undefined) return transport;
   const url = config().SMTP_URL;
-  transport = url ? nodemailer.createTransport(url) : null;
+  transport = url ? createTransport(url) : null;
   return transport;
 }
 
