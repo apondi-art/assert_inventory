@@ -18,6 +18,7 @@ import { RouteFlow, type FlowStep, type FlowType, type Holders } from "@/compone
 import { api, errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useOwners, useRoleLabels } from "@/lib/hooks";
+import { useFocusOpen } from "@/lib/use-focus-open";
 import { useAuth } from "@/components/providers/providers";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +39,7 @@ export default function WorkflowsPage() {
   const users = useQuery({ queryKey: ["users-pick"], queryFn: () => api.get<any>("/users", { pageSize: 200, status: "active" }), enabled: can("workflow.exception.resolve") });
 
   const [open, setOpen] = useState<string | null>(null);
+  const focusRef = useFocusOpen(open);
   const [search, setSearch] = useState("");
   const [dlg, setDlg] = useState(false);
   const [name, setName] = useState("");
@@ -107,7 +109,7 @@ export default function WorkflowsPage() {
                     const isOpen = open === t.code || (!!search && list.length === 1);
                     const stepCount = rs[0]?.steps.length ?? 0;
                     return (
-                      <li key={t.code} className="overflow-hidden rounded-xl border bg-card">
+                      <li key={t.code} ref={focusRef(t.code)} className="scroll-mt-20 overflow-hidden rounded-xl border bg-card">
                         <button type="button" aria-expanded={isOpen} onClick={() => setOpen(open === t.code ? null : t.code)} className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/40">
                           <span className="min-w-0 flex-1">
                             <span className="block text-[15px] font-medium leading-snug">{t.name}</span>

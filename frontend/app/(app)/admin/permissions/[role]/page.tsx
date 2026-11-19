@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useFocusOpen } from "@/lib/use-focus-open";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,7 @@ export default function RolePage() {
   const qc = useQueryClient();
   const editable = can("iam.matrix.configure");
   const [open, setOpen] = useState<string | null>(null);
+  const focusRef = useFocusOpen(open);
   const [search, setSearch] = useState("");
   const [codes, setCodes] = useState(false);
   const [editRole, setEditRole] = useState(false);
@@ -87,7 +89,7 @@ export default function RolePage() {
           const expanded = open === area || !!search;
           const state = on === 0 ? "Nothing allowed" : on === perms.length ? "Everything allowed" : `${on} of ${perms.length} allowed`;
           return (
-            <section key={area} className="overflow-hidden rounded-xl border bg-card">
+            <section key={area} ref={focusRef(area)} className="scroll-mt-20 overflow-hidden rounded-xl border bg-card">
               <button type="button" aria-expanded={expanded} onClick={() => setOpen(open === area ? null : area)} className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/40">
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] font-medium leading-snug">{area}</span>
