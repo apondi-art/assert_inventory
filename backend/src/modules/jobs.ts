@@ -4,6 +4,9 @@ import { logger } from '../platform/logger.js';
 import { processEmailOutbox, notify, usersWithRoles } from './notifications/notifications.service.js';
 import { processSla } from './workflow/engine.js';
 import { verifyChain } from './audit/audit.service.js';
+import { processExportJob } from './reporting/reporting.service.js';
+import { loadAuthUser } from './iam/user-loader.js';
+import type { Ctx } from '../platform/context.js';
 
 let registered = false;
 
@@ -31,6 +34,16 @@ export function registerPlatformJobs(): void {
       }
     }
   }, { cron: '0 6 * * *' });
+  defineJob('reporting.export', async (data: { jobId: string }) => {
+    await processExportJob(db, data.jobId, async (userId): Promise<Ctx> => {
+      const user = await loadAuthUser(db, userId);
+      if (!user) throw new Error('export owner no longer exists');
+      return { user, sessionId: '', requestId: `export-${data.jobId}`, ip: '', userAgent: 'export-job', stepUpValid: false };
+    });
+  });
+  defineJob('reporting.expire_exports', async () => {
+    await db('reporting.export_job').where({ status: 'done' }).where('expires_at', '<', db.fn.now()).update({ status: 'expired' });
+  }, { cron: '10 * * * *' });
   defineJob('notifications.outbox', async () => { await processEmailOutbox(db, 100); }, { cron: '* * * * *' });
   defineJob('idempotency.purge', async () => { await db('platform.idempotency_key').where('created_at', '<', db.raw(`now() - interval '2 days'`)).del(); }, { cron: '15 3 * * *' });
   defineJob('sessions.purge', async () => { await db('iam.sessions').where('expires_at', '<', db.raw(`now() - interval '30 days'`)).del(); }, { cron: '45 3 * * *' });

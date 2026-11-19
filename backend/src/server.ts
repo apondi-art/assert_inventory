@@ -7,11 +7,17 @@ import { loadMatrix } from './modules/iam/permissions.js';
 import { syncDocumentTypes } from './modules/workflow/registry.js';
 import { runSeed } from './seed/index.js';
 import { registerPlatformJobs } from './modules/jobs.js';
+import { registerPlatformDatasets } from './modules/reporting/platform-datasets.js';
+import { registerPlatformSearch } from './modules/reporting/search.js';
+import { registerPlatformTiles } from './modules/reporting/reporting.service.js';
 import { startJobs, stopJobs } from './platform/jobs.js';
 
 process.on('unhandledRejection', (reason) => logger.error({ reason }, 'unhandled rejection'));
 
 export async function bootstrap(): Promise<void> {
+  registerPlatformDatasets();
+  registerPlatformSearch();
+  registerPlatformTiles();
   const c = config();
   if (c.MIGRATE_ON_START) {
     const applied = await migrateLatest(db);

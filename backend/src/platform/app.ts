@@ -16,6 +16,7 @@ import { workflowRouter } from '../modules/workflow/routes.js';
 import { auditRouter } from '../modules/audit/routes.js';
 import { notificationsRouter } from '../modules/notifications/routes.js';
 import { attachmentsRouter, filesRouter } from '../modules/files/routes.js';
+import { reportingRouter } from '../modules/reporting/routes.js';
 
 /** Routers owned by Dev B / Dev C register here: `mountModule('/assets', assetsRouter)`. */
 const extra: { path: string; router: Router }[] = [];
@@ -55,6 +56,7 @@ export function createApp(): express.Express {
   v1.use('/notifications', notificationsRouter);
   v1.use('/files', filesRouter);
   v1.use('/attachments', attachmentsRouter);
+  v1.use('/reporting', reportingRouter);
   for (const m of extra) v1.use(m.path, m.router);
   v1.get('/openapi.json', (_req, res) => void res.json(buildOpenApi()));
   v1.get('/_routes', (_req, res) => void res.json(routeDocs.map((r) => `${r.method.toUpperCase()} ${r.path}`)));
