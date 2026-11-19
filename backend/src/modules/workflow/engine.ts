@@ -229,7 +229,7 @@ export async function act(db: Db, ctx: Ctx, instanceId: string, input: { action:
   if (mine.esign_required && !ctx.stepUpValid) throw new AppError(401, 'Confirm your identity to sign this approval', ErrorCode.STEP_UP_REQUIRED);
   const at = new Date();
   const signature = sha256(stableStringify({ doc: snapMeta.hash, user: ctx.user.id, at: at.toISOString(), ip: ctx.ip, step: mine.step_id }));
-  await db('workflow.action').insert({ ...base, action: 'approve', comment: input.comment ?? null, signature_hash: signature, created_at: at });
+  await db('workflow.action').insert({ ...base, action: 'approve', comment: input.comment ?? null, signature_hash: signature });
   await db('workflow.pending_step').where({ id: mine.id }).update({ completed_at: db.fn.now() });
   await recordAudit(db, actorOf(ctx), { action: 'approve', objectType: inst.document_type, objectId: inst.document_id, documentNo: inst.document_no, departmentId: inst.department_id, reason: input.comment, after: { step: mine.step_name, signature } });
 
@@ -336,7 +336,7 @@ export async function getInstance(db: Db, id: string) {
   const steps = await db('workflow.step').where({ route_id: inst.route_id }).orderBy(['seq', 'name']);
   const pending = await db('workflow.pending_step').where({ instance_id: id });
   const actions = await db('workflow.action as a').leftJoin('iam.users as u', 'u.id', 'a.user_id').leftJoin('iam.users as f', 'f.id', 'a.acting_for_user_id')
-    .where('a.instance_id', id).orderBy('a.created_at').select('a.*', 'u.full_name as user_name', 'f.full_name as acting_for_name');
+    .where('a.instance_id', id).orderBy('a.seq_no').select('a.*', 'u.full_name as user_name', 'f.full_name as acting_for_name');
   const eligibleIds = [...new Set(pending.flatMap((p) => p.eligible_user_ids as string[]))];
   const eligible = eligibleIds.length ? await db('iam.users').whereIn('id', eligibleIds).select('id', 'full_name') : [];
   const nameById = new Map(eligible.map((e) => [e.id as string, e.full_name as string]));

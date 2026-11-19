@@ -41,7 +41,6 @@ export async function seedDemo(db: Db): Promise<void> {
       let scopeIds: string[] = [];
       if (r.dept) { scopeType = r.role === 'CUST' ? 'own' : 'department'; scopeIds = r.role === 'CUST' ? [] : [(await db('core.org_unit').where({ code: r.dept }).first('id')).id]; }
       else if (r.store) { scopeType = 'store'; scopeIds = [(await db('core.org_unit').where({ code: r.store }).first('id')).id]; }
-      else if (r.role === 'ICT') scopeType = 'none';
       await db('iam.user_roles').insert({ user_id: row.id, role_code: r.role, scope_type: scopeType, scope_ids: scopeIds });
     }
   }

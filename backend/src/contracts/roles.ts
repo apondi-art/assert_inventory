@@ -153,7 +153,7 @@ export const RoleInfo: Record<RoleCode, RoleDefinition> = {
     code: 'ICT',
     name: 'ICT System Administrator',
     shortName: 'ICT Admin',
-    defaultScope: 'none',
+    defaultScope: 'county', // technical permissions only; the matrix grants no business data
     scope: 'No business data',
     description: 'Technical only: resets MFA, revokes sessions, system health and backups. Cannot assign business roles or post.',
   },

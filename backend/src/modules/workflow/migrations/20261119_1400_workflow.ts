@@ -91,6 +91,7 @@ export async function up(knex: Knex): Promise<void> {
 
   await knex.raw(`CREATE TABLE workflow.action (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      seq_no bigserial,
       instance_id uuid NOT NULL REFERENCES workflow.instance(id),
       step_id uuid REFERENCES workflow.step(id),
       seq int,
@@ -101,9 +102,9 @@ export async function up(knex: Knex): Promise<void> {
       signature_hash text,
       ip text,
       device text,
-      created_at timestamptz NOT NULL DEFAULT now()
+      created_at timestamptz NOT NULL DEFAULT clock_timestamp()
     )`);
-  await knex.raw(`CREATE INDEX workflow_action_instance_idx ON workflow.action (instance_id, created_at)`);
+  await knex.raw(`CREATE INDEX workflow_action_instance_idx ON workflow.action (instance_id, seq_no)`);
   await knex.raw(`CREATE TRIGGER workflow_action_no_update BEFORE UPDATE OR DELETE ON workflow.action FOR EACH ROW EXECUTE FUNCTION guard_insert_only()`);
 }
 
