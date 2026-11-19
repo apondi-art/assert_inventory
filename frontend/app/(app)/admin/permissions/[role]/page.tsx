@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ChevronDown, Lock, Pencil, Search, ShieldCheck, Users } from "lucide-react";
+import { ArrowLeft, ChevronDown, Lock, Pencil, Search, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Field } from "@/components/patterns/field";
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { usePermissionDraft, type Perm } from "@/components/permissions/draft-context";
+import { RolePeople } from "@/components/permissions/role-people";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
 import { cn } from "@/lib/utils";
@@ -62,11 +63,9 @@ export default function RolePage() {
           </div>
           {editable && <Button variant="ghost" size="icon" aria-label="Edit this role's name and description" onClick={() => { setEditRole(true); setW({ a: role.name, b: role.shortName, c: role.description }); }}><Pencil className="size-4" /></Button>}
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5"><Users className="size-4" aria-hidden />{role.userCount} {role.userCount === 1 ? "person" : "people"}</span>
-          <span>Sees: {role.scope}</span>
-        </div>
-        <div className="mt-4">
+        <p className="mt-3 text-sm text-muted-foreground">Sees: {role.scope}</p>
+        <RolePeople role={role.code} roleName={role.name} />
+        <div className="mt-4 border-t pt-4">
           <div className="mb-1.5 flex items-baseline justify-between text-sm"><span className="font-medium">Can do {allowed} of {total} things</span></div>
           <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="presentation"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(allowed / total) * 100}%` }} /></div>
         </div>

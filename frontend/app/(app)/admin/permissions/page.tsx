@@ -1,11 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, ShieldCheck, Users } from "lucide-react";
+import { ChevronRight, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissionDraft } from "@/components/permissions/draft-context";
+import { AvatarStack } from "@/components/permissions/role-people";
 import { api } from "@/lib/api";
 
 export default function PermissionsOverview() {
@@ -35,8 +36,9 @@ export default function PermissionsOverview() {
                   <ChevronRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
                 </div>
                 <div className="mt-auto flex items-center gap-3 pt-4 text-xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-1"><Users className="size-3.5" aria-hidden />{r.userCount} {r.userCount === 1 ? "person" : "people"}</span>
-                  <span>{r.permissionCount} things allowed</span>
+                  <AvatarStack role={r.code} />
+                  <span>{r.userCount === 0 ? "No one yet" : `${r.userCount} ${r.userCount === 1 ? "person" : "people"}`}</span>
+                  <span className="hidden sm:inline">· {r.permissionCount} things allowed</span>
                   {edits > 0 && <span className="ml-auto rounded-full bg-gold-soft px-2 py-0.5 font-medium text-gold-soft-foreground">{edits} unsaved</span>}
                 </div>
               </Link>
