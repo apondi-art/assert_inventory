@@ -24,6 +24,26 @@ export function withTx<T>(fn: (trx: Trx) => Promise<T>): Promise<T> {
   return db.transaction(fn);
 }
 
+/**
+ * Like withTx, but if `fn` throws, the work done so far is COMMITTED and the error is rethrown afterwards.
+ * Only for flows whose failure must be recorded (failed logins, lockouts, bad MFA codes).
+ */
+export async function txCommitOnError<T>(fn: (trx: Trx) => Promise<T>): Promise<T> {
+  let captured: unknown;
+  let failed = false;
+  const result = await db.transaction(async (trx) => {
+    try {
+      return await fn(trx);
+    } catch (err) {
+      captured = err;
+      failed = true;
+      return undefined as T;
+    }
+  });
+  if (failed) throw captured;
+  return result;
+}
+
 /** The identity the database needs to enforce row-level security. */
 export interface ScopeCtx {
   userId: string;

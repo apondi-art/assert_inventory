@@ -93,7 +93,8 @@ export async function up(knex: Knex): Promise<void> {
       key text PRIMARY KEY,
       description text NOT NULL,
       template text NOT NULL,
-      reset_scope text NOT NULL DEFAULT 'none' CHECK (reset_scope IN ('none','year','financial_year'))
+      -- tokens that form the counter scope, e.g. {DEPT,FY} for GRNs, {CLASS,YEAR} for asset codes
+      scope_tokens text[] NOT NULL DEFAULT '{}'
     )`);
   await knex.raw(`CREATE TABLE core.number_series (
       key text NOT NULL REFERENCES core.number_format(key),

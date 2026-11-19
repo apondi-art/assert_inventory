@@ -7,7 +7,7 @@
  *   5. Errors     — RFC 7807 problem+json (still carries legacy `error` + `code`)
  */
 import type { Response } from 'express';
-import Decimal from 'decimal.js';
+import { Decimal } from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { AppError, ErrorCode, sendProblem } from '../platform/errors.js';
 
