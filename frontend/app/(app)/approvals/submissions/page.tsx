@@ -12,6 +12,7 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 import type { Page } from "@/lib/types";
 
 export default function SubmissionsPage() {
+  const types = useQuery({ queryKey: ["doc-types"], queryFn: () => api.get<{ code: string; name: string }[]>("/workflow/document-types") });
   const q = useQuery({ queryKey: ["submissions"], queryFn: () => api.get<Page<any>>("/workflow/submissions", { pageSize: 50 }) });
   return (
     <>
@@ -22,10 +23,10 @@ export default function SubmissionsPage() {
         {q.data?.data.map((r) => (
           <li key={r.id}>
             <Link href={`/approvals/${r.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border bg-card px-4 py-3 transition-shadow hover:shadow-md">
-              <span className="grid size-10 place-items-center rounded-lg bg-accent text-xs font-semibold text-accent-foreground">{r.document_type}</span>
+              <span className="grid size-10 place-items-center rounded-lg bg-accent text-accent-foreground"><Inbox className="size-5" aria-hidden /></span>
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{r.document_no ?? r.title}</p>
-                <p className="truncate text-sm text-muted-foreground">Submitted {formatDateTime(r.started_at)}{r.post_error ? ` · ${r.post_error}` : ""}</p>
+                <p className="truncate text-sm text-muted-foreground">{types.data?.find((t) => t.code === r.document_type)?.name ?? ""} · Submitted {formatDateTime(r.started_at)}{r.post_error ? ` · ${r.post_error}` : ""}</p>
               </div>
               {r.amount && <span className="tabular text-sm">KES {formatMoney(r.amount)}</span>}
               <StatusBadge status={r.state} />
