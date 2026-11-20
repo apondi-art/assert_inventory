@@ -144,6 +144,7 @@ export async function seedReference(db: Db): Promise<void> {
   // number formats
   const formats: [string, string, string, string[]][] = [
     ['ASSET', 'Asset code', 'KSM-{CLASS}-{DEPT}-{YEAR}-{SEQ:5}', ['CLASS', 'YEAR']],
+    ['TAG_CODE', 'Asset tag code (physical label)', 'KSM-{CLASS}-{SEQ:6}', ['CLASS']],
     ['WIP', 'Work-in-progress project', 'WIP-{DEPT}-{FY}-{SEQ:3}', ['DEPT', 'FY']],
     ['IMPORT', 'Import batch', 'IMP-{YEAR}-{SEQ:5}', ['YEAR']],
     ['REPORT', 'Report / export reference', 'RPT-{YEAR}-{SEQ:6}', ['YEAR']],

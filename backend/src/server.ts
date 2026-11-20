@@ -12,6 +12,22 @@ import { registerPlatformImporters } from './modules/imports/suppliers.importer.
 import { registerPlatformSearch } from './modules/reporting/search.js';
 import { registerPlatformTiles } from './modules/reporting/reporting.service.js';
 import { startJobs, stopJobs } from './platform/jobs.js';
+// Dev B modules
+import { mountModule } from './platform/app.js';
+import { assetsRouter } from './modules/assets/routes.js';
+import { valuationRouter } from './modules/valuation/routes.js';
+import { taggingRouter } from './modules/tagging/routes.js';
+import { registerAssetHandlers } from './modules/assets/handlers.js';
+import { registerValuationHandlers } from './modules/valuation/handlers.js';
+import { registerTaggingHandlers } from './modules/tagging/handlers.js';
+import { registerAssetDatasets } from './modules/assets/datasets.js';
+import { registerValuationJobs } from './modules/valuation/jobs.js';
+import { registerAssetExitChecks } from './modules/assets/exit-checks.js';
+import { registerAssetImporters } from './modules/imports/assets.importer.js';
+
+mountModule('/assets', assetsRouter);
+mountModule('/valuation', valuationRouter);
+mountModule('/tagging', taggingRouter);
 
 process.on('unhandledRejection', (reason) => logger.error({ reason }, 'unhandled rejection'));
 
@@ -30,10 +46,17 @@ async function waitForDb(): Promise<void> {
 }
 
 export async function bootstrap(): Promise<void> {
+  // Register workflow document handlers before syncDocumentTypes
+  registerAssetHandlers();
+  registerValuationHandlers();
+  registerTaggingHandlers();
+  registerAssetExitChecks();
   registerPlatformDatasets();
+  registerAssetDatasets();
   registerPlatformSearch();
   registerPlatformTiles();
   registerPlatformImporters();
+  registerAssetImporters();
   const c = config();
   await waitForDb();
   if (c.MIGRATE_ON_START) {
@@ -48,6 +71,7 @@ export async function bootstrap(): Promise<void> {
 async function main(): Promise<void> {
   await bootstrap();
   registerPlatformJobs();
+  registerValuationJobs();
   const c = config();
   const app = createApp();
   const server = app.listen(c.PORT, '0.0.0.0', () => logger.info({ port: c.PORT, env: c.NODE_ENV }, 'API listening'));
