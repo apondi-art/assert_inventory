@@ -1,6 +1,6 @@
 import {
   BadgeCheck, Building2, CalendarClock, ClipboardCheck, FileSpreadsheet, GitBranch, Hash, KeyRound, LayoutDashboard, type LucideIcon,
-  ScrollText, ShieldCheck, Table2, Tags, Upload, UserCheck, Users, Bell, Settings2, Library, Eye,
+  ScrollText, ShieldCheck, Table2, Tags, Upload, UserCheck, Users, Bell, Settings2, Library, Eye, LogOut, Wrench, Layers, ArrowLeftRight, FileText,
 } from "lucide-react";
 
 export interface NavItem {
@@ -30,7 +30,24 @@ export const NAV_MAIN: NavItem[] = [
  *   { label: "Asset register", href: "/registers/assets", icon: Package, perm: ["assets.asset.view"] }
  */
 export const NAV_GROUPS: NavGroup[] = [
-  { label: "Registers", icon: Library, items: [] },
+  {
+    label: "Registers", icon: Library, items: [
+      { label: "Asset register", href: "/registers/assets", icon: Library, perm: ["assets.asset.view"] },
+      { label: "Registrations", href: "/registers/registrations", icon: FileSpreadsheet, perm: ["assets.registration.create"] },
+      { label: "Transfers", href: "/registers/transfers", icon: GitBranch, perm: ["assets.transfer.create"] },
+      { label: "Disposals", href: "/registers/disposals", icon: ScrollText, perm: ["assets.disposal.create"] },
+      { label: "Losses", href: "/registers/losses", icon: ScrollText, perm: ["assets.loss.create"] },
+      { label: "Sign-outs", href: "/registers/signouts", icon: LogOut, perm: ["assets.custody.create"] },
+      { label: "Maintenance log", href: "/registers/maintenance-logs", icon: Wrench, perm: ["assets.registration.create"] },
+      { label: "Capitalisations", href: "/registers/capitalisations", icon: Layers, perm: ["assets.registration.create"] },
+      { label: "Owner changes", href: "/registers/owner-changes", icon: ArrowLeftRight, perm: ["assets.transfer.create"] },
+      { label: "Leases", href: "/registers/leases", icon: FileText, perm: ["assets.registration.create"] },
+      { label: "Tags & verification", href: "/registers/tagging", icon: Tags, perm: ["assets.tag.create", "assets.verification.create"] },
+      { label: "Depreciation rates", href: "/registers/valuation/rates", icon: CalendarClock, perm: ["valuation.rate.create"] },
+      { label: "Depreciation runs", href: "/registers/valuation/dep-runs", icon: CalendarClock, perm: ["valuation.depreciation.review"] },
+      { label: "Revaluations", href: "/registers/valuation/revaluations", icon: Table2, perm: ["valuation.revaluation.create"] },
+    ],
+  },
   {
     label: "People and access",
     icon: Users,
