@@ -13,8 +13,6 @@ import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
 
-const money = (v: unknown) =>
-  v == null ? "—" : Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 });
 
 export default function CapitalisationsPage() {
   const qc = useQueryClient();

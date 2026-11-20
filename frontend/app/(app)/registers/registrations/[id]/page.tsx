@@ -26,15 +26,6 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-const STATE_LABEL: Record<string, string> = {
-  draft: "Draft",
-  submitted: "Submitted",
-  in_approval: "In approval",
-  approved: "Approved",
-  posted: "Posted",
-  returned: "Returned",
-  rejected: "Rejected",
-};
 
 function pageTitle(r: any) {
   if (r.doc_no) return r.doc_no;

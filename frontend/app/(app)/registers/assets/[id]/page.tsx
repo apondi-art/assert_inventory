@@ -172,7 +172,7 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
             </table>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">No maintenance entries. Use 'Add maintenance' to log routine maintenance or repairs.</p>
+          <p className="text-sm text-muted-foreground">No maintenance entries. Use &apos;Add maintenance&apos; to log routine maintenance or repairs.</p>
         )}
       </div>
 
