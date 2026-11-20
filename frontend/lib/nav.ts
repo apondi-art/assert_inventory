@@ -37,7 +37,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Transfers", href: "/registers/transfers", icon: GitBranch, perm: ["assets.transfer.create"] },
       { label: "Disposals", href: "/registers/disposals", icon: ScrollText, perm: ["assets.disposal.create"] },
       { label: "Losses", href: "/registers/losses", icon: ScrollText, perm: ["assets.loss.create"] },
-      { label: "Sign-outs", href: "/registers/signouts", icon: LogOut, perm: ["assets.custody.create"] },
+      { label: "Sign-outs", href: "/registers/signouts", icon: LogOut, perm: ["assets.signout.create"] },
       { label: "Maintenance log", href: "/registers/maintenance-logs", icon: Wrench, perm: ["assets.registration.create"] },
       { label: "Capitalisations", href: "/registers/capitalisations", icon: Layers, perm: ["assets.registration.create"] },
       { label: "Owner changes", href: "/registers/owner-changes", icon: ArrowLeftRight, perm: ["assets.transfer.create"] },

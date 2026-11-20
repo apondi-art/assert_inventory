@@ -196,7 +196,7 @@ a.get('/losses', {
 
 // ── sign-out / return (SGO/SGI) ───────────────────────────────────────────────
 a.post('/signouts', {
-  summary: 'Create a sign-out (SGO)', permission: 'assets.custody.create',
+  summary: 'Create a sign-out (SGO)', permission: 'assets.signout.create',
   body: z.object({
     assetId: z.string().uuid(),
     borrowerId: z.string().uuid(),
@@ -208,7 +208,7 @@ a.post('/signouts', {
 });
 
 a.patch('/signouts/:id/return', {
-  summary: 'Record asset return (SGI)', permission: 'assets.custody.create',
+  summary: 'Record asset return (SGI)', permission: 'assets.signout.create',
   params: idParam,
   body: z.object({
     returnNotes: z.string().trim().optional().nullable(),
@@ -218,7 +218,7 @@ a.patch('/signouts/:id/return', {
 });
 
 a.get('/signouts', {
-  summary: 'Sign-out list', permission: 'assets.custody.create',
+  summary: 'Sign-out list', permission: 'assets.signout.create',
   query: z.object({
     returned: z.enum(['true', 'false']).optional(),
     assetId: z.string().uuid().optional(),
@@ -228,7 +228,7 @@ a.get('/signouts', {
 });
 
 a.get('/signouts/:id', {
-  summary: 'Sign-out detail', permission: 'assets.custody.create',
+  summary: 'Sign-out detail', permission: 'assets.signout.create',
   params: idParam,
   handler: ({ params }) => svc.getSignOut(db, params.id),
 });
