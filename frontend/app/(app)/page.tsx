@@ -42,7 +42,15 @@ export default function DashboardPage() {
       {q.data?.length === 0 && <EmptyState icon={LayoutDashboard} title="Nothing to show yet" description="Dashboards for your role will appear here as registers are loaded." />}
       {numbers.length > 0 && (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          {numbers.map((t) => <KpiTile key={t.key} title={t.title} value={t.value ?? "—"} hint={t.hint} href={t.link} tone={t.key === "overdue_approvals" && Number(t.value) > 0 ? "danger" : t.value === "Intact" ? "success" : t.value === "BROKEN" ? "danger" : undefined} />)}
+          {numbers.map((t) => {
+            const tone =
+              (t.key === "overdue_approvals" || t.key === "exceptions") && Number(t.value) > 0 ? "danger" :
+              t.key === "low_stock" && Number(t.value) > 0 ? "warning" :
+              t.value === "Intact" ? "success" :
+              t.value === "BROKEN" ? "danger" :
+              undefined;
+            return <KpiTile key={t.key} title={t.title} value={t.value ?? "—"} hint={t.hint} href={t.link} tone={tone} />;
+          })}
         </div>
       )}
       {charts.length > 0 && (
