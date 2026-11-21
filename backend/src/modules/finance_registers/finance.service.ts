@@ -991,6 +991,16 @@ export async function listContingentLiabilities(db: Db): Promise<ContingentRow[]
     .orderBy([{ column: 'cl.probability', order: 'desc' }, { column: 'cl.expected_payment_date', order: 'asc' }]);
 }
 
+export async function getContingentLiability(db: Db, id: string): Promise<ContingentRow & { owner_unit_name?: string }> {
+  const row = await db('finance.contingent_liability as cl')
+    .leftJoin('core.org_unit as ou', 'ou.id', 'cl.owner_unit_id')
+    .where('cl.id', id)
+    .select('cl.*', 'ou.name as owner_unit_name')
+    .first();
+  if (!row) throw notFound('Contingent liability');
+  return row as ContingentRow & { owner_unit_name?: string };
+}
+
 export async function createContingentLiability(db: Db, input: ContingentInput, userId: string): Promise<{ id: string }> {
   const id = newId();
   await db('finance.contingent_liability').insert({
@@ -1045,6 +1055,16 @@ export async function crystallise(db: Db, id: string, userId: string): Promise<v
 
 // ── Accruals ───────────────────────────────────────────────────────────────
 
+export async function getAccrual(db: Db, id: string): Promise<AccrualRow & { owner_unit_name?: string }> {
+  const row = await db('finance.accrual as a')
+    .leftJoin('core.org_unit as ou', 'ou.id', 'a.owner_unit_id')
+    .where('a.id', id)
+    .select('a.*', 'ou.name as owner_unit_name')
+    .first();
+  if (!row) throw notFound('Accrual');
+  return row as AccrualRow & { owner_unit_name?: string };
+}
+
 export async function listAccruals(db: Db): Promise<AccrualRow[]> {
   return db('finance.accrual as a')
     .leftJoin('core.org_unit as ou', 'ou.id', 'a.owner_unit_id')
@@ -1093,6 +1113,18 @@ export async function recordUtilisation(
     utilised_amount: newUtilised,
     state: newState,
     ...(input.notes !== undefined && { notes: input.notes ?? row.notes }),
+    updated_by: userId,
+    row_version: db.raw('row_version + 1'),
+  });
+}
+
+export async function reverseAccrual(db: Db, id: string, userId: string): Promise<void> {
+  const row = await db('finance.accrual').where({ id }).first();
+  if (!row) throw notFound('Accrual');
+  if (['reversed', 'cancelled'].includes(row.state)) throw invalidState('Accrual has already been reversed or cancelled');
+
+  await db('finance.accrual').where({ id }).update({
+    state: 'reversed',
     updated_by: userId,
     row_version: db.raw('row_version + 1'),
   });

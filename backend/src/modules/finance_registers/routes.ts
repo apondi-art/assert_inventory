@@ -416,6 +416,13 @@ a.get('/contingent-liabilities', {
   handler: () => svc.listContingentLiabilities(db),
 });
 
+a.get('/contingent-liabilities/:id', {
+  summary: 'Contingent liability detail',
+  permission: 'registers.financial.view',
+  params: idParam,
+  handler: ({ params }) => svc.getContingentLiability(db, params.id),
+});
+
 a.post('/contingent-liabilities', {
   summary: 'Create contingent liability',
   permission: 'registers.financial.create',
@@ -462,6 +469,13 @@ a.get('/accruals', {
   handler: () => svc.listAccruals(db),
 });
 
+a.get('/accruals/:id', {
+  summary: 'Accrual detail',
+  permission: 'registers.financial.view',
+  params: idParam,
+  handler: ({ params }) => svc.getAccrual(db, params.id),
+});
+
 a.post('/accruals', {
   summary: 'Create accrual',
   permission: 'registers.financial.create',
@@ -484,6 +498,13 @@ a.post('/accruals/:id/utilise', {
     notes: z.string().trim().optional().nullable(),
   }),
   handler: ({ ctx, params, body }) => svc.recordUtilisation(db, params.id, body, ctx.user.id),
+});
+
+a.post('/accruals/:id/reverse', {
+  summary: 'Reverse an accrual',
+  permission: 'registers.financial.create',
+  params: idParam,
+  handler: ({ ctx, params }) => svc.reverseAccrual(db, params.id, ctx.user.id),
 });
 
 // ── Datasets ───────────────────────────────────────────────────────────────
