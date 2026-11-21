@@ -180,4 +180,16 @@ registerDataset({
   defaultColumns: ['doc_no', 'project_name', 'owner_dept', 'cost_date', 'certificate_no', 'amount', 'state'],
   defaultSort: [{ field: 'cost_date', dir: 'desc' }],
   dateFields: ['cost_date'],
+  scope: (qb, ctx) => {
+    const s = scopeFor(ctx.user, 'projects.wip.view');
+    if (s.countyWide) return;
+    if (s.departmentIds.length) {
+      qb.whereRaw(
+        `p.owner_unit_id IN (WITH RECURSIVE d AS (SELECT id FROM core.org_unit WHERE id = ANY(?::uuid[]) UNION ALL SELECT c.id FROM core.org_unit c JOIN d ON d.id = c.parent_id) SELECT id FROM d)`,
+        [s.departmentIds],
+      );
+    } else {
+      qb.whereRaw('1=0');
+    }
+  },
 });
