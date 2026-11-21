@@ -148,6 +148,9 @@ export async function seedReference(db: Db): Promise<void> {
     ['WIP', 'Work-in-progress project', 'WIP-{DEPT}-{FY}-{SEQ:3}', ['DEPT', 'FY']],
     ['IMPORT', 'Import batch', 'IMP-{YEAR}-{SEQ:5}', ['YEAR']],
     ['REPORT', 'Report / export reference', 'RPT-{YEAR}-{SEQ:6}', ['YEAR']],
+    ['TPACK', 'Treasury Pack', 'TPACK/{YEAR}/{SEQ:4}', ['YEAR']],
+    ['ISS', 'Issue note (stock issued to department)', 'ISS/{DEPT}/{FY}/{SEQ:6}', ['DEPT', 'FY']],
+    ['STO', 'Store transfer between stores', 'STO/{DEPT}/{FY}/{SEQ:6}', ['DEPT', 'FY']],
     ...DOCUMENT_TYPES.map((d): [string, string, string, string[]] => [d.code, d.name, `${d.code}/{DEPT}/{FY}/{SEQ:6}`, ['DEPT', 'FY']]),
   ];
   for (const [key, description, template, scope] of formats) {
