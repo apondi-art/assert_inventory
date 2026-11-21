@@ -298,7 +298,7 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
         </div>
 
         <p className="mb-3 text-xs text-muted-foreground">
-          Attach the supplier's delivery note and invoice as scanned PDFs or images. DACO will review these before approving.
+          Attach the supplier&apos;s delivery note and invoice as scanned PDFs or images. DACO will review these before approving.
         </p>
 
         {attachmentsQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}

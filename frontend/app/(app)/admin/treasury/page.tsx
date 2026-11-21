@@ -78,7 +78,6 @@ export default function TreasuryTemplatesPage() {
 
   // Build a combined list: datasets + any templates not in datasets
   const datasets = datasetsQ.data ?? [];
-  const templateCodes = new Set((templatesQ.data ?? []).map((t) => t.register_code));
   const extraTemplates = (templatesQ.data ?? []).filter((t) => !datasets.find((d) => d.key === t.register_code.toLowerCase()));
   const allRows = [
     ...datasets.map((d) => {

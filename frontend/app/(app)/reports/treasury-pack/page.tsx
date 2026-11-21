@@ -167,7 +167,7 @@ export default function TreasuryPackPage() {
         submitLabel="Generate pack"
         disabled={!isOk}
         onSubmit={async () => {
-          const { id, packNo } = await api.post<{ id: string; packNo: string }>("/reporting/treasury/packs", {
+          const { packNo } = await api.post<{ id: string; packNo: string }>("/reporting/treasury/packs", {
             periodLabel: f.periodLabel.trim(),
             financialYear: f.financialYear.trim(),
             scope: f.scope,

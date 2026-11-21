@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, ClipboardCheck, ChevronRight } from "lucide-react";
+import { Plus, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
