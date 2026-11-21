@@ -7,7 +7,7 @@ export default async function setup(): Promise<void> {
   const { db } = await import('../src/platform/db.js');
   const { migrateLatest } = await import('../src/platform/migrate.js');
   const { runSeed } = await import('../src/seed/index.js');
-  for (const s of ['core', 'iam', 'workflow', 'audit', 'notifications', 'reporting', 'imports', 'platform']) await db.raw(`DROP SCHEMA IF EXISTS ${s} CASCADE`);
+  for (const s of ['core', 'iam', 'workflow', 'audit', 'notifications', 'reporting', 'imports', 'platform', 'assets', 'valuation', 'tagging', 'inventory']) await db.raw(`DROP SCHEMA IF EXISTS ${s} CASCADE`);
   await db.raw('DROP TABLE IF EXISTS knex_migrations, knex_migrations_lock CASCADE');
   await migrateLatest(db);
   await runSeed(db, 'demo');

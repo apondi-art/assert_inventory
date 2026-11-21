@@ -1,4 +1,5 @@
 import request from 'supertest';
+import '../src/mount-modules.js'; // register Dev B + Dev C routers before createApp()
 import { createApp } from '../src/platform/app.js';
 import { db } from '../src/platform/db.js';
 import { loadMatrix } from '../src/modules/iam/permissions.js';
