@@ -27,6 +27,7 @@ const STATE_BADGE: Record<string, string> = {
   partial: "bg-amber-100 text-amber-800",
   utilised: "bg-green-100 text-green-800",
   overdue: "bg-red-100 text-red-800",
+  reversed: "bg-muted text-muted-foreground",
   cancelled: "bg-muted text-muted-foreground",
 };
 
@@ -38,6 +39,7 @@ export default function AccrualsListPage() {
   const qc = useQueryClient();
   const [openNew, setOpenNew] = useState(false);
   const [openUtilise, setOpenUtilise] = useState<string | null>(null);
+  const [reversingId, setReversingId] = useState<string | null>(null);
   const [form, setForm] = useState({ description: "", amount: "", dueDate: "", notes: "" });
   const [uForm, setUForm] = useState({ amount: "", notes: "" });
 
@@ -86,11 +88,26 @@ export default function AccrualsListPage() {
             ),
           },
         ]}
-        actions={canCreate ? (r) => !["utilised", "cancelled"].includes(r.state) ? (
-          <Button size="sm" variant="ghost"
-            onClick={() => { setUForm({ amount: "", notes: "" }); setOpenUtilise(r.id); }}>
-            Utilise
-          </Button>
+        actions={canCreate ? (r) => !["utilised", "reversed", "cancelled"].includes(r.state) ? (
+          <div className="flex gap-1">
+            <Button size="sm" variant="ghost"
+              onClick={() => { setUForm({ amount: "", notes: "" }); setOpenUtilise(r.id); }}>
+              Utilise
+            </Button>
+            <Button size="sm" variant="ghost"
+              disabled={reversingId === r.id}
+              onClick={async () => {
+                setReversingId(r.id);
+                try {
+                  await api.post(`/finance/accruals/${r.id}/reverse`, {});
+                  toast.success("Accrual reversed.");
+                  qc.invalidateQueries({ queryKey: ["finance-accruals"] });
+                } catch (e) { toast.error(errorMessage(e)); }
+                finally { setReversingId(null); }
+              }}>
+              Reverse
+            </Button>
+          </div>
         ) : null : undefined}
         empty="No accruals recorded yet."
       />
