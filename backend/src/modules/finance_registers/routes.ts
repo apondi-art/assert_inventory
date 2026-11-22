@@ -721,7 +721,7 @@ registerDataset({
     { key: 'utilised_amount', label: 'Utilised (KES)', type: 'money', sql: 'a.utilised_amount', width: 16 },
     { key: 'balance', label: 'Balance (KES)', type: 'money', sql: 'a.amount - a.utilised_amount', width: 16 },
     { key: 'due_date', label: 'Due date', type: 'date', sql: 'a.due_date', width: 12 },
-    { key: 'state', label: 'State', type: 'enum', sql: 'a.state', enumValues: ['open', 'partial', 'utilised', 'overdue', 'cancelled'], width: 10 },
+    { key: 'state', label: 'State', type: 'enum', sql: 'a.state', enumValues: ['open', 'partial', 'utilised', 'overdue', 'cancelled', 'reversed'], width: 10 },
   ],
   defaultColumns: ['description', 'owner_dept', 'amount', 'balance', 'due_date', 'state'],
   defaultSort: [{ field: 'due_date', dir: 'asc' }],
