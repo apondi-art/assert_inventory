@@ -38,7 +38,7 @@ const wopHandler: DocumentHandler = {
       .update({ state: 'approved', updated_at: trx.fn.now() });
   },
 
-  async onState(trx: Trx, id: string, state: string) {
+  async onState(trx: Trx, id: string, state: string, info: { instanceId: string }) {
     const map: Record<string, string> = {
       in_approval: 'in_approval',
       returned: 'returned',
@@ -49,6 +49,8 @@ const wopHandler: DocumentHandler = {
     if (s) await trx('projects.wip_project').where({ id }).update({ state: s, updated_at: trx.fn.now() });
     if (state === 'posted') {
       await trx('projects.wip_project').where({ id }).update({ state: 'approved', post_error: null, updated_at: trx.fn.now() });
+      const project = await trx('projects.wip_project').where({ id }).select('doc_no').first();
+      if (project?.doc_no) await trx('workflow.instance').where({ id: info.instanceId }).update({ document_no: project.doc_no });
     }
   },
 };
@@ -86,7 +88,7 @@ const wcoHandler: DocumentHandler = {
     await svc.postCost(trx, snapshot.id, p.ctx);
   },
 
-  async onState(trx: Trx, id: string, state: string) {
+  async onState(trx: Trx, id: string, state: string, info: { instanceId: string }) {
     const map: Record<string, string> = {
       in_approval: 'in_approval',
       returned: 'returned',
@@ -97,6 +99,8 @@ const wcoHandler: DocumentHandler = {
     if (s) await trx('projects.wip_cost').where({ id }).update({ state: s, updated_at: trx.fn.now() });
     if (state === 'posted') {
       await trx('projects.wip_cost').where({ id }).update({ state: 'posted', post_error: null, updated_at: trx.fn.now() });
+      const cost = await trx('projects.wip_cost').where({ id }).select('doc_no').first();
+      if (cost?.doc_no) await trx('workflow.instance').where({ id: info.instanceId }).update({ document_no: cost.doc_no });
     }
   },
 };

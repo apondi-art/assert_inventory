@@ -36,8 +36,8 @@ export default function TreasuryPackPage() {
 
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({
-    periodLabel: "",
-    financialYear: "",
+    fy: "",
+    quarter: "",
     scope: "county" as "county" | "department",
     departmentId: "",
   });
@@ -77,7 +77,25 @@ export default function TreasuryPackPage() {
   }
 
   const packs = packsQ.data ?? [];
-  const isOk = f.periodLabel.trim().length >= 2 && f.financialYear.trim().length >= 4 && (f.scope !== "department" || !!f.departmentId);
+  const isOk = !!f.fy && !!f.quarter && (f.scope !== "department" || !!f.departmentId);
+
+  // Build FY dropdown options: current FY ± 2 years
+  const fyOptions = (() => {
+    const now = new Date();
+    const baseYear = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+    return [-2, -1, 0, 1].map((offset) => {
+      const y = baseYear + offset;
+      const label = `${y}/${String(y + 1).slice(-2)}`;
+      return { value: label, label: `FY ${label}` };
+    });
+  })();
+
+  const QUARTERS = [
+    { value: "Q1", label: "Q1 (Jul – Sep)" },
+    { value: "Q2", label: "Q2 (Oct – Dec)" },
+    { value: "Q3", label: "Q3 (Jan – Mar)" },
+    { value: "Q4", label: "Q4 (Apr – Jun)" },
+  ];
 
   return (
     <>
@@ -168,8 +186,8 @@ export default function TreasuryPackPage() {
         disabled={!isOk}
         onSubmit={async () => {
           const { packNo } = await api.post<{ id: string; packNo: string }>("/reporting/treasury/packs", {
-            periodLabel: f.periodLabel.trim(),
-            financialYear: f.financialYear.trim(),
+            periodLabel: `${f.quarter} FY ${f.fy}`,
+            financialYear: f.fy,
             scope: f.scope,
             departmentId: f.scope === "department" ? f.departmentId || null : null,
           });
@@ -177,22 +195,26 @@ export default function TreasuryPackPage() {
           qc.invalidateQueries({ queryKey: ["treasury-packs"] });
         }}
       >
-        <Field label="Period label" htmlFor="p-period" required hint={`e.g. "Q1 FY 2026/27"`}>
-          <Input
-            id="p-period"
-            value={f.periodLabel}
-            onChange={(e) => setF({ ...f, periodLabel: e.target.value })}
-            placeholder="Q1 FY 2026/27"
-          />
-        </Field>
-        <Field label="Financial year" htmlFor="p-fy" required hint={`e.g. "2026/27"`}>
-          <Input
-            id="p-fy"
-            value={f.financialYear}
-            onChange={(e) => setF({ ...f, financialYear: e.target.value })}
-            placeholder="2026/27"
-          />
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Financial year" htmlFor="p-fy" required>
+            <SimpleSelect
+              id="p-fy"
+              value={f.fy}
+              onChange={(v) => setF({ ...f, fy: v })}
+              options={fyOptions}
+              placeholder="Select FY…"
+            />
+          </Field>
+          <Field label="Quarter" htmlFor="p-quarter" required>
+            <SimpleSelect
+              id="p-quarter"
+              value={f.quarter}
+              onChange={(v) => setF({ ...f, quarter: v })}
+              options={QUARTERS}
+              placeholder="Select quarter…"
+            />
+          </Field>
+        </div>
         <Field label="Scope" htmlFor="p-scope">
           <SimpleSelect
             id="p-scope"

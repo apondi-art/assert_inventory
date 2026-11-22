@@ -118,7 +118,7 @@ export default function StocktakeDetailPage({ params }: { params: Promise<{ id: 
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-blue-500/30 bg-blue-50 px-4 py-3 text-sm text-blue-700">
           <Info className="mt-0.5 size-4 shrink-0" />
           <span>
-            Submitted — DACO is reviewing the {variances.length} variance(s).
+            Submitted — the Departmental Accounting Officer is reviewing the {variances.length} variance(s).
             {stk.workflow_instance_id && (
               <> <Link href={`/approvals/${stk.workflow_instance_id}`} className="underline underline-offset-2">Track →</Link></>
             )}

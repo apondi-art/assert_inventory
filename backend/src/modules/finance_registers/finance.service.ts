@@ -1,8 +1,26 @@
 import type { Db } from '../../platform/db.js';
 import type { Ctx } from '../../platform/context.js';
-import { badRequest, notFound, invalidState } from '../../platform/errors.js';
+import { badRequest, forbidden, notFound, invalidState } from '../../platform/errors.js';
 import { newId } from '../../utils/conventions.js';
 import { audit } from '../audit/audit.service.js';
+import { scopeFor } from '../iam/permissions.js';
+
+// ── Dept-scope helpers (registers.financial.view is a dept-scoped permission) ──
+
+const FIN_PERM = 'registers.financial.view';
+
+function applyFinScope(q: ReturnType<Db['queryBuilder']>, ctx: Ctx, col: string): void {
+  const s = scopeFor(ctx.user, FIN_PERM);
+  if (s.countyWide) return;
+  if (s.departmentIds.length) q.whereIn(col, s.departmentIds);
+  else q.whereRaw('false');
+}
+
+function checkFinAccess(ctx: Ctx, ownerUnitId: string | undefined | null): void {
+  const s = scopeFor(ctx.user, FIN_PERM);
+  if (s.countyWide || !ownerUnitId) return;
+  if (!s.departmentIds.includes(ownerUnitId)) throw forbidden();
+}
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -36,6 +54,8 @@ export interface ImprestInput {
   issuedOn?: string;
   dueBy: string;
   ownerUnitId?: string | null;
+  warrantNo?: string | null;
+  currency?: string;
   notes?: string | null;
 }
 
@@ -355,23 +375,25 @@ export interface AccrualInput {
 
 // ── Imprest ────────────────────────────────────────────────────────────────
 
-export async function listImprests(db: Db, filters?: { staffId?: string; state?: string }): Promise<ImprestRow[]> {
+export async function listImprests(db: Db, ctx: Ctx, filters?: { staffId?: string; state?: string }): Promise<ImprestRow[]> {
   const q = db('finance.imprest as i')
     .leftJoin('core.org_unit as ou', 'ou.id', 'i.owner_unit_id')
     .select('i.*', 'ou.name as owner_unit_name')
     .orderBy('i.due_by', 'asc');
+  applyFinScope(q, ctx, 'i.owner_unit_id');
   if (filters?.staffId) q.where('i.staff_id', filters.staffId);
   if (filters?.state) q.where('i.state', filters.state);
   return q;
 }
 
-export async function getImprest(db: Db, id: string): Promise<ImprestDetail> {
+export async function getImprest(db: Db, ctx: Ctx, id: string): Promise<ImprestDetail> {
   const row = await db('finance.imprest as i')
     .leftJoin('core.org_unit as ou', 'ou.id', 'i.owner_unit_id')
     .select('i.*', 'ou.name as owner_unit_name')
     .where('i.id', id)
     .first();
   if (!row) throw notFound('Imprest');
+  checkFinAccess(ctx, row.owner_unit_id);
   const today = new Date().toISOString().slice(0, 10);
   const isOverdue = row.due_by < today && !['surrendered', 'cancelled'].includes(row.state);
   return { ...row, is_overdue: isOverdue };
@@ -389,6 +411,8 @@ export async function createImprest(db: Db, input: ImprestInput, userId: string)
     issued_on: input.issuedOn ?? undefined,
     due_by: input.dueBy,
     owner_unit_id: input.ownerUnitId ?? null,
+    warrant_no: input.warrantNo ?? null,
+    currency: input.currency ?? 'KES',
     notes: input.notes ?? null,
     created_by: userId,
     updated_by: userId,
@@ -438,20 +462,23 @@ export async function recordSurrender(
 
 // ── Payables ───────────────────────────────────────────────────────────────
 
-export async function listPayables(db: Db): Promise<PayableRow[]> {
-  return db('finance.payable as p')
+export async function listPayables(db: Db, ctx: Ctx): Promise<PayableRow[]> {
+  const q = db('finance.payable as p')
     .leftJoin('core.org_unit as ou', 'ou.id', 'p.owner_unit_id')
     .select('p.*', 'ou.name as owner_unit_name')
     .orderBy('p.due_date', 'asc');
+  applyFinScope(q, ctx, 'p.owner_unit_id');
+  return q;
 }
 
-export async function getPayable(db: Db, id: string): Promise<PayableDetail> {
+export async function getPayable(db: Db, ctx: Ctx, id: string): Promise<PayableDetail> {
   const row = await db('finance.payable as p')
     .leftJoin('core.org_unit as ou', 'ou.id', 'p.owner_unit_id')
     .select('p.*', 'ou.name as owner_unit_name')
     .where('p.id', id)
     .first();
   if (!row) throw notFound('Payable');
+  checkFinAccess(ctx, row.owner_unit_id);
   const payments = await db('finance.payable_payment').where({ payable_id: id }).orderBy('payment_date', 'asc');
   return { ...row, payments };
 }
@@ -515,20 +542,23 @@ export async function recordPayment(
 
 // ── Receivables ────────────────────────────────────────────────────────────
 
-export async function listReceivables(db: Db): Promise<ReceivableRow[]> {
-  return db('finance.receivable as r')
+export async function listReceivables(db: Db, ctx: Ctx): Promise<ReceivableRow[]> {
+  const q = db('finance.receivable as r')
     .leftJoin('core.org_unit as ou', 'ou.id', 'r.owner_unit_id')
     .select('r.*', 'ou.name as owner_unit_name')
     .orderBy('r.due_date', 'asc');
+  applyFinScope(q, ctx, 'r.owner_unit_id');
+  return q;
 }
 
-export async function getReceivable(db: Db, id: string): Promise<ReceivableDetail> {
+export async function getReceivable(db: Db, ctx: Ctx, id: string): Promise<ReceivableDetail> {
   const row = await db('finance.receivable as r')
     .leftJoin('core.org_unit as ou', 'ou.id', 'r.owner_unit_id')
     .select('r.*', 'ou.name as owner_unit_name')
     .where('r.id', id)
     .first();
   if (!row) throw notFound('Receivable');
+  checkFinAccess(ctx, row.owner_unit_id);
   const receipts = await db('finance.receivable_receipt').where({ receivable_id: id }).orderBy('receipt_date', 'asc');
   return { ...row, receipts };
 }
@@ -583,20 +613,23 @@ export async function recordReceipt(
 
 // ── Cash Float ─────────────────────────────────────────────────────────────
 
-export async function listFloats(db: Db): Promise<FloatRow[]> {
-  return db('finance.cash_float as cf')
+export async function listFloats(db: Db, ctx: Ctx): Promise<FloatRow[]> {
+  const q = db('finance.cash_float as cf')
     .leftJoin('core.org_unit as ou', 'ou.id', 'cf.owner_unit_id')
     .select('cf.*', 'ou.name as owner_unit_name')
     .orderBy('cf.float_name', 'asc');
+  applyFinScope(q, ctx, 'cf.owner_unit_id');
+  return q;
 }
 
-export async function getFloat(db: Db, id: string): Promise<FloatDetail> {
+export async function getFloat(db: Db, ctx: Ctx, id: string): Promise<FloatDetail> {
   const row = await db('finance.cash_float as cf')
     .leftJoin('core.org_unit as ou', 'ou.id', 'cf.owner_unit_id')
     .select('cf.*', 'ou.name as owner_unit_name')
     .where('cf.id', id)
     .first();
   if (!row) throw notFound('Cash float');
+  checkFinAccess(ctx, row.owner_unit_id);
 
   const payments = await db('finance.cash_payment').where({ float_id: id }).orderBy('payment_date', 'asc');
   const counts = await db('finance.cash_count').where({ float_id: id }).orderBy('count_date', 'asc');
@@ -675,20 +708,23 @@ export async function recordCount(
 
 // ── Bank Accounts ──────────────────────────────────────────────────────────
 
-export async function listBankAccounts(db: Db): Promise<BankAccountRow[]> {
-  return db('finance.bank_account as ba')
+export async function listBankAccounts(db: Db, ctx: Ctx): Promise<BankAccountRow[]> {
+  const q = db('finance.bank_account as ba')
     .leftJoin('core.org_unit as ou', 'ou.id', 'ba.owner_unit_id')
     .select('ba.*', 'ou.name as owner_unit_name')
     .orderBy('ba.account_name', 'asc');
+  applyFinScope(q, ctx, 'ba.owner_unit_id');
+  return q;
 }
 
-export async function getBankAccount(db: Db, id: string): Promise<BankAccountDetail> {
+export async function getBankAccount(db: Db, ctx: Ctx, id: string): Promise<BankAccountDetail> {
   const row = await db('finance.bank_account as ba')
     .leftJoin('core.org_unit as ou', 'ou.id', 'ba.owner_unit_id')
     .select('ba.*', 'ou.name as owner_unit_name')
     .where('ba.id', id)
     .first();
   if (!row) throw notFound('Bank account');
+  checkFinAccess(ctx, row.owner_unit_id);
   const statements = await db('finance.bank_statement').where({ account_id: id }).orderBy('statement_date', 'desc');
   return { ...row, statements };
 }
@@ -730,25 +766,36 @@ export async function addStatement(
     notes: input.notes ?? null,
     created_by: userId,
   });
+
+  // Keep register_balance in sync with the latest statement balance
+  await db('finance.bank_account').where({ id: accountId }).update({
+    register_balance: input.statementBalance,
+    updated_by: userId,
+    row_version: db.raw('row_version + 1'),
+  });
+
   return { id };
 }
 
 // ── Investments ────────────────────────────────────────────────────────────
 
-export async function listInvestments(db: Db): Promise<InvestmentRow[]> {
-  return db('finance.investment as inv')
+export async function listInvestments(db: Db, ctx: Ctx): Promise<InvestmentRow[]> {
+  const q = db('finance.investment as inv')
     .leftJoin('core.org_unit as ou', 'ou.id', 'inv.owner_unit_id')
     .select('inv.*', 'ou.name as owner_unit_name')
     .orderBy('inv.maturity_date', 'asc');
+  applyFinScope(q, ctx, 'inv.owner_unit_id');
+  return q;
 }
 
-export async function getInvestment(db: Db, id: string): Promise<InvestmentDetail> {
+export async function getInvestment(db: Db, ctx: Ctx, id: string): Promise<InvestmentDetail> {
   const row = await db('finance.investment as inv')
     .leftJoin('core.org_unit as ou', 'ou.id', 'inv.owner_unit_id')
     .select('inv.*', 'ou.name as owner_unit_name')
     .where('inv.id', id)
     .first();
   if (!row) throw notFound('Investment');
+  checkFinAccess(ctx, row.owner_unit_id);
   return row;
 }
 
@@ -799,20 +846,23 @@ export async function matureInvestment(
 
 // ── Loans Receivable ───────────────────────────────────────────────────────
 
-export async function listLoansReceivable(db: Db): Promise<LoanReceivableRow[]> {
-  return db('finance.loan_receivable as lr')
+export async function listLoansReceivable(db: Db, ctx: Ctx): Promise<LoanReceivableRow[]> {
+  const q = db('finance.loan_receivable as lr')
     .leftJoin('core.org_unit as ou', 'ou.id', 'lr.owner_unit_id')
     .select('lr.*', 'ou.name as owner_unit_name')
     .orderBy('lr.end_date', 'asc');
+  applyFinScope(q, ctx, 'lr.owner_unit_id');
+  return q;
 }
 
-export async function getLoanReceivable(db: Db, id: string): Promise<LoanReceivableDetail> {
+export async function getLoanReceivable(db: Db, ctx: Ctx, id: string): Promise<LoanReceivableDetail> {
   const row = await db('finance.loan_receivable as lr')
     .leftJoin('core.org_unit as ou', 'ou.id', 'lr.owner_unit_id')
     .select('lr.*', 'ou.name as owner_unit_name')
     .where('lr.id', id)
     .first();
   if (!row) throw notFound('Loan receivable');
+  checkFinAccess(ctx, row.owner_unit_id);
   const repayments = await db('finance.loan_receivable_repayment').where({ loan_id: id }).orderBy('repayment_date', 'asc');
   return { ...row, repayments };
 }
@@ -868,20 +918,23 @@ export async function recordRepaymentReceivable(
 
 // ── Loans Payable ──────────────────────────────────────────────────────────
 
-export async function listLoansPayable(db: Db): Promise<LoanPayableRow[]> {
-  return db('finance.loan_payable as lp')
+export async function listLoansPayable(db: Db, ctx: Ctx): Promise<LoanPayableRow[]> {
+  const q = db('finance.loan_payable as lp')
     .leftJoin('core.org_unit as ou', 'ou.id', 'lp.owner_unit_id')
     .select('lp.*', 'ou.name as owner_unit_name')
     .orderBy('lp.end_date', 'asc');
+  applyFinScope(q, ctx, 'lp.owner_unit_id');
+  return q;
 }
 
-export async function getLoanPayable(db: Db, id: string): Promise<LoanPayableDetail> {
+export async function getLoanPayable(db: Db, ctx: Ctx, id: string): Promise<LoanPayableDetail> {
   const row = await db('finance.loan_payable as lp')
     .leftJoin('core.org_unit as ou', 'ou.id', 'lp.owner_unit_id')
     .select('lp.*', 'ou.name as owner_unit_name')
     .where('lp.id', id)
     .first();
   if (!row) throw notFound('Loan payable');
+  checkFinAccess(ctx, row.owner_unit_id);
   const repayments = await db('finance.loan_payable_repayment').where({ loan_id: id }).orderBy('repayment_date', 'asc');
   return { ...row, repayments };
 }
@@ -937,20 +990,23 @@ export async function recordRepaymentPayable(
 
 // ── Pensions ───────────────────────────────────────────────────────────────
 
-export async function listPensions(db: Db): Promise<PensionRow[]> {
-  return db('finance.pension as pen')
+export async function listPensions(db: Db, ctx: Ctx): Promise<PensionRow[]> {
+  const q = db('finance.pension as pen')
     .leftJoin('core.org_unit as ou', 'ou.id', 'pen.owner_unit_id')
     .select('pen.*', 'ou.name as owner_unit_name')
     .orderBy('pen.staff_name', 'asc');
+  applyFinScope(q, ctx, 'pen.owner_unit_id');
+  return q;
 }
 
-export async function getPension(db: Db, id: string): Promise<PensionDetail> {
+export async function getPension(db: Db, ctx: Ctx, id: string): Promise<PensionDetail> {
   const row = await db('finance.pension as pen')
     .leftJoin('core.org_unit as ou', 'ou.id', 'pen.owner_unit_id')
     .select('pen.*', 'ou.name as owner_unit_name')
     .where('pen.id', id)
     .first();
   if (!row) throw notFound('Pension');
+  checkFinAccess(ctx, row.owner_unit_id);
   const payments = await db('finance.pension_payment').where({ pension_id: id }).orderBy('payment_date', 'asc');
   return { ...row, payments };
 }
@@ -1002,20 +1058,23 @@ export async function recordPensionPayment(
 
 // ── Contingent Liabilities ─────────────────────────────────────────────────
 
-export async function listContingentLiabilities(db: Db): Promise<ContingentRow[]> {
-  return db('finance.contingent_liability as cl')
+export async function listContingentLiabilities(db: Db, ctx: Ctx): Promise<ContingentRow[]> {
+  const q = db('finance.contingent_liability as cl')
     .leftJoin('core.org_unit as ou', 'ou.id', 'cl.owner_unit_id')
     .select('cl.*', 'ou.name as owner_unit_name')
     .orderBy([{ column: 'cl.probability', order: 'desc' }, { column: 'cl.expected_payment_date', order: 'asc' }]);
+  applyFinScope(q, ctx, 'cl.owner_unit_id');
+  return q;
 }
 
-export async function getContingentLiability(db: Db, id: string): Promise<ContingentRow & { owner_unit_name?: string }> {
+export async function getContingentLiability(db: Db, ctx: Ctx, id: string): Promise<ContingentRow & { owner_unit_name?: string }> {
   const row = await db('finance.contingent_liability as cl')
     .leftJoin('core.org_unit as ou', 'ou.id', 'cl.owner_unit_id')
     .where('cl.id', id)
     .select('cl.*', 'ou.name as owner_unit_name')
     .first();
   if (!row) throw notFound('Contingent liability');
+  checkFinAccess(ctx, row.owner_unit_id);
   return row as ContingentRow & { owner_unit_name?: string };
 }
 
@@ -1073,21 +1132,24 @@ export async function crystallise(db: Db, id: string, userId: string): Promise<v
 
 // ── Accruals ───────────────────────────────────────────────────────────────
 
-export async function getAccrual(db: Db, id: string): Promise<AccrualRow & { owner_unit_name?: string }> {
+export async function getAccrual(db: Db, ctx: Ctx, id: string): Promise<AccrualRow & { owner_unit_name?: string }> {
   const row = await db('finance.accrual as a')
     .leftJoin('core.org_unit as ou', 'ou.id', 'a.owner_unit_id')
     .where('a.id', id)
     .select('a.*', 'ou.name as owner_unit_name')
     .first();
   if (!row) throw notFound('Accrual');
+  checkFinAccess(ctx, row.owner_unit_id);
   return row as AccrualRow & { owner_unit_name?: string };
 }
 
-export async function listAccruals(db: Db): Promise<AccrualRow[]> {
-  return db('finance.accrual as a')
+export async function listAccruals(db: Db, ctx: Ctx): Promise<AccrualRow[]> {
+  const q = db('finance.accrual as a')
     .leftJoin('core.org_unit as ou', 'ou.id', 'a.owner_unit_id')
     .select('a.*', 'ou.name as owner_unit_name')
     .orderBy('a.due_date', 'asc');
+  applyFinScope(q, ctx, 'a.owner_unit_id');
+  return q;
 }
 
 export async function createAccrual(db: Db, input: AccrualInput, userId: string): Promise<{ id: string }> {

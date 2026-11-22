@@ -1,6 +1,25 @@
 import type { Db } from '../../platform/db.js';
-import { notFound, invalidState, badRequest } from '../../platform/errors.js';
+import type { Ctx } from '../../platform/context.js';
+import { notFound, invalidState, badRequest, forbidden } from '../../platform/errors.js';
 import { newId } from '../../utils/conventions.js';
+import { scopeFor } from '../iam/permissions.js';
+
+// ── Dept-scope helpers (registers.legal.view is a dept-scoped permission) ──
+
+const LEGAL_PERM = 'registers.legal.view';
+
+function applyLegalScope(q: ReturnType<Db['queryBuilder']>, ctx: Ctx, col: string): void {
+  const s = scopeFor(ctx.user, LEGAL_PERM);
+  if (s.countyWide) return;
+  if (s.departmentIds.length) q.whereIn(col, s.departmentIds);
+  else q.whereRaw('false');
+}
+
+function checkLegalAccess(ctx: Ctx, ownerUnitId: string | undefined | null): void {
+  const s = scopeFor(ctx.user, LEGAL_PERM);
+  if (s.countyWide || !ownerUnitId) return;
+  if (!s.departmentIds.includes(ownerUnitId)) throw forbidden();
+}
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -230,20 +249,23 @@ export async function recordLeasePayment(
 
 // ── Guarantees ─────────────────────────────────────────────────────────────
 
-export async function listGuarantees(db: Db): Promise<GuaranteeRow[]> {
-  return db('legal.guarantee as g')
+export async function listGuarantees(db: Db, ctx: Ctx): Promise<GuaranteeRow[]> {
+  const q = db('legal.guarantee as g')
     .leftJoin('core.org_unit as ou', 'ou.id', 'g.owner_unit_id')
     .select('g.*', 'ou.name as owner_unit_name')
     .orderBy('g.expiry_date', 'asc');
+  applyLegalScope(q, ctx, 'g.owner_unit_id');
+  return q;
 }
 
-export async function getGuarantee(db: Db, id: string): Promise<GuaranteeDetail> {
+export async function getGuarantee(db: Db, ctx: Ctx, id: string): Promise<GuaranteeDetail> {
   const row = await db('legal.guarantee as g')
     .leftJoin('core.org_unit as ou', 'ou.id', 'g.owner_unit_id')
     .select('g.*', 'ou.name as owner_unit_name')
     .where('g.id', id)
     .first();
   if (!row) throw notFound('Guarantee');
+  checkLegalAccess(ctx, row.owner_unit_id);
   return row;
 }
 
@@ -312,20 +334,23 @@ export async function callGuarantee(db: Db, id: string, userId: string): Promise
 
 // ── Litigation ─────────────────────────────────────────────────────────────
 
-export async function listLitigations(db: Db): Promise<LitigationRow[]> {
-  return db('legal.litigation as lit')
+export async function listLitigations(db: Db, ctx: Ctx): Promise<LitigationRow[]> {
+  const q = db('legal.litigation as lit')
     .leftJoin('core.org_unit as ou', 'ou.id', 'lit.owner_unit_id')
     .select('lit.*', 'ou.name as owner_unit_name')
     .orderBy('lit.next_hearing_date', 'asc');
+  applyLegalScope(q, ctx, 'lit.owner_unit_id');
+  return q;
 }
 
-export async function getLitigation(db: Db, id: string): Promise<LitigationDetail> {
+export async function getLitigation(db: Db, ctx: Ctx, id: string): Promise<LitigationDetail> {
   const row = await db('legal.litigation as lit')
     .leftJoin('core.org_unit as ou', 'ou.id', 'lit.owner_unit_id')
     .select('lit.*', 'ou.name as owner_unit_name')
     .where('lit.id', id)
     .first();
   if (!row) throw notFound('Litigation');
+  checkLegalAccess(ctx, row.owner_unit_id);
   const hearings = await db('legal.litigation_hearing').where({ litigation_id: id }).orderBy('hearing_date', 'asc');
   const costs = await db('legal.litigation_cost').where({ litigation_id: id }).orderBy('cost_date', 'asc');
   return { ...row, hearings, costs };
@@ -434,17 +459,19 @@ export async function closeCase(
 
 // ── Stock Losses ───────────────────────────────────────────────────────────
 
-export async function listStockLosses(db: Db): Promise<StockLossRow[]> {
-  return db('legal.stock_loss as sl')
+export async function listStockLosses(db: Db, ctx: Ctx): Promise<StockLossRow[]> {
+  const q = db('legal.stock_loss as sl')
     .join('inventory.store as st', 'st.id', 'sl.store_id')
     .join('inventory.item_variant as v', 'v.id', 'sl.variant_id')
     .join('inventory.item as i', 'i.id', 'v.item_id')
     .leftJoin('core.org_unit as ou', 'ou.id', 'sl.owner_unit_id')
     .select('sl.*', 'st.name as store_name', 'i.name as item_name', 'v.name as variant_name', 'ou.name as owner_unit_name', 'i.unit_of_measure')
     .orderBy('sl.loss_date', 'desc');
+  applyLegalScope(q, ctx, 'sl.owner_unit_id');
+  return q;
 }
 
-export async function getStockLoss(db: Db, id: string): Promise<StockLossDetail> {
+export async function getStockLoss(db: Db, ctx: Ctx, id: string): Promise<StockLossDetail> {
   const row = await db('legal.stock_loss as sl')
     .join('inventory.store as st', 'st.id', 'sl.store_id')
     .join('inventory.item_variant as v', 'v.id', 'sl.variant_id')
@@ -454,6 +481,7 @@ export async function getStockLoss(db: Db, id: string): Promise<StockLossDetail>
     .where('sl.id', id)
     .first();
   if (!row) throw notFound('Stock loss');
+  checkLegalAccess(ctx, row.owner_unit_id);
   return row;
 }
 
@@ -487,52 +515,54 @@ export async function createStockLoss(db: Db, input: StockLossInput, userId: str
 }
 
 export async function approveStockLoss(db: Db, id: string, userId: string): Promise<void> {
-  const loss = await db('legal.stock_loss').where({ id }).first();
-  if (!loss) throw notFound('Stock loss');
-  if (loss.state !== 'pending') throw invalidState('Only pending stock losses can be approved');
+  await db.transaction(async (trx) => {
+    const loss = await trx('legal.stock_loss').where({ id }).first();
+    if (!loss) throw notFound('Stock loss');
+    if (loss.state !== 'pending') throw invalidState('Only pending stock losses can be approved');
+    if (loss.created_by === userId) throw forbidden('The approver cannot be the same person who raised the stock loss');
 
-  const qty = Number(loss.quantity);
-  const unitCost = Number(loss.unit_cost);
-  const lossValue = Number(loss.loss_value);
+    const qty = Number(loss.quantity);
+    const unitCost = Number(loss.unit_cost);
 
-  // Check there is enough stock
-  const bal = await db('inventory.stock_balance')
-    .where({ store_id: loss.store_id, variant_id: loss.variant_id })
-    .first();
-  if (!bal || Number(bal.quantity) < qty) {
-    throw invalidState(`Insufficient stock: ${bal?.quantity ?? 0} available, ${qty} to write off`);
-  }
+    // Check there is enough stock
+    const bal = await trx('inventory.stock_balance')
+      .where({ store_id: loss.store_id, variant_id: loss.variant_id })
+      .first();
+    if (!bal || Number(bal.quantity) < qty) {
+      throw invalidState(`Insufficient stock: ${bal?.quantity ?? 0} available, ${qty} to write off`);
+    }
 
-  const newQty = Number(bal.quantity) - qty;
-  const newValue = Math.round(newQty * unitCost * 100) / 100;
+    const newQty = Number(bal.quantity) - qty;
+    const newValue = Math.round(newQty * unitCost * 100) / 100;
 
-  // Update stock_balance
-  await db('inventory.stock_balance')
-    .where({ store_id: loss.store_id, variant_id: loss.variant_id })
-    .update({ quantity: newQty, updated_at: db.fn.now() });
+    // Update stock_balance
+    await trx('inventory.stock_balance')
+      .where({ store_id: loss.store_id, variant_id: loss.variant_id })
+      .update({ quantity: newQty, updated_at: trx.fn.now() });
 
-  // Write stock_ledger entry (WOF = write-off)
-  await db('inventory.stock_ledger').insert({
-    id: newId(),
-    variant_id: loss.variant_id,
-    store_id: loss.store_id,
-    movement_type: 'WOF',
-    reference_id: id,
-    reference_no: null,
-    movement_date: loss.loss_date,
-    qty_in: 0,
-    qty_out: qty,
-    unit_cost: unitCost,
-    running_qty: newQty,
-    running_value: newValue,
-    created_by: userId,
-  });
+    // Write stock_ledger entry (WOF = write-off)
+    await trx('inventory.stock_ledger').insert({
+      id: newId(),
+      variant_id: loss.variant_id,
+      store_id: loss.store_id,
+      movement_type: 'WOF',
+      reference_id: id,
+      reference_no: null,
+      movement_date: loss.loss_date,
+      qty_in: 0,
+      qty_out: qty,
+      unit_cost: unitCost,
+      running_qty: newQty,
+      running_value: newValue,
+      created_by: userId,
+    });
 
-  // Update stock loss state
-  await db('legal.stock_loss').where({ id }).update({
-    state: 'approved',
-    updated_by: userId,
-    row_version: db.raw('row_version + 1'),
+    // Update stock loss state
+    await trx('legal.stock_loss').where({ id }).update({
+      state: 'approved',
+      updated_by: userId,
+      row_version: trx.raw('row_version + 1'),
+    });
   });
 }
 

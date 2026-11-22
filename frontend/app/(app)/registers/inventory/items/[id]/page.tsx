@@ -180,21 +180,26 @@ export default function ItemDetailPage({ params }: { params: Promise<{ id: strin
         }}
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Variant code" htmlFor="v-code" required>
+          <Field label="Variant name" htmlFor="v-name" required>
+            <Input
+              id="v-name"
+              value={form.name}
+              onChange={(e) => {
+                const name = e.target.value;
+                const slug = name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30);
+                const code = slug ? `${item.code}-${slug}` : "";
+                setForm({ ...form, name, code });
+              }}
+              placeholder="e.g. Bic Cristal Blue 1.0mm"
+            />
+          </Field>
+          <Field label="Variant code" htmlFor="v-code" required hint="Auto-generated — edit if needed">
             <Input
               id="v-code"
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
               placeholder={`e.g. ${item.code}-BIC-BLUE`}
               maxLength={40}
-            />
-          </Field>
-          <Field label="Variant name" htmlFor="v-name" required>
-            <Input
-              id="v-name"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="e.g. Bic Cristal Blue 1.0mm"
             />
           </Field>
           <Field label="Make / brand" htmlFor="v-make">

@@ -197,8 +197,8 @@ export async function postCost(trx: Trx, costId: string, ctx: Ctx): Promise<void
   const cost = await trx('projects.wip_cost').where({ id: costId }).forUpdate().first();
   if (!cost) throw notFound('Cost');
 
-  // 2. Confirm state is 'approved'
-  if (cost.state !== 'approved') throw invalidState('Cost must be approved before posting');
+  // 2. Confirm state is approvable (engine calls post() while still in_approval; approved is a valid alias)
+  if (!['approved', 'in_approval'].includes(cost.state)) throw invalidState('Cost must be in approval or approved before posting');
 
   const project = await trx('projects.wip_project').where({ id: cost.project_id }).forUpdate().first();
   if (!project) throw notFound('Project');

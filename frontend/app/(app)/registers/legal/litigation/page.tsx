@@ -10,9 +10,12 @@ import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/patterns/page-header";
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
+import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+
+interface DeptOption { id: string; name: string }
 
 interface LitigationRow {
   id: string;
@@ -56,6 +59,13 @@ export default function LitigationListPage() {
     queryFn: () => api.get("/legal/litigations"),
     staleTime: 15_000,
   });
+
+  const deptsQ = useQuery<DeptOption[]>({
+    queryKey: ["core-depts"],
+    queryFn: () => api.get("/core/org?kind=department"),
+    staleTime: 60_000,
+  });
+  const depts = deptsQ.data ?? [];
 
   const canCreate = can("registers.legal.create");
   const rows = q.data ?? [];
@@ -142,8 +152,14 @@ export default function LitigationListPage() {
           <Field label="Next hearing date" htmlFor="lit-hearing">
             <Input id="lit-hearing" type="date" value={form.nextHearingDate} onChange={(e) => setForm({ ...form, nextHearingDate: e.target.value })} />
           </Field>
-          <Field label="Owner unit ID" htmlFor="lit-unit">
-            <Input id="lit-unit" value={form.ownerUnitId} onChange={(e) => setForm({ ...form, ownerUnitId: e.target.value })} placeholder="UUID (optional)" />
+          <Field label="Department" htmlFor="lit-unit">
+            <SimpleSelect
+              id="lit-unit"
+              value={form.ownerUnitId}
+              onChange={(v) => setForm({ ...form, ownerUnitId: v })}
+              options={depts.map((d) => ({ value: d.id, label: d.name }))}
+              placeholder="Choose department…"
+            />
           </Field>
         </div>
         <Field label="Description" htmlFor="lit-desc" required>

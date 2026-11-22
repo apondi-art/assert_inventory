@@ -70,7 +70,7 @@ export default function GrnListPage() {
     <>
       <PageHeader
         title="Goods Received Notes"
-        description="Record supplier deliveries into a store. DACO inspects and approves before stock levels are updated."
+        description="Record supplier deliveries into a store. The Departmental Accounting Officer inspects and approves before stock levels are updated."
         actions={
           canCreate && (
             <Button onClick={() => { setForm({ storeId: "", supplierName: "", lpoRef: "", deliveryNote: "", invoiceRef: "", receivedOn: "", notes: "" }); setOpenNew(true); }}>

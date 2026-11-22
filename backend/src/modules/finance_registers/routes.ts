@@ -3,7 +3,7 @@ import { api } from '../../platform/http.js';
 import { db } from '../../platform/db.js';
 import { idParam } from '../../platform/schemas.js';
 import * as svc from './finance.service.js';
-import { registerDataset } from '../reporting/datasets.js';
+import { registerDataset, deptScope } from '../reporting/datasets.js';
 
 const a = api('/finance');
 export const financeRouter = a.router;
@@ -14,14 +14,14 @@ a.get('/imprest', {
   summary: 'List imprests',
   permission: 'registers.financial.view',
   query: z.object({ staffId: z.string().uuid().optional(), state: z.string().optional() }),
-  handler: ({ query }) => svc.listImprests(db, query),
+  handler: ({ ctx, query }) => svc.listImprests(db, ctx, query),
 });
 
 a.get('/imprest/:id', {
   summary: 'Imprest detail',
   permission: 'registers.financial.view',
   params: idParam,
-  handler: ({ params }) => svc.getImprest(db, params.id),
+  handler: ({ ctx, params }) => svc.getImprest(db, ctx, params.id),
 });
 
 a.post('/imprest', {
@@ -36,6 +36,8 @@ a.post('/imprest', {
     issuedOn: z.string().optional(),
     dueBy: z.string(),
     ownerUnitId: z.string().uuid().optional().nullable(),
+    warrantNo: z.string().trim().optional().nullable(),
+    currency: z.string().trim().optional(),
     notes: z.string().trim().optional().nullable(),
   }),
   handler: ({ ctx, body }) => svc.createImprest(db, body, ctx.user.id),
@@ -58,14 +60,14 @@ a.post('/imprest/:id/surrender', {
 a.get('/payables', {
   summary: 'List payables',
   permission: 'registers.financial.view',
-  handler: () => svc.listPayables(db),
+  handler: ({ ctx }) => svc.listPayables(db, ctx),
 });
 
 a.get('/payables/:id', {
   summary: 'Payable detail',
   permission: 'registers.financial.view',
   params: idParam,
-  handler: ({ params }) => svc.getPayable(db, params.id),
+  handler: ({ ctx, params }) => svc.getPayable(db, ctx, params.id),
 });
 
 a.post('/payables', {
@@ -101,14 +103,14 @@ a.post('/payables/:id/payments', {
 a.get('/receivables', {
   summary: 'List receivables',
   permission: 'registers.financial.view',
-  handler: () => svc.listReceivables(db),
+  handler: ({ ctx }) => svc.listReceivables(db, ctx),
 });
 
 a.get('/receivables/:id', {
   summary: 'Receivable detail',
   permission: 'registers.financial.view',
   params: idParam,
-  handler: ({ params }) => svc.getReceivable(db, params.id),
+  handler: ({ ctx, params }) => svc.getReceivable(db, ctx, params.id),
 });
 
 a.post('/receivables', {
@@ -144,14 +146,14 @@ a.post('/receivables/:id/receipts', {
 a.get('/cash-floats', {
   summary: 'List cash floats',
   permission: 'registers.financial.view',
-  handler: () => svc.listFloats(db),
+  handler: ({ ctx }) => svc.listFloats(db, ctx),
 });
 
 a.get('/cash-floats/:id', {
   summary: 'Cash float detail',
   permission: 'registers.financial.view',
   params: idParam,
-  handler: ({ params }) => svc.getFloat(db, params.id),
+  handler: ({ ctx, params }) => svc.getFloat(db, ctx, params.id),
 });
 
 a.post('/cash-floats', {
@@ -199,14 +201,14 @@ a.post('/cash-floats/:id/counts', {
 a.get('/bank-accounts', {
   summary: 'List bank accounts',
   permission: 'registers.financial.view',
-  handler: () => svc.listBankAccounts(db),
+  handler: ({ ctx }) => svc.listBankAccounts(db, ctx),
 });
 
 a.get('/bank-accounts/:id', {
   summary: 'Bank account detail',
   permission: 'registers.financial.view',
   params: idParam,
-  handler: ({ params }) => svc.getBankAccount(db, params.id),
+  handler: ({ ctx, params }) => svc.getBankAccount(db, ctx, params.id),
 });
 
 a.post('/bank-accounts', {
@@ -240,14 +242,14 @@ a.post('/bank-accounts/:id/statements', {
 a.get('/investments', {
   summary: 'List investments',
   permission: 'registers.financial.view',
-  handler: () => svc.listInvestments(db),
+  handler: ({ ctx }) => svc.listInvestments(db, ctx),
 });
 
 a.get('/investments/:id', {
   summary: 'Investment detail',
   permission: 'registers.financial.view',
   params: idParam,
-  handler: ({ params }) => svc.getInvestment(db, params.id),
+  handler: ({ ctx, params }) => svc.getInvestment(db, ctx, params.id),
 });
 
 a.post('/investments', {
@@ -282,14 +284,14 @@ a.post('/investments/:id/mature', {
 a.get('/loans-receivable', {
   summary: 'List loans receivable',
   permission: 'registers.financial.view',
-  handler: () => svc.listLoansReceivable(db),
+  handler: ({ ctx }) => svc.listLoansReceivable(db, ctx),
 });
 
 a.get('/loans-receivable/:id', {
   summary: 'Loan receivable detail',
   permission: 'registers.financial.view',
   params: idParam,
-  handler: ({ params }) => svc.getLoanReceivable(db, params.id),
+  handler: ({ ctx, params }) => svc.getLoanReceivable(db, ctx, params.id),
 });
 
 a.post('/loans-receivable', {
@@ -326,14 +328,14 @@ a.post('/loans-receivable/:id/repayments', {
 a.get('/loans-payable', {
   summary: 'List loans payable',
   permission: 'registers.financial.view',
-  handler: () => svc.listLoansPayable(db),
+  handler: ({ ctx }) => svc.listLoansPayable(db, ctx),
 });
 
 a.get('/loans-payable/:id', {
   summary: 'Loan payable detail',
   permission: 'registers.financial.view',
   params: idParam,
-  handler: ({ params }) => svc.getLoanPayable(db, params.id),
+  handler: ({ ctx, params }) => svc.getLoanPayable(db, ctx, params.id),
 });
 
 a.post('/loans-payable', {
@@ -370,14 +372,14 @@ a.post('/loans-payable/:id/repayments', {
 a.get('/pensions', {
   summary: 'List pensions',
   permission: 'registers.financial.view',
-  handler: () => svc.listPensions(db),
+  handler: ({ ctx }) => svc.listPensions(db, ctx),
 });
 
 a.get('/pensions/:id', {
   summary: 'Pension detail',
   permission: 'registers.financial.view',
   params: idParam,
-  handler: ({ params }) => svc.getPension(db, params.id),
+  handler: ({ ctx, params }) => svc.getPension(db, ctx, params.id),
 });
 
 a.post('/pensions', {
@@ -413,14 +415,14 @@ a.post('/pensions/:id/payments', {
 a.get('/contingent-liabilities', {
   summary: 'List contingent liabilities',
   permission: 'registers.financial.view',
-  handler: () => svc.listContingentLiabilities(db),
+  handler: ({ ctx }) => svc.listContingentLiabilities(db, ctx),
 });
 
 a.get('/contingent-liabilities/:id', {
   summary: 'Contingent liability detail',
   permission: 'registers.financial.view',
   params: idParam,
-  handler: ({ params }) => svc.getContingentLiability(db, params.id),
+  handler: ({ ctx, params }) => svc.getContingentLiability(db, ctx, params.id),
 });
 
 a.post('/contingent-liabilities', {
@@ -466,14 +468,14 @@ a.post('/contingent-liabilities/:id/crystallise', {
 a.get('/accruals', {
   summary: 'List accruals',
   permission: 'registers.financial.view',
-  handler: () => svc.listAccruals(db),
+  handler: ({ ctx }) => svc.listAccruals(db, ctx),
 });
 
 a.get('/accruals/:id', {
   summary: 'Accrual detail',
   permission: 'registers.financial.view',
   params: idParam,
-  handler: ({ params }) => svc.getAccrual(db, params.id),
+  handler: ({ ctx, params }) => svc.getAccrual(db, ctx, params.id),
 });
 
 a.post('/accruals', {
@@ -531,6 +533,7 @@ registerDataset({
   defaultColumns: ['staff_name', 'staff_no', 'owner_dept', 'amount', 'balance', 'due_by', 'state'],
   defaultSort: [{ field: 'due_by', dir: 'asc' }],
   dateFields: ['issued_on', 'due_by'],
+  scope: deptScope('i.owner_unit_id', 'registers.financial.view'),
 });
 
 registerDataset({
@@ -555,6 +558,7 @@ registerDataset({
   defaultColumns: ['supplier_name', 'owner_dept', 'invoice_ref', 'due_date', 'amount', 'balance', 'state'],
   defaultSort: [{ field: 'due_date', dir: 'asc' }],
   dateFields: ['invoice_date', 'due_date'],
+  scope: deptScope('p.owner_unit_id', 'registers.financial.view'),
 });
 
 registerDataset({
@@ -578,6 +582,7 @@ registerDataset({
   defaultColumns: ['debtor_name', 'owner_dept', 'invoice_ref', 'due_date', 'amount', 'balance', 'state'],
   defaultSort: [{ field: 'due_date', dir: 'asc' }],
   dateFields: ['invoice_date', 'due_date'],
+  scope: deptScope('r.owner_unit_id', 'registers.financial.view'),
 });
 
 registerDataset({
@@ -602,6 +607,7 @@ registerDataset({
   defaultColumns: ['investment_type', 'institution', 'amount', 'rate_pct', 'maturity_date', 'state'],
   defaultSort: [{ field: 'maturity_date', dir: 'asc' }],
   dateFields: ['start_date', 'maturity_date'],
+  scope: deptScope('inv.owner_unit_id', 'registers.financial.view'),
 });
 
 registerDataset({
@@ -626,6 +632,7 @@ registerDataset({
   defaultColumns: ['borrower_name', 'loan_ref', 'amount', 'total_repaid', 'outstanding', 'state'],
   defaultSort: [{ field: 'end_date', dir: 'asc' }],
   dateFields: ['start_date', 'end_date'],
+  scope: deptScope('lr.owner_unit_id', 'registers.financial.view'),
 });
 
 registerDataset({
@@ -650,6 +657,7 @@ registerDataset({
   defaultColumns: ['lender_name', 'loan_ref', 'amount', 'total_repaid', 'outstanding', 'state'],
   defaultSort: [{ field: 'end_date', dir: 'asc' }],
   dateFields: ['start_date', 'end_date'],
+  scope: deptScope('lp.owner_unit_id', 'registers.financial.view'),
 });
 
 registerDataset({
@@ -672,6 +680,7 @@ registerDataset({
   defaultColumns: ['staff_name', 'staff_no', 'owner_dept', 'monthly_pension', 'total_paid', 'state'],
   defaultSort: [{ field: 'staff_name', dir: 'asc' }],
   dateFields: [],
+  scope: deptScope('pen.owner_unit_id', 'registers.financial.view'),
 });
 
 registerDataset({
@@ -694,6 +703,7 @@ registerDataset({
   defaultColumns: ['description', 'counterparty', 'estimated_amount', 'probability', 'expected_payment_date', 'state'],
   defaultSort: [{ field: 'probability', dir: 'desc' }, { field: 'expected_payment_date', dir: 'asc' }],
   dateFields: ['expected_payment_date'],
+  scope: deptScope('cl.owner_unit_id', 'registers.financial.view'),
 });
 
 registerDataset({
@@ -716,4 +726,49 @@ registerDataset({
   defaultColumns: ['description', 'owner_dept', 'amount', 'balance', 'due_date', 'state'],
   defaultSort: [{ field: 'due_date', dir: 'asc' }],
   dateFields: ['due_date'],
+  scope: deptScope('a.owner_unit_id', 'registers.financial.view'),
+});
+
+registerDataset({
+  key: 'cash_floats',
+  label: 'Cash floats',
+  module: 'finance_registers',
+  from: `finance.cash_float cf LEFT JOIN core.org_unit ou ON ou.id = cf.owner_unit_id`,
+  viewPermission: 'registers.financial.view',
+  pk: 'cf.id',
+  searchColumns: ['cf.float_name', 'cf.custodian_name'],
+  columns: [
+    { key: 'float_name', label: 'Float name', type: 'text', sql: 'cf.float_name', width: 32 },
+    { key: 'owner_dept', label: 'Department', type: 'text', sql: 'ou.name', width: 26 },
+    { key: 'custodian_name', label: 'Custodian', type: 'text', sql: 'cf.custodian_name', width: 24 },
+    { key: 'float_amount', label: 'Float amount (KES)', type: 'money', sql: 'cf.float_amount', width: 18 },
+    { key: 'state', label: 'State', type: 'enum', sql: 'cf.state', enumValues: ['active', 'closed'], width: 10 },
+  ],
+  defaultColumns: ['float_name', 'owner_dept', 'custodian_name', 'float_amount', 'state'],
+  defaultSort: [{ field: 'float_name', dir: 'asc' }],
+  dateFields: [],
+  scope: deptScope('cf.owner_unit_id', 'registers.financial.view'),
+});
+
+registerDataset({
+  key: 'bank_accounts',
+  label: 'Bank accounts',
+  module: 'finance_registers',
+  from: `finance.bank_account ba LEFT JOIN core.org_unit ou ON ou.id = ba.owner_unit_id`,
+  viewPermission: 'registers.financial.view',
+  pk: 'ba.id',
+  searchColumns: ['ba.account_name', 'ba.bank_name', 'ba.account_no'],
+  columns: [
+    { key: 'account_name', label: 'Account name', type: 'text', sql: 'ba.account_name', width: 30 },
+    { key: 'owner_dept', label: 'Department', type: 'text', sql: 'ou.name', width: 26 },
+    { key: 'bank_name', label: 'Bank', type: 'text', sql: 'ba.bank_name', width: 24 },
+    { key: 'account_no', label: 'Account no.', type: 'text', sql: 'ba.account_no', width: 18 },
+    { key: 'currency', label: 'Currency', type: 'text', sql: 'ba.currency', width: 10 },
+    { key: 'register_balance', label: 'Register balance', type: 'money', sql: 'ba.register_balance', width: 18 },
+    { key: 'state', label: 'State', type: 'enum', sql: 'ba.state', enumValues: ['active', 'closed'], width: 10 },
+  ],
+  defaultColumns: ['account_name', 'owner_dept', 'bank_name', 'account_no', 'currency', 'register_balance', 'state'],
+  defaultSort: [{ field: 'account_name', dir: 'asc' }],
+  dateFields: [],
+  scope: deptScope('ba.owner_unit_id', 'registers.financial.view'),
 });

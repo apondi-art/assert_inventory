@@ -183,8 +183,8 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
           <Info className="mt-0.5 size-4 shrink-0" />
           <span>
             {grn.state === "submitted"
-              ? "Submitted — waiting for DACO (departmental accountant) to inspect and approve."
-              : "Being reviewed by DACO — awaiting final approval before stock is updated."}
+              ? "Submitted — waiting for the Departmental Accounting Officer to inspect and approve."
+              : "Being reviewed by the Departmental Accounting Officer — awaiting final approval before stock is updated."}
             {grn.workflow_instance_id && (
               <> <Link href={`/approvals/${grn.workflow_instance_id}`} className="underline underline-offset-2">Track approval →</Link></>
             )}

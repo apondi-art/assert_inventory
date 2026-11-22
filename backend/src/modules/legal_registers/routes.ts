@@ -3,7 +3,7 @@ import { api } from '../../platform/http.js';
 import { db } from '../../platform/db.js';
 import { idParam } from '../../platform/schemas.js';
 import * as svc from './legal.service.js';
-import { registerDataset } from '../reporting/datasets.js';
+import { registerDataset, deptScope } from '../reporting/datasets.js';
 
 const a = api('/legal');
 export const legalRouter = a.router;
@@ -47,14 +47,14 @@ a.post('/leases/:id/payments/:paymentId/record', {
 a.get('/guarantees', {
   summary: 'List guarantees',
   permission: 'registers.legal.view',
-  handler: () => svc.listGuarantees(db),
+  handler: ({ ctx }) => svc.listGuarantees(db, ctx),
 });
 
 a.get('/guarantees/:id', {
   summary: 'Guarantee detail',
   permission: 'registers.legal.view',
   params: idParam,
-  handler: ({ params }) => svc.getGuarantee(db, params.id),
+  handler: ({ ctx, params }) => svc.getGuarantee(db, ctx, params.id),
 });
 
 a.post('/guarantees', {
@@ -104,14 +104,14 @@ a.post('/guarantees/:id/call', {
 a.get('/litigations', {
   summary: 'List litigations',
   permission: 'registers.legal.view',
-  handler: () => svc.listLitigations(db),
+  handler: ({ ctx }) => svc.listLitigations(db, ctx),
 });
 
 a.get('/litigations/:id', {
   summary: 'Litigation detail',
   permission: 'registers.legal.view',
   params: idParam,
-  handler: ({ params }) => svc.getLitigation(db, params.id),
+  handler: ({ ctx, params }) => svc.getLitigation(db, ctx, params.id),
 });
 
 a.post('/litigations', {
@@ -171,14 +171,14 @@ a.post('/litigations/:id/close', {
 a.get('/stock-losses', {
   summary: 'List stock losses',
   permission: 'registers.legal.view',
-  handler: () => svc.listStockLosses(db),
+  handler: ({ ctx }) => svc.listStockLosses(db, ctx),
 });
 
 a.get('/stock-losses/:id', {
   summary: 'Stock loss detail',
   permission: 'registers.legal.view',
   params: idParam,
-  handler: ({ params }) => svc.getStockLoss(db, params.id),
+  handler: ({ ctx, params }) => svc.getStockLoss(db, ctx, params.id),
 });
 
 a.post('/stock-losses', {
@@ -259,6 +259,7 @@ registerDataset({
   defaultColumns: ['description', 'beneficiary_name', 'owner_dept', 'amount', 'current_amount', 'expiry_date', 'state'],
   defaultSort: [{ field: 'expiry_date', dir: 'asc' }],
   dateFields: ['start_date', 'expiry_date'],
+  scope: deptScope('g.owner_unit_id', 'registers.legal.view'),
 });
 
 registerDataset({
@@ -282,6 +283,7 @@ registerDataset({
   defaultColumns: ['case_ref', 'plaintiff', 'owner_dept', 'claim_amount', 'legal_costs_to_date', 'next_hearing_date', 'status'],
   defaultSort: [{ field: 'next_hearing_date', dir: 'asc' }],
   dateFields: ['next_hearing_date'],
+  scope: deptScope('lit.owner_unit_id', 'registers.legal.view'),
 });
 
 registerDataset({
@@ -311,4 +313,5 @@ registerDataset({
   defaultColumns: ['store', 'item', 'variant', 'loss_date', 'loss_type', 'quantity', 'loss_value', 'state'],
   defaultSort: [{ field: 'loss_date', dir: 'desc' }],
   dateFields: ['loss_date'],
+  scope: deptScope('sl.owner_unit_id', 'registers.legal.view'),
 });

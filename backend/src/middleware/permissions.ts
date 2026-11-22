@@ -75,7 +75,6 @@ export const canPostDepartmentGRN = anyRole('inventory.dept_grn.validate_post');
 export const canRaiseRequisition = anyRole('inventory.requisition.create');
 export const canReviewRequisition = anyRole('inventory.requisition.approve');
 export const canIssueStock = anyRole('inventory.issue.validate_post');
-export const canConfirmStockReceipt = anyRole('inventory.receipt.approve');
 export const canPostStockAdjustment = anyRole('inventory.adjustment.create');
 export const canApproveStockAdjustment = anyRole('inventory.adjustment.approve');
 export const canManageStockTake = anyRole('inventory.stocktake.create');

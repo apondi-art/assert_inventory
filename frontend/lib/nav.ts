@@ -13,6 +13,8 @@ export interface NavItem {
   perm?: string[];
   /** Extra paths that should light this item up. */
   also?: string[];
+  /** Paths that must NOT be active for this item to be highlighted (overrides href prefix match). */
+  except?: string[];
 }
 export interface NavGroup {
   label: string;
@@ -24,7 +26,7 @@ export interface NavGroup {
 export const NAV_MAIN: NavItem[] = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard, perm: ["reporting.dashboard.view"] },
   { label: "Approvals", href: "/approvals", icon: ClipboardCheck, perm: ["workflow.queue.view"] },
-  { label: "Reports", href: "/reports", icon: Table2, perm: ["reporting.report.view"], also: ["/exports"] },
+  { label: "Reports", href: "/reports", icon: Table2, perm: ["reporting.report.view"], also: ["/exports"], except: ["/reports/treasury-pack"] },
   { label: "Treasury packs", href: "/reports/treasury-pack", icon: Archive, perm: ["reporting.treasury.create"] },
 ];
 

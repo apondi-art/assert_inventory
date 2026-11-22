@@ -54,7 +54,7 @@ export default function StocktakesPage() {
     <>
       <PageHeader
         title="Stock-take"
-        description="Physical count of items in a store. Variances between counted and system quantities are submitted to DACO for approval before balances are corrected."
+        description="Physical count of items in a store. Variances between counted and system quantities are submitted for approval before balances are corrected."
         actions={
           canCreate && (
             <Button onClick={() => { setForm({ storeId: "", countDate: "", notes: "" }); setOpenNew(true); }}>

@@ -44,7 +44,7 @@ const grnHandler: DocumentHandler = {
     await svc.postGrn(trx, snapshot.id, p.ctx);
   },
 
-  async onState(trx: Trx, id: string, state: string) {
+  async onState(trx: Trx, id: string, state: string, info: { instanceId: string }) {
     const stateMap: Record<string, string> = {
       in_approval: 'in_approval',
       returned: 'returned',
@@ -55,6 +55,9 @@ const grnHandler: DocumentHandler = {
     if (s) await trx('inventory.grn').where({ id }).update({ state: s, updated_at: trx.fn.now() });
     if (state === 'posted') {
       await trx('inventory.grn').where({ id }).update({ state: 'posted', post_error: null, updated_at: trx.fn.now() });
+      // Sync the final GRN number back to the workflow inbox
+      const grn = await trx('inventory.grn').where({ id }).select('doc_no').first();
+      if (grn?.doc_no) await trx('workflow.instance').where({ id: info.instanceId }).update({ document_no: grn.doc_no });
     }
   },
 };
