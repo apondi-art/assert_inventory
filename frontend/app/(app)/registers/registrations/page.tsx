@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { expand } from "@/lib/abbreviations";
 import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 
 export default function RegistrationsPage() {
@@ -28,7 +29,7 @@ export default function RegistrationsPage() {
 
   return (
     <>
-      <PageHeader title="Registrations" description="Asset registration documents: REG (Register new asset), OPN (Opening balance), TIN (Transfer in / donation), AMD (Amendment), RCL (Reclassification), MNT (Major maintenance), FND (Found / recovered asset)." />
+      <PageHeader title="Registrations" description={`Asset registration documents: ${expand("REG")}, ${expand("OPN")}, ${expand("TIN")}, ${expand("AMD")}, ${expand("RCL")}, ${expand("MNT")}, ${expand("FND")}.`} />
       <div className="mb-4 flex gap-2">
         <SimpleSelect value={state} onChange={(v) => { setState(v); setPage(1); }}
           options={[{ value: "", label: "All states" }, "draft", "submitted", "in_approval", "approved", "posted", "returned", "rejected"].map((s) => typeof s === "string" ? { value: s, label: s } : s)}
@@ -36,13 +37,7 @@ export default function RegistrationsPage() {
         <SimpleSelect value={docType} onChange={(v) => { setDocType(v); setPage(1); }}
           options={[
             { value: "", label: "All types" },
-            { value: "REG", label: "REG — Register new asset" },
-            { value: "OPN", label: "OPN — Opening balance" },
-            { value: "TIN", label: "TIN — Transfer in / donation" },
-            { value: "AMD", label: "AMD — Amendment" },
-            { value: "RCL", label: "RCL — Reclassification" },
-            { value: "MNT", label: "MNT — Major maintenance" },
-            { value: "FND", label: "FND — Found / recovered asset" },
+            ...["REG","OPN","TIN","AMD","RCL","MNT","FND"].map((d) => ({ value: d, label: expand(d) })),
           ]}
           className="w-32" />
       </div>

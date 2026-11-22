@@ -13,6 +13,7 @@ import { Field } from "@/components/patterns/field";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api } from "@/lib/api";
+import { expand } from "@/lib/abbreviations";
 import { useAuth } from "@/components/providers/providers";
 
 interface DeptOption { id: string; name: string }
@@ -95,7 +96,7 @@ export default function ProjectsListPage() {
   return (
     <>
       <PageHeader
-        title="WIP (Work in Progress) Projects"
+        title={`${expand("WIP")} Projects`}
         description="Track construction costs for roads, buildings, boreholes and other works until they are capitalised into the asset register."
         actions={
           canCreate && (
@@ -158,7 +159,7 @@ export default function ProjectsListPage() {
           },
           {
             key: "wip_balance",
-            label: "WIP (Work in Progress) balance (KES)",
+            label: `${expand("WIP")} balance (KES)`,
             align: "right",
             render: (r) =>
               Number(r.wip_balance).toLocaleString(undefined, { minimumFractionDigits: 2 }),

@@ -12,6 +12,7 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
+import { expand } from "@/lib/abbreviations";
 
 const money = (v: unknown) =>
   v == null ? "—" : Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 });
@@ -53,7 +54,7 @@ export default function LeasesPage() {
     <>
       <PageHeader
         title="Leases"
-        description="LSE (Lease) — County lease agreements (in and out)."
+        description={`${expand("LSE")} — County lease agreements (in and out).`}
         actions={
           <Button onClick={() => setOpen(true)}>New lease</Button>
         }

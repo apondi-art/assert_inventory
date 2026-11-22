@@ -12,6 +12,7 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
+import { expand } from "@/lib/abbreviations";
 import { useAuth } from "@/components/providers/providers";
 
 export default function DepRunsPage() {
@@ -38,7 +39,7 @@ export default function DepRunsPage() {
     <>
       <PageHeader
         title="Depreciation runs"
-        description="Monthly DEP (Depreciation) documents. Prepared by the system, reviewed by AMU (Asset Management Unit) Officer, posted by the Head of AMU."
+        description={`Monthly ${expand("DEP")} documents. Prepared by the system, reviewed by ${expand("AMU")} Officer, posted by the Head of AMU.`}
         actions={can("valuation.depreciation.validate_post") && (
           <Button onClick={() => setOpenNew(true)}><Play className="size-4" /> Prepare run</Button>
         )}

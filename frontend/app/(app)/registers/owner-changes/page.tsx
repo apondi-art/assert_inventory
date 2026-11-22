@@ -12,6 +12,7 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
+import { expand } from "@/lib/abbreviations";
 
 export default function OwnerChangesPage() {
   const qc = useQueryClient();
@@ -33,7 +34,7 @@ export default function OwnerChangesPage() {
     <>
       <PageHeader
         title="Owner changes"
-        description="OWN (Ownership Change) — Requests to transfer asset ownership to another department."
+        description={`${expand("OWN")} — Requests to transfer asset ownership to another department.`}
         actions={
           <Button onClick={() => setOpen(true)}>New request</Button>
         }

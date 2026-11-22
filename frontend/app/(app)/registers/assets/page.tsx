@@ -17,6 +17,7 @@ import { api } from "@/lib/api";
 import { useCodes, useOwners } from "@/lib/hooks";
 import { useAuth } from "@/components/providers/providers";
 import { ASSET_CLASS_OPTIONS, ASSET_CLASS_LABEL } from "@/lib/asset-classes";
+import { expand } from "@/lib/abbreviations";
 
 const ASSET_CLASSES = [...ASSET_CLASS_OPTIONS];
 
@@ -81,7 +82,7 @@ export default function AssetRegisterPage() {
           { key: "class_code", label: "Class", render: (r: any) => ASSET_CLASS_LABEL[r.class_code] ?? r.class_code },
           { key: "owner_name", label: "Department" },
           { key: "acquisition_cost", label: "Cost (KES)", align: "right", render: (r: any) => Number(r.acquisition_cost).toLocaleString("en-KE", { minimumFractionDigits: 2 }) },
-          { key: "nbv", label: "Net Book Value (KES)", align: "right", render: (r: any) => Number(r.nbv).toLocaleString("en-KE", { minimumFractionDigits: 2 }) },
+          { key: "nbv", label: `${expand("NBV")} (KES)`, align: "right", render: (r: any) => Number(r.nbv).toLocaleString("en-KE", { minimumFractionDigits: 2 }) },
           { key: "lifecycle_status", label: "Status", render: (r: any) => <StatusBadge status={r.lifecycle_status} /> },
           { key: "tag_status", label: "Tag", render: (r: any) => <StatusBadge status={r.tag_status} /> },
         ]}
@@ -102,7 +103,7 @@ export default function AssetRegisterPage() {
       )}
 
       <FormDialog open={openNew} onOpenChange={setOpenNew} title="Register a new asset"
-        description="Start a registration document. It goes to your department approver then to AMU (Asset Management Unit) before the asset gets its permanent code."
+        description={`Start a registration document. It goes to your department approver then to ${expand("AMU")} before the asset gets its permanent code.`}
         submitLabel="Save draft" disabled={!formOk}
         onSubmit={async () => {
           const { id } = await api.post<{ id: string }>("/assets/registrations", {

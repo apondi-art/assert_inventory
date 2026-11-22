@@ -14,6 +14,7 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
+import { expand } from "@/lib/abbreviations";
 import { useAuth } from "@/components/providers/providers";
 
 interface StoreOption { id: string; code: string; name: string; store_type: "main" | "departmental" }
@@ -68,7 +69,7 @@ export default function RequisitionsPage() {
     <>
       <PageHeader
         title="Requisitions & Issues"
-        description="Departments request stock from a store. MSK (Main County Storekeeper) reviews and issues in one or more partial deliveries."
+        description={`Departments request stock from a store. ${expand("MSK")} reviews and issues in one or more partial deliveries.`}
         actions={
           canCreate && (
             <Button onClick={() => { setForm({ storeId: "", requestingDeptId: userDeptId, purpose: "", requiredBy: "", notes: "" }); setOpenNew(true); }}>
@@ -84,7 +85,7 @@ export default function RequisitionsPage() {
         columns={[
           {
             key: "doc_no",
-            label: "REQ No. (Requisition)",
+            label: `${expand("REQ")} No.`,
             render: (r) => (
               <span className="font-mono text-sm">
                 {r.doc_no ?? <span className="italic text-muted-foreground">Draft</span>}
@@ -119,7 +120,7 @@ export default function RequisitionsPage() {
         open={openNew}
         onOpenChange={setOpenNew}
         title="New stock requisition"
-        description="Request stock from the Main Store. Add line items (what you need and how many) after creating the requisition, then submit for MSK (Main County Storekeeper) review."
+        description={`Request stock from the Main Store. Add line items (what you need and how many) after creating the requisition, then submit for ${expand("MSK")} review.`}
         submitLabel="Create requisition"
         disabled={!formOk}
         onSubmit={async () => {

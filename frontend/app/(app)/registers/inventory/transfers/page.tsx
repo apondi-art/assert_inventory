@@ -14,6 +14,7 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
+import { expand } from "@/lib/abbreviations";
 import { useAuth } from "@/components/providers/providers";
 
 interface StoreOption { id: string; code: string; name: string }
@@ -72,7 +73,7 @@ export default function StoreTransfersPage() {
         columns={[
           {
             key: "doc_no",
-            label: "STO No. (Store Transfer Order)",
+            label: `${expand("STO")} No.`,
             render: (r) => <span className="font-mono text-sm">{r.doc_no ?? <span className="italic text-muted-foreground">Draft</span>}</span>,
           },
           { key: "state", label: "State", render: (r) => <StatusBadge status={r.state} /> },

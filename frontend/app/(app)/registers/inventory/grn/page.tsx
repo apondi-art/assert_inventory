@@ -13,6 +13,7 @@ import { Field } from "@/components/patterns/field";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api } from "@/lib/api";
+import { expand } from "@/lib/abbreviations";
 import { useAuth } from "@/components/providers/providers";
 
 interface StoreOption { id: string; code: string; name: string }
@@ -86,7 +87,7 @@ export default function GrnListPage() {
         columns={[
           {
             key: "doc_no",
-            label: "GRN No. (Goods Received Note)",
+            label: `${expand("GRN")} No.`,
             render: (r) => (
               <span className="font-mono text-sm">{r.doc_no ?? <span className="text-muted-foreground italic">Draft</span>}</span>
             ),
@@ -102,7 +103,7 @@ export default function GrnListPage() {
           },
           { key: "store_name", label: "Store" },
           { key: "supplier_name", label: "Supplier" },
-          { key: "lpo_ref", label: "LPO ref (Local Purchase Order)", render: (r) => r.lpo_ref ?? "—" },
+          { key: "lpo_ref", label: `${expand("LPO")} ref`, render: (r) => r.lpo_ref ?? "—" },
           {
             key: "received_on",
             label: "Date received",

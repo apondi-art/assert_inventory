@@ -14,6 +14,7 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
+import { expand } from "@/lib/abbreviations";
 import { useAuth } from "@/components/providers/providers";
 
 interface StoreOption { id: string; code: string; name: string }
@@ -70,7 +71,7 @@ export default function StocktakesPage() {
         columns={[
           {
             key: "doc_no",
-            label: "STK No. (Stock-take)",
+            label: `${expand("STK")} No.`,
             render: (r) => <span className="font-mono text-sm">{r.doc_no ?? <span className="italic text-muted-foreground">Draft</span>}</span>,
           },
           { key: "state", label: "State", render: (r) => <StatusBadge status={r.state} /> },
@@ -93,7 +94,7 @@ export default function StocktakesPage() {
         open={openNew}
         onOpenChange={setOpenNew}
         title="New stock-take"
-        description="Opening a stock-take snapshots the current system quantities for every variant in the store. You then enter the physically counted quantities, and any variance goes to DACO (Departmental Accounting Officer) for approval."
+        description={`Opening a stock-take snapshots the current system quantities for every variant in the store. You then enter the physically counted quantities, and any variance goes to ${expand("DACO")} for approval.`}
         submitLabel="Open stock-take"
         disabled={!formOk}
         onSubmit={async () => {
