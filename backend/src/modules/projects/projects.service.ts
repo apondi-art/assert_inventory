@@ -10,10 +10,13 @@ export interface ProjectInput {
   name: string;
   projectType: 'road' | 'building' | 'borehole' | 'bridge' | 'other';
   ownerUnitId?: string | null;
+  location?: string | null;
   contractorName?: string | null;
   contractorRef?: string | null;
   contractRef?: string | null;
   contractAmount?: number;
+  nextYearCommitments?: number | null;
+  classTransferredTo?: string | null;
   startDate?: string | null;
   expectedCompletionDate?: string | null;
   description?: string | null;
@@ -91,10 +94,13 @@ export async function createProject(db: Db, input: ProjectInput, userId: string)
       name: input.name,
       project_type: input.projectType,
       owner_unit_id: input.ownerUnitId ?? null,
+      location: input.location ?? null,
       contractor_name: input.contractorName ?? null,
       contractor_ref: input.contractorRef ?? null,
       contract_ref: input.contractRef ?? null,
       contract_amount: input.contractAmount ?? 0,
+      next_year_commitments: input.nextYearCommitments ?? null,
+      class_transferred_to: input.classTransferredTo ?? null,
       start_date: input.startDate ?? null,
       expected_completion_date: input.expectedCompletionDate ?? null,
       description: input.description ?? null,

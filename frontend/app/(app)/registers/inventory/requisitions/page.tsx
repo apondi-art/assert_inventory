@@ -16,7 +16,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
 
-interface StoreOption { id: string; code: string; name: string }
+interface StoreOption { id: string; code: string; name: string; store_type: "main" | "departmental" }
 interface DeptOption { id: string; name: string }
 interface ReqRow {
   id: string;
@@ -29,12 +29,15 @@ interface ReqRow {
 }
 
 export default function RequisitionsPage() {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const router = useRouter();
   const qc = useQueryClient();
 
+  // Derive the user's own department from their first dept-scoped role
+  const userDeptId = me?.user.roles.find((r) => r.scopeType === "department")?.scopeIds[0] ?? "";
+
   const [openNew, setOpenNew] = useState(false);
-  const [form, setForm] = useState({ storeId: "", requestingDeptId: "", purpose: "", requiredBy: "", notes: "" });
+  const [form, setForm] = useState({ storeId: "", requestingDeptId: userDeptId, purpose: "", requiredBy: "", notes: "" });
 
   const storesQ = useQuery<StoreOption[]>({
     queryKey: ["inventory-stores"],
@@ -55,7 +58,8 @@ export default function RequisitionsPage() {
   });
 
   const canCreate = can("inventory.requisition.create");
-  const stores = storesQ.data ?? [];
+  // Only main stores can be requested from (departmental stores receive via transfer, not requisition)
+  const mainStores = (storesQ.data ?? []).filter((s) => s.store_type === "main");
   const depts = deptsQ.data ?? [];
   const reqs = reqsQ.data ?? [];
   const formOk = !!form.storeId && !!form.requestingDeptId;
@@ -67,7 +71,7 @@ export default function RequisitionsPage() {
         description="Departments request stock from a store. MSK reviews and issues in one or more partial deliveries."
         actions={
           canCreate && (
-            <Button onClick={() => { setForm({ storeId: "", requestingDeptId: "", purpose: "", requiredBy: "", notes: "" }); setOpenNew(true); }}>
+            <Button onClick={() => { setForm({ storeId: "", requestingDeptId: userDeptId, purpose: "", requiredBy: "", notes: "" }); setOpenNew(true); }}>
               <Plus className="size-4" /> New requisition
             </Button>
           )
@@ -146,7 +150,7 @@ export default function RequisitionsPage() {
               id="req-store"
               value={form.storeId}
               onChange={(v) => setForm({ ...form, storeId: v })}
-              options={stores.map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` }))}
+              options={mainStores.map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` }))}
               placeholder="Choose a store…"
             />
           </Field>

@@ -62,9 +62,12 @@ export default function ProjectsListPage() {
     name: "",
     projectType: "road" as "road" | "building" | "borehole" | "bridge" | "other",
     ownerUnitId: "",
+    location: "",
     contractorName: "",
     contractRef: "",
     contractAmount: "",
+    nextYearCommitments: "",
+    classTransferredTo: "",
     startDate: "",
     expectedCompletionDate: "",
     description: "",
@@ -102,9 +105,12 @@ export default function ProjectsListPage() {
                   name: "",
                   projectType: "road",
                   ownerUnitId: "",
+                  location: "",
                   contractorName: "",
                   contractRef: "",
                   contractAmount: "",
+                  nextYearCommitments: "",
+                  classTransferredTo: "",
                   startDate: "",
                   expectedCompletionDate: "",
                   description: "",
@@ -199,9 +205,12 @@ export default function ProjectsListPage() {
             name: form.name,
             projectType: form.projectType,
             ownerUnitId: form.ownerUnitId || null,
+            location: form.location || null,
             contractorName: form.contractorName || null,
             contractRef: form.contractRef || null,
             contractAmount: form.contractAmount ? Number(form.contractAmount) : 0,
+            nextYearCommitments: form.nextYearCommitments ? Number(form.nextYearCommitments) : null,
+            classTransferredTo: form.classTransferredTo || null,
             startDate: form.startDate || null,
             expectedCompletionDate: form.expectedCompletionDate || null,
             description: form.description || null,
@@ -280,6 +289,36 @@ export default function ProjectsListPage() {
               value={form.contractAmount}
               onChange={(e) => setForm({ ...form, contractAmount: e.target.value })}
               placeholder="e.g. 5000000"
+            />
+          </Field>
+
+          <Field label="Project location" htmlFor="proj-location">
+            <Input
+              id="proj-location"
+              value={form.location}
+              onChange={(e) => setForm({ ...form, location: e.target.value })}
+              placeholder="e.g. Kombewa Sub-county, Muhoroni Ward"
+            />
+          </Field>
+
+          <Field label="Next-year commitments (KES)" htmlFor="proj-commitments">
+            <Input
+              id="proj-commitments"
+              type="number"
+              min="0"
+              step="0.01"
+              value={form.nextYearCommitments}
+              onChange={(e) => setForm({ ...form, nextYearCommitments: e.target.value })}
+              placeholder="e.g. 2000000"
+            />
+          </Field>
+
+          <Field label="Class transferred to" htmlFor="proj-class" className="sm:col-span-2">
+            <Input
+              id="proj-class"
+              value={form.classTransferredTo}
+              onChange={(e) => setForm({ ...form, classTransferredTo: e.target.value })}
+              placeholder="e.g. BLDG — completed and capitalised"
             />
           </Field>
 
