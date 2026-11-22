@@ -38,7 +38,7 @@ export default function DepRunsPage() {
     <>
       <PageHeader
         title="Depreciation runs"
-        description="Monthly DEP documents. Prepared by the system, reviewed by AMU Officer, posted by the Head of AMU."
+        description="Monthly DEP (Depreciation) documents. Prepared by the system, reviewed by AMU (Asset Management Unit) Officer, posted by the Head of AMU."
         actions={can("valuation.depreciation.validate_post") && (
           <Button onClick={() => setOpenNew(true)}><Play className="size-4" /> Prepare run</Button>
         )}

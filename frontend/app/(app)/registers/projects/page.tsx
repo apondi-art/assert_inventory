@@ -95,7 +95,7 @@ export default function ProjectsListPage() {
   return (
     <>
       <PageHeader
-        title="WIP Projects"
+        title="WIP (Work in Progress) Projects"
         description="Track construction costs for roads, buildings, boreholes and other works until they are capitalised into the asset register."
         actions={
           canCreate && (
@@ -158,7 +158,7 @@ export default function ProjectsListPage() {
           },
           {
             key: "wip_balance",
-            label: "WIP balance (KES)",
+            label: "WIP (Work in Progress) balance (KES)",
             align: "right",
             render: (r) =>
               Number(r.wip_balance).toLocaleString(undefined, { minimumFractionDigits: 2 }),

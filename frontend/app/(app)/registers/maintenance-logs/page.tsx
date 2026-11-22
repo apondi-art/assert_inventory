@@ -35,7 +35,7 @@ export default function MaintenanceLogsPage() {
     <>
       <PageHeader
         title="Maintenance log"
-        description="RMN — Routine maintenance and repair history across all assets."
+        description="RMN (Routine Maintenance) — Routine maintenance and repair history across all assets."
         actions={
           <Button onClick={() => setOpen(true)}>Add entry</Button>
         }

@@ -24,7 +24,7 @@ export default function DisposalsPage() {
 
   return (
     <>
-      <PageHeader title="Disposal requests" description="DSP documents: assets being taken off the register through the statutory disposal process." />
+      <PageHeader title="Disposal requests" description="DSP (Disposal) documents: assets being taken off the register through the statutory disposal process." />
       <div className="mb-4">
         <SimpleSelect value={state} onChange={(v) => { setState(v); setPage(1); }}
           options={[{ value: "", label: "All states" }, ...["draft","submitted","in_approval","approved","posted","returned","rejected","cancelled"].map((s) => ({ value: s, label: s }))]}

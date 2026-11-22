@@ -33,7 +33,7 @@ export default function RevaluationsPage() {
     <>
       <PageHeader
         title="Revaluations & impairments"
-        description="RVL and IMP documents prepared by the Valuer."
+        description="RVL (Revaluation) and IMP (Impairment) documents prepared by the Valuer."
         actions={can("valuation.revaluation.create") && (
           <Button onClick={() => setOpenNew(true)}><Plus className="size-4" /> New</Button>
         )}

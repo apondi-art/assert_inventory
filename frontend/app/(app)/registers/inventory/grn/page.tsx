@@ -86,7 +86,7 @@ export default function GrnListPage() {
         columns={[
           {
             key: "doc_no",
-            label: "GRN No.",
+            label: "GRN No. (Goods Received Note)",
             render: (r) => (
               <span className="font-mono text-sm">{r.doc_no ?? <span className="text-muted-foreground italic">Draft</span>}</span>
             ),
@@ -102,7 +102,7 @@ export default function GrnListPage() {
           },
           { key: "store_name", label: "Store" },
           { key: "supplier_name", label: "Supplier" },
-          { key: "lpo_ref", label: "LPO ref", render: (r) => r.lpo_ref ?? "—" },
+          { key: "lpo_ref", label: "LPO ref (Local Purchase Order)", render: (r) => r.lpo_ref ?? "—" },
           {
             key: "received_on",
             label: "Date received",

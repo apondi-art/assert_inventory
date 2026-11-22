@@ -33,7 +33,7 @@ export default function OwnerChangesPage() {
     <>
       <PageHeader
         title="Owner changes"
-        description="OWN — Requests to transfer asset ownership to another department."
+        description="OWN (Ownership Change) — Requests to transfer asset ownership to another department."
         actions={
           <Button onClick={() => setOpen(true)}>New request</Button>
         }

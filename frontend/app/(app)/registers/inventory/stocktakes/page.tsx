@@ -70,7 +70,7 @@ export default function StocktakesPage() {
         columns={[
           {
             key: "doc_no",
-            label: "STK No.",
+            label: "STK No. (Stock-take)",
             render: (r) => <span className="font-mono text-sm">{r.doc_no ?? <span className="italic text-muted-foreground">Draft</span>}</span>,
           },
           { key: "state", label: "State", render: (r) => <StatusBadge status={r.state} /> },
@@ -93,7 +93,7 @@ export default function StocktakesPage() {
         open={openNew}
         onOpenChange={setOpenNew}
         title="New stock-take"
-        description="Opening a stock-take snapshots the current system quantities for every variant in the store. You then enter the physically counted quantities, and any variance goes to DACO for approval."
+        description="Opening a stock-take snapshots the current system quantities for every variant in the store. You then enter the physically counted quantities, and any variance goes to DACO (Departmental Accounting Officer) for approval."
         submitLabel="Open stock-take"
         disabled={!formOk}
         onSubmit={async () => {

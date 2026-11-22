@@ -53,7 +53,7 @@ export default function LeasesPage() {
     <>
       <PageHeader
         title="Leases"
-        description="LSE — County lease agreements (in and out)."
+        description="LSE (Lease) — County lease agreements (in and out)."
         actions={
           <Button onClick={() => setOpen(true)}>New lease</Button>
         }

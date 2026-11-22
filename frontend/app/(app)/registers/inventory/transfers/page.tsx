@@ -72,7 +72,7 @@ export default function StoreTransfersPage() {
         columns={[
           {
             key: "doc_no",
-            label: "STO No.",
+            label: "STO No. (Store Transfer Order)",
             render: (r) => <span className="font-mono text-sm">{r.doc_no ?? <span className="italic text-muted-foreground">Draft</span>}</span>,
           },
           { key: "state", label: "State", render: (r) => <StatusBadge status={r.state} /> },

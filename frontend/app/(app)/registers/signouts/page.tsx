@@ -38,7 +38,7 @@ export default function SignoutsPage() {
     <>
       <PageHeader
         title="Sign-outs"
-        description="SGO/SGI — Equipment sign-out and return records."
+        description="SGO/SGI (Sign-Out / Sign-In) — Equipment sign-out and return records."
         actions={
           <Button onClick={() => setOpenCreate(true)}>Create sign-out</Button>
         }

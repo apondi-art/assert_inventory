@@ -68,7 +68,7 @@ export default function RequisitionsPage() {
     <>
       <PageHeader
         title="Requisitions & Issues"
-        description="Departments request stock from a store. MSK reviews and issues in one or more partial deliveries."
+        description="Departments request stock from a store. MSK (Main County Storekeeper) reviews and issues in one or more partial deliveries."
         actions={
           canCreate && (
             <Button onClick={() => { setForm({ storeId: "", requestingDeptId: userDeptId, purpose: "", requiredBy: "", notes: "" }); setOpenNew(true); }}>
@@ -84,7 +84,7 @@ export default function RequisitionsPage() {
         columns={[
           {
             key: "doc_no",
-            label: "REQ No.",
+            label: "REQ No. (Requisition)",
             render: (r) => (
               <span className="font-mono text-sm">
                 {r.doc_no ?? <span className="italic text-muted-foreground">Draft</span>}
@@ -119,7 +119,7 @@ export default function RequisitionsPage() {
         open={openNew}
         onOpenChange={setOpenNew}
         title="New stock requisition"
-        description="Request stock from the Main Store. Add line items (what you need and how many) after creating the requisition, then submit for MSK review."
+        description="Request stock from the Main Store. Add line items (what you need and how many) after creating the requisition, then submit for MSK (Main County Storekeeper) review."
         submitLabel="Create requisition"
         disabled={!formOk}
         onSubmit={async () => {

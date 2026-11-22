@@ -24,7 +24,7 @@ export default function TransfersPage() {
 
   return (
     <>
-      <PageHeader title="Transfers" description="TRF documents: assets moving from one department to another." />
+      <PageHeader title="Transfers" description="TRF (Transfer) documents: assets moving from one department to another." />
       <div className="mb-4">
         <SimpleSelect value={state} onChange={(v) => { setState(v); setPage(1); }}
           options={[{ value: "", label: "All states" }, ...["draft","submitted","in_approval","posted"].map((s) => ({ value: s, label: s }))]}

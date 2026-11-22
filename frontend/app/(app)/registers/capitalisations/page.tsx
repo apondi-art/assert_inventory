@@ -45,7 +45,7 @@ export default function CapitalisationsPage() {
     <>
       <PageHeader
         title="Capitalisations"
-        description="CAP — Capitalise WIP projects into fixed assets."
+        description="CAP (Capitalisation) — Convert WIP (Work in Progress) projects into fixed assets."
         actions={
           <Button onClick={() => setOpen(true)}>New capitalisation</Button>
         }
