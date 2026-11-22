@@ -246,7 +246,39 @@ Submit → FACC approves → HAMU posts.
 - Project WIP balance = `KES 6,250,000.00` (2,500,000 + 3,750,000)
 - Cost list shows 2 posted lines
 
-### D.9 — Access Control Checks
+### D.8b — Progress Alert: Financial Spend Ahead of Physical Progress
+
+After posting the second cost certificate (WIP balance = KES 6,250,000 on a KES 12,500,000 contract = **50% financial**), update physical progress to `20%`:
+
+Go to the project → click **Update progress** → Physical %: `20` → Save.
+
+**Verify:** A notification is sent to the project creator and the logged-in user (check the bell icon in the top nav) with event type `project_financial_ahead`. The alert fires because financial % (50%) exceeds physical % (20%) by more than 15 points.
+
+> If notifications are disabled in preferences, check the `notification.inbox` table directly: `SELECT * FROM notifications.notification WHERE event_type = 'project_financial_ahead' ORDER BY created_at DESC LIMIT 5`.
+
+### D.9 — Capitalise a Completed Project (new route)
+
+After all costs are posted and work is complete, the project can be capitalised (transferred to the fixed-asset register).
+
+Sign in as **`facc@demo.kisumu.go.ke`**.
+
+First create a placeholder asset registration in **Registers → Assets → New asset**:
+- Name: `Kisumu County Health Lab`
+- Acquisition mode: `Constructed`
+- Note the asset ID from the URL (UUID format)
+
+Then via the API (or the capitalise button once UI is wired):
+
+```
+POST /projects/{projectId}/capitalise
+Body: { "capitalisationId": "<asset-uuid>" }
+```
+
+**Verify:**
+- Project state = `capitalised`
+- Project WIP balance = `0.00`
+
+### D.10 — Access Control Checks
 
 | Login | Expected |
 |---|---|
@@ -255,7 +287,7 @@ Submit → FACC approves → HAMU posts.
 | `df@demo.kisumu.go.ke` | Sees projects list, no actions |
 | `proc@demo.kisumu.go.ke` | Can create a project (has `projects.wip.create`) |
 
-### D.10 — Reporting Check
+### D.11 — Reporting Check
 
 Go to **Reports → Datasets** → open `WIP project register`.
 
@@ -307,6 +339,18 @@ Open the imprest → click **Record surrender**.
 - With surrendered = 11500 and returned = 3500: total accounted = 15,000 → state = `surrendered`
 
 **Overdue check:** Create a second imprest with due date in the past. Open it — should show an **overdue** badge.
+
+**Double-issue block (new guard):**
+
+While Janet Akinyi's first imprest is still in state `issued` (not yet surrendered), try to create another imprest for the same staff member:
+
+Go to **Registers → Finance → Imprest → New imprest**, fill in the same `Staff no.: KSM/HEALTH/087`, any amount, click **Create**.
+
+**Verify:** The request is rejected with an error message like _"This staff member already has an outstanding imprest — the previous one must be surrendered before a new one can be issued"_.
+
+Surrender the first imprest (as above), then try again.
+
+**Verify:** The second imprest is created successfully once the first is surrendered.
 
 ### E.2 — Payables
 
@@ -508,6 +552,18 @@ Fill in:
 
 Click **Create**. Verify it appears in the contingent liabilities list.
 
+**Crystallise it (new flow):**
+
+Open the contingent liability → click **Crystallise** → confirm.
+
+**Verify (two things must happen):**
+1. Contingent liability state changes to `crystallised`
+2. Go to **Registers → Finance → Payables** — a new payable is auto-created with:
+   - Supplier name = `Mwangi Engineers Ltd`
+   - Invoice ref starting with `CL-`
+   - Amount = `8,000,000.00`
+   - Notes = `Auto-created from crystallised contingent liability`
+
 ### E.11 — Accruals
 
 Go to **Registers → Finance → Accruals → New accrual**.
@@ -520,6 +576,21 @@ Fill in:
 - Department: `Finance`
 
 Click **Create**.
+
+**Record utilisation:**
+
+Open → click **Record utilisation**.
+- Amount: `800000`
+- Notes: `Q2 partial utilisation`
+
+**Verify:** State = `partial`, utilised amount = `800,000.00`
+
+**Utilisation cap check (new guard):**
+
+Click **Record utilisation** again.
+- Amount: `600000` (this would bring total to `1,400,000` — over the `1,200,000` accrual amount)
+
+**Verify:** Request is rejected with an error like _"Utilisation of 1400000 would exceed the accrual amount of 1200000"_. The accrual balance is unchanged.
 
 **Reverse it:**
 
@@ -743,11 +814,15 @@ Click **Save layout**.
 
 **Verify:** The row shows the saved layout. The `has_file` column shows `No` — no Excel template uploaded yet.
 
-**Upload a template file:**
+**Upload a template file (new multipart route):**
 
 Click **Upload template** on the same row → select any `.xlsx` file (a blank one will do for testing) → Upload.
 
+The upload is sent as `multipart/form-data` to `POST /reporting/treasury/templates/{code}/upload` with the file in the `file` field.
+
 **Verify:** `has_file` changes to `Yes`.
+
+> To test via curl: `curl -X POST http://localhost:4000/reporting/treasury/templates/wip_projects/upload -H "Authorization: Bearer <token>" -F "file=@template.xlsx"` → expects `204 No Content`.
 
 ### G.2 — Generate a Treasury Export for One Register
 
