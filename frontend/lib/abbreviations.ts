@@ -1,8 +1,12 @@
 /**
  * Central abbreviation registry.
  *
- * To add a new abbreviation: insert one line here.
- * Every page that calls expand() will automatically show the full meaning.
+ * Static fallback — always available even before the API loads.
+ * Live entries from core.abbreviation (DB) are merged in at startup via
+ * loadAbbreviations(), called by useAbbreviationsSync() in the app layout.
+ *
+ * To add a new abbreviation without the UI: insert one line in ABBR below,
+ * then also add it to the reference seed so the DB stays in sync.
  *
  * Format produced by expand(): "ABBR (Full meaning)"
  */
@@ -68,4 +72,14 @@ export const ABBR: Record<string, string> = {
 export function expand(abbr: string): string {
   const meaning = ABBR[abbr];
   return meaning ? `${abbr} (${meaning})` : abbr;
+}
+
+/**
+ * Called once at app startup with the rows fetched from /core/abbreviations.
+ * Merges DB entries into the live registry — DB takes precedence over static defaults.
+ */
+export function loadAbbreviations(rows: { code: string; meaning: string }[]) {
+  for (const { code, meaning } of rows) {
+    ABBR[code] = meaning;
+  }
 }

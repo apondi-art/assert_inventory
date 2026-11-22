@@ -172,4 +172,50 @@ export async function seedReference(db: Db): Promise<void> {
     const has = await db('workflow.route').where({ document_type: d.code }).first('id');
     if (!has && d.steps.length) await saveRoute(db, null, { documentType: d.code, name: `${d.name} — default`, steps: d.steps });
   }
+
+  // abbreviations — seed once, never overwrite manual edits
+  const abbreviations: [string, string][] = [
+    ['GRN',  'Goods Received Note'],
+    ['LPO',  'Local Purchase Order'],
+    ['REQ',  'Requisition'],
+    ['STK',  'Stock-take'],
+    ['STO',  'Store Transfer Order'],
+    ['REG',  'Register new asset'],
+    ['OPN',  'Opening balance'],
+    ['TIN',  'Transfer in / donation'],
+    ['AMD',  'Amendment'],
+    ['RCL',  'Reclassification'],
+    ['MNT',  'Major maintenance'],
+    ['FND',  'Found / recovered asset'],
+    ['TRF',  'Transfer'],
+    ['DSP',  'Disposal'],
+    ['LOS',  'Loss Report'],
+    ['CAP',  'Capitalisation'],
+    ['SGO',  'Sign-Out'],
+    ['SGI',  'Sign-In'],
+    ['OWN',  'Ownership Change'],
+    ['RMN',  'Routine Maintenance'],
+    ['LSE',  'Lease'],
+    ['DEP',  'Depreciation'],
+    ['RVL',  'Revaluation'],
+    ['IMP',  'Impairment'],
+    ['NBV',  'Net Book Value'],
+    ['WIP',  'Work in Progress'],
+    ['AMU',  'Asset Management Unit'],
+    ['MSK',  'Main County Storekeeper'],
+    ['DACO', 'Departmental Accounting Officer'],
+    ['DASO', 'Departmental Asset Officer'],
+    ['HAMU', 'Head of Asset Management Unit'],
+    ['AMUO', 'AMU Officer'],
+    ['PROC', 'Procurement / Disposal Committee Secretary'],
+    ['FACC', 'Finance Accountant'],
+    ['IA',   'Internal Audit'],
+    ['DF',   'Director of Finance'],
+    ['CECM', 'CECM — Finance'],
+    ['ICT',  'ICT System Administrator'],
+    ['KES',  'Kenyan Shilling'],
+  ];
+  for (const [code, meaning] of abbreviations) {
+    await db('core.abbreviation').insert({ code, meaning }).onConflict('code').ignore();
+  }
 }

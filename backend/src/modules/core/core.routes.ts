@@ -73,3 +73,32 @@ c.post('/exchange-rates', {
   body: z.object({ currency: z.string().length(3), date: dateStr, rate: z.string().regex(/^\d+(\.\d+)?$/) }),
   handler: async ({ ctx, body }) => { await db.transaction((trx) => core.setExchangeRate(trx, ctx, body.currency, body.date, body.rate)); },
 });
+
+// ── abbreviations ──
+c.get('/abbreviations', {
+  summary: 'List all abbreviations', permission: 'core.org.view',
+  handler: () => db('core.abbreviation').select('code', 'meaning').orderBy('code'),
+});
+c.post('/abbreviations', {
+  summary: 'Add an abbreviation', permission: 'core.code_table.configure',
+  body: z.object({ code: z.string().trim().min(1).max(20).toUpperCase(), meaning: z.string().trim().min(2) }),
+  handler: async ({ ctx, body }) => {
+    await db('core.abbreviation').insert({ code: body.code, meaning: body.meaning, created_by: ctx.userId });
+    return { code: body.code, meaning: body.meaning };
+  },
+});
+c.put('/abbreviations/:code', {
+  summary: 'Update an abbreviation meaning', permission: 'core.code_table.configure', status: 204,
+  params: z.object({ code: z.string() }),
+  body: z.object({ meaning: z.string().trim().min(2) }),
+  handler: async ({ ctx, params, body }) => {
+    await db('core.abbreviation').where({ code: params.code }).update({ meaning: body.meaning, updated_by: ctx.userId });
+  },
+});
+c.delete('/abbreviations/:code', {
+  summary: 'Delete an abbreviation', permission: 'core.code_table.configure', status: 204,
+  params: z.object({ code: z.string() }),
+  handler: async ({ params }) => {
+    await db('core.abbreviation').where({ code: params.code }).delete();
+  },
+});

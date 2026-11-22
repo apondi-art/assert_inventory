@@ -16,7 +16,15 @@ export default function SettingsPage() {
   if (!me) return null;
   return (
     <>
-      <PageHeader title="My account" actions={<Link href="/settings/security" className="inline-flex h-9 items-center rounded-lg border bg-card px-3 text-sm hover:bg-muted">Security</Link>} />
+      <PageHeader
+        title="My account"
+        actions={
+          <div className="flex gap-2">
+            <Link href="/settings/abbreviations" className="inline-flex h-9 items-center rounded-lg border bg-card px-3 text-sm hover:bg-muted">Abbreviations</Link>
+            <Link href="/settings/security" className="inline-flex h-9 items-center rounded-lg border bg-card px-3 text-sm hover:bg-muted">Security</Link>
+          </div>
+        }
+      />
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-xl border bg-card p-5">
           <h2 className="mb-3 text-sm font-medium">Profile</h2>
