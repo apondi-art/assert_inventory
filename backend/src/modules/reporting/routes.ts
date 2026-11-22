@@ -1,8 +1,10 @@
+import multer from 'multer';
+import express from 'express';
 import { z } from 'zod';
 import { db } from '../../platform/db.js';
-import { api } from '../../platform/http.js';
+import { api, resolveCtx } from '../../platform/http.js';
 import { idParam } from '../../platform/schemas.js';
-import { notFound } from '../../platform/errors.js';
+import { notFound, badRequest, unauthorized, forbidden } from '../../platform/errors.js';
 import { loadAuthUser } from '../iam/user-loader.js';
 import { can } from '../iam/permissions.js';
 import { downloadFile } from '../files/files.service.js';
@@ -14,6 +16,8 @@ import * as treasury from './treasury.service.js';
 
 const r = api('/reporting');
 export const reportingRouter = r.router;
+
+const templateUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 1 } });
 
 r.get('/datasets', {
   summary: 'Datasets you can query, with their columns and filter operators', permission: 'reporting.report.view',
@@ -96,6 +100,20 @@ r.put('/treasury/templates/:code', {
     sheetName: z.string().optional(),
   }),
   handler: ({ ctx, params, body }) => treasury.saveTemplateLayout(db, ctx, params.code, body),
+});
+
+// multipart upload — outside JSON route helper so we can read the raw buffer
+reportingRouter.post('/treasury/templates/:code/upload', templateUpload.single('file'), async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  try {
+    const ctx = await resolveCtx(req);
+    if (!ctx || ctx.pending) throw unauthorized();
+    if (!can(ctx.user, 'reporting.treasury.create')) throw forbidden('You do not have permission to manage treasury templates');
+    if (!req.file) throw badRequest('Attach an Excel file in the "file" field');
+    const code = (req.params as Record<string, string>).code;
+    if (!code) throw badRequest('Template code is required');
+    await treasury.uploadTemplateFile(db, ctx, code, req.file.originalname, req.file.buffer);
+    res.status(204).end();
+  } catch (e) { next(e); }
 });
 
 r.post('/treasury/templates/:code/export', {

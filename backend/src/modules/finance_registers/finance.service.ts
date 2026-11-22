@@ -400,6 +400,12 @@ export async function getImprest(db: Db, ctx: Ctx, id: string): Promise<ImprestD
 }
 
 export async function createImprest(db: Db, input: ImprestInput, userId: string): Promise<{ id: string }> {
+  const existing = await db('finance.imprest')
+    .where({ staff_id: input.staffId })
+    .whereNotIn('state', ['surrendered', 'cancelled'])
+    .first('id');
+  if (existing) throw invalidState('This staff member already has an outstanding imprest — the previous one must be surrendered before a new one can be issued');
+
   const id = newId();
   await db('finance.imprest').insert({
     id,
@@ -1128,6 +1134,19 @@ export async function crystallise(db: Db, id: string, userId: string): Promise<v
     updated_by: userId,
     row_version: db.raw('row_version + 1'),
   });
+
+  // Auto-create a payable so the liability flows into accounts payable
+  await createPayable(
+    db,
+    {
+      supplierName: (row.counterparty as string | null) || (row.description as string),
+      invoiceRef: `CL-${id.slice(0, 8).toUpperCase()}`,
+      amount: Number(row.estimated_amount),
+      ownerUnitId: (row.owner_unit_id as string | null) ?? null,
+      notes: `Auto-created from crystallised contingent liability`,
+    },
+    userId,
+  );
 }
 
 // ── Accruals ───────────────────────────────────────────────────────────────
@@ -1179,6 +1198,9 @@ export async function recordUtilisation(
 
   const newUtilised = Number(row.utilised_amount) + Number(input.amount);
   const totalAmount = Number(row.amount);
+  if (newUtilised > totalAmount) {
+    throw badRequest(`Utilisation of ${newUtilised} would exceed the accrual amount of ${totalAmount}`);
+  }
 
   let newState: string;
   if (newUtilised >= totalAmount) {

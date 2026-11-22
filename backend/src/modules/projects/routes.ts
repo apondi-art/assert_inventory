@@ -121,6 +121,14 @@ a.post('/:id/costs/:costId/submit', {
   handler: ({ ctx, params }) => submit(db, ctx, 'WCO', params.costId),
 });
 
+a.post('/:id/capitalise', {
+  summary: 'Mark a completed WIP project as capitalised and link to a fixed-asset registration',
+  permission: 'projects.wip.create',
+  params: idParam,
+  body: z.object({ capitalisationId: z.string().uuid() }),
+  handler: ({ params, body }) => svc.linkCapitalisation(db, params.id, body.capitalisationId),
+});
+
 // ── Datasets ───────────────────────────────────────────────────────────────
 
 registerDataset({

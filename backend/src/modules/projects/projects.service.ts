@@ -3,6 +3,7 @@ import type { Ctx } from '../../platform/context.js';
 import { notFound, invalidState } from '../../platform/errors.js';
 import { newId } from '../../utils/conventions.js';
 import { nextNumber } from '../core/core.service.js';
+import { notify } from '../notifications/notifications.service.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -119,7 +120,9 @@ export async function updateProgress(
   notes: string | null | undefined,
   userId: string,
 ): Promise<void> {
-  const project = await db('projects.wip_project').where({ id }).first('id', 'state');
+  const project = await db('projects.wip_project').where({ id }).first(
+    'id', 'state', 'name', 'wip_balance', 'contract_amount', 'last_progress_update', 'created_by',
+  );
   if (!project) throw notFound('Project');
 
   await db('projects.wip_project')
@@ -132,6 +135,43 @@ export async function updateProgress(
       updated_by: userId,
       row_version: db.raw('row_version + 1'),
     });
+
+  // ── Progress alerts ──────────────────────────────────────────────────────
+  const notifyUserIds = [...new Set([project.created_by as string, userId].filter(Boolean))];
+  const projectLink = `/registers/projects/${id}`;
+
+  // Alert: financial spend is running >15 percentage points ahead of physical progress
+  const contractAmount = Number(project.contract_amount ?? 0);
+  if (contractAmount > 0) {
+    const financialPct = (Number(project.wip_balance ?? 0) / contractAmount) * 100;
+    if (financialPct > physicalProgressPct + 15) {
+      await notify(db, {
+        userIds: notifyUserIds,
+        eventType: 'project_financial_ahead',
+        vars: {
+          project: project.name as string,
+          financial_pct: financialPct.toFixed(1),
+          physical_pct: String(physicalProgressPct),
+        },
+        link: projectLink,
+      });
+    }
+  }
+
+  // Alert: no progress update recorded in the last 90 days
+  if (project.last_progress_update) {
+    const prevDate = new Date(project.last_progress_update as string);
+    const today = new Date();
+    const daysSinceLast = Math.floor((today.getTime() - prevDate.getTime()) / 86_400_000);
+    if (daysSinceLast >= 90) {
+      await notify(db, {
+        userIds: notifyUserIds,
+        eventType: 'project_progress_idle',
+        vars: { project: project.name as string, days: String(daysSinceLast) },
+        link: projectLink,
+      });
+    }
+  }
 }
 
 // ── Cost postings ──────────────────────────────────────────────────────────
