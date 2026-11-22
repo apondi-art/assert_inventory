@@ -6,7 +6,8 @@
 export interface StepDef {
   name: string;
   roles: string[];
-  scope?: 'initiator_department' | 'receiving_department' | 'county' | 'named_user';
+  /** `role_only`: anyone holding the role qualifies, whatever their scope (for store-scoped roles). */
+  scope?: 'initiator_department' | 'receiving_department' | 'county' | 'named_user' | 'role_only';
   kind?: 'approve' | 'endorse' | 'accept' | 'validate' | 'statutory_approve';
   sla?: number;
   canReturn?: boolean;
@@ -19,6 +20,8 @@ export interface DocTypeDef {
   module: string;
   prefix: string;
   steps: StepDef[];
+  /** Extra routes chosen by conditions (e.g. no department). The default route above is used otherwise. */
+  variants?: { name: string; conditions: Record<string, unknown>; steps: StepDef[] }[];
   /** Section on the Workflows screen. */
   group: string;
   /** One sentence: what this process is for. */
@@ -147,9 +150,12 @@ export const DOCUMENT_TYPES: DocTypeDef[] = [
   // Stores (the Procurement and Stores guide §5 was not available: Dev C refines these routes)
   { code: 'OPB', name: 'Load opening stock', module: 'inventory', prefix: 'inventory.grn', group: S, steps: [hamu()], startedBy: ['AMUO'],
     description: 'Loading what each store holds when the system goes live.', start: 'Uploads the stock sheets per store.', outcome: 'Each store starts with its quantities and values.' },
-  { code: 'GRN', name: 'Receive goods into a store', module: 'inventory', prefix: 'inventory.grn', group: S, steps: [{ name: 'Inspection and acceptance', roles: ['DACO'], scope: 'initiator_department', kind: 'approve', sla: 48 }], startedBy: ['MSK', 'DSK'],
+  { code: 'GRN', name: 'Receive goods into a store', module: 'inventory', prefix: 'inventory.grn', group: S, steps: [{ name: 'Inspection and acceptance', roles: ['DACO'], scope: 'initiator_department', kind: 'approve', sla: 48 }],
+    // Main County Store receipts belong to no department, so no Departmental Accounting Officer applies: Procurement accepts them.
+    variants: [{ name: 'Main store receipt', conditions: { no_department: true }, steps: [{ name: 'Inspection and acceptance', roles: ['PROC'], scope: 'county', kind: 'approve', sla: 48 }] }],
+    startedBy: ['MSK', 'DSK'],
     description: 'Goods are delivered and checked in.', start: 'The storekeeper records the delivery against the purchase order.', outcome: 'Stock goes up and the average cost is recalculated. Items above the capitalisation threshold become draft assets.' },
-  { code: 'REQ', name: 'Request stock from a store', module: 'inventory', prefix: 'inventory.requisition', group: S, steps: [{ name: 'Requisition review', roles: ['MSK'], scope: 'county', kind: 'approve', sla: 24 }], startedBy: ['DSK'],
+  { code: 'REQ', name: 'Request stock from a store', module: 'inventory', prefix: 'inventory.requisition', group: S, steps: [{ name: 'Requisition review', roles: ['MSK'], scope: 'role_only', kind: 'approve', sla: 24 }], startedBy: ['DSK'],
     description: 'A department asks the Main Store for stock.', start: 'Lists the items and quantities needed.', outcome: 'The Main Store can issue the stock.' },
   { code: 'ADJ', name: 'Adjust stock', module: 'inventory', prefix: 'inventory.adjustment', group: S, steps: [{ name: 'Departmental approval', roles: ['DACO'], scope: 'initiator_department', kind: 'approve', sla: 48 }], startedBy: ['MSK', 'DSK'],
     description: 'Correcting a stock quantity.', start: 'Records the correction and the reason.', outcome: 'The quantity is corrected with the reason on record.' },

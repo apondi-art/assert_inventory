@@ -63,7 +63,7 @@ w.post('/routes', {
   body: z.object({
     documentType: z.string(), name: z.string().trim().min(2), conditions: z.record(z.string(), z.unknown()).optional(),
     steps: z.array(z.object({
-      name: z.string().min(2), roles: z.array(z.enum(ROLE_CODES as [string, ...string[]])), scope: z.enum(['initiator_department', 'receiving_department', 'county', 'named_user']).optional(),
+      name: z.string().min(2), roles: z.array(z.enum(ROLE_CODES as [string, ...string[]])), scope: z.enum(['initiator_department', 'receiving_department', 'county', 'named_user', 'role_only']).optional(),
       kind: z.enum(['approve', 'endorse', 'accept', 'validate', 'statutory_approve']).optional(), sla: z.number().int().min(1).max(720).optional(), canReturn: z.boolean().optional(), esign: z.boolean().optional(),
       seq: z.number().int().min(1).optional(), parallelGroup: z.number().int().nullable().optional(), namedUserId: z.string().uuid().nullable().optional(), canEdit: z.boolean().optional(),
     })).min(1),

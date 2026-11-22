@@ -50,6 +50,8 @@ function WorkflowsPage() {
   const [docType, setDocType] = useState("REG");
   const [amount, setAmount] = useState("");
   const [dept, setDept] = useState("");
+  /** Conditions this dialog does not edit (e.g. "no department"); kept so saving does not drop them. */
+  const [extra, setExtra] = useState<Record<string, unknown>>({});
   const [steps, setSteps] = useState<StepDraft[]>([blank()]);
   const [resolve, setResolve] = useState<any>(null);
   const [approver, setApprover] = useState("");
@@ -72,11 +74,11 @@ function WorkflowsPage() {
 
   const conditionWords = (r: Route) => {
     const c = r.conditions ?? {};
-    return [c.amount_gte ? `value is at least KES ${Number(c.amount_gte).toLocaleString("en-KE")}` : "", c.department?.length ? `for ${owners.data.find((o) => o.id === c.department[0])?.name ?? "one department"}` : "", c.asset_class?.length ? `asset class ${c.asset_class.join(", ")}` : ""].filter(Boolean).join(" and ");
+    return [c.amount_gte ? `value is at least KES ${Number(c.amount_gte).toLocaleString("en-KE")}` : "", c.department?.length ? `for ${owners.data.find((o) => o.id === c.department[0])?.name ?? "one department"}` : "", c.asset_class?.length ? `asset class ${c.asset_class.join(", ")}` : "", c.no_department ? "it belongs to no department (the Main County Store)" : ""].filter(Boolean).join(" and ");
   };
 
   const edit = (r: Route) => {
-    setDocType(r.document_type); setName(r.name); setAmount(r.conditions?.amount_gte ?? ""); setDept(r.conditions?.department?.[0] ?? "");
+    setDocType(r.document_type); setName(r.name); setAmount(r.conditions?.amount_gte ?? ""); setDept(r.conditions?.department?.[0] ?? ""); { const rest = { ...(r.conditions ?? {}) }; delete rest.amount_gte; delete rest.department; setExtra(rest); }
     setSteps(r.steps.map((s) => ({ name: s.name, roles: s.approver_roles.join(","), scope: s.scope_rule, kind: s.action_kind, sla: s.sla_hours, canReturn: s.can_return, esign: s.esign_required })));
     setDlg(true);
   };
@@ -88,7 +90,7 @@ function WorkflowsPage() {
       <PageHeader
         title="Workflows"
         description="The whole process for each asset transaction: who starts it, who approves each step, and what happens at the end."
-        actions={can("workflow.route.configure") ? <Button onClick={() => { setName(""); setAmount(""); setDept(""); setSteps([blank()]); setDlg(true); }}><Plus className="size-4" /> Add a variation</Button> : undefined}
+        actions={can("workflow.route.configure") ? <Button onClick={() => { setName(""); setAmount(""); setDept(""); setExtra({}); setSteps([blank()]); setDlg(true); }}><Plus className="size-4" /> Add a variation</Button> : undefined}
       />
       <Tabs defaultValue="workflows">
         <TabsList>
@@ -166,7 +168,7 @@ function WorkflowsPage() {
 
       <FormDialog wide open={dlg} onOpenChange={setDlg} title="Approval steps" description="Saving creates a new version. Requests already in approval are not affected." disabled={name.trim().length < 2 || steps.some((s) => s.name.trim().length < 2)}
         onSubmit={async () => {
-          const conditions: Record<string, unknown> = {};
+          const conditions: Record<string, unknown> = { ...extra };
           if (amount) conditions.amount_gte = amount;
           if (dept) conditions.department = [dept];
           await api.post("/workflow/routes", { documentType: docType, name, conditions, steps: steps.map((s, i) => ({ name: s.name, roles: s.roles.split(",").map((r) => r.trim()).filter(Boolean), scope: s.scope, kind: s.kind, sla: s.sla, canReturn: s.canReturn, esign: s.esign, seq: i + 1 })) });
@@ -190,7 +192,7 @@ function WorkflowsPage() {
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Field label="Who"><SearchableSelect value={s.roles.split(",")[0]} onChange={(v) => upd(i, { roles: v })} options={labels.options} /></Field>
-                <Field label="From where"><SimpleSelect value={s.scope} onChange={(v) => upd(i, { scope: v })} options={[{ value: "initiator_department", label: "Department that started it" }, { value: "receiving_department", label: "Receiving department" }, { value: "county", label: "County level (AMU)" }]} /></Field>
+                <Field label="From where"><SimpleSelect value={s.scope} onChange={(v) => upd(i, { scope: v })} options={[{ value: "initiator_department", label: "Department that started it" }, { value: "receiving_department", label: "Receiving department" }, { value: "county", label: "County level (AMU)" }, { value: "role_only", label: "Anyone in the role" }]} /></Field>
                 <Field label="Does what"><SimpleSelect value={s.kind} onChange={(v) => upd(i, { kind: v })} options={[{ value: "approve", label: "Approves" }, { value: "endorse", label: "Endorses" }, { value: "accept", label: "Accepts" }, { value: "validate", label: "Checks and posts" }, { value: "statutory_approve", label: "Gives the legal approval" }]} /></Field>
                 <Field label="Time allowed (working hours)"><Input type="number" min={1} value={s.sla} onChange={(e) => upd(i, { sla: Number(e.target.value) })} /></Field>
               </div>

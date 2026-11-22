@@ -20,7 +20,7 @@ const ACTION_PERMISSION: Record<string, string> = {
 
 // ── route selection ─────────────────────────────────────────────────────────
 type Conditions = {
-  asset_class?: string[]; department?: string[]; store?: string[]; amount_gte?: string; amount_lt?: string; [k: string]: unknown;
+  asset_class?: string[]; department?: string[]; store?: string[]; no_department?: boolean; amount_gte?: string; amount_lt?: string; [k: string]: unknown;
 };
 
 function matchConditions(c: Conditions, s: DocumentSnapshot): number | null {
@@ -28,6 +28,7 @@ function matchConditions(c: Conditions, s: DocumentSnapshot): number | null {
   const attr = (k: string) => s.attrs?.[k];
   if (c.asset_class?.length) { if (!c.asset_class.includes(String(attr('assetClass')))) return null; specificity++; }
   if (c.department?.length) { if (!s.departmentId || !c.department.includes(s.departmentId)) return null; specificity++; }
+  if (c.no_department) { if (s.departmentId) return null; specificity++; }
   if (c.store?.length) { if (!c.store.includes(String(attr('storeId')))) return null; specificity++; }
   if (c.amount_gte !== undefined) { if (s.amount == null || D(s.amount).lt(c.amount_gte)) return null; specificity++; }
   if (c.amount_lt !== undefined) { if (s.amount == null || D(s.amount).gte(c.amount_lt)) return null; specificity++; }
@@ -88,6 +89,7 @@ export async function resolveApprovers(
   const target = step.scope_rule === 'receiving_department' ? inst.receiving_department_id : inst.department_id;
   const ok = new Set<string>();
   const covers = (type: string, ids: string[]) => {
+    if (step.scope_rule === 'role_only') return true;
     if (step.scope_rule === 'county') return type === 'county';
     if (type === 'county') return true;
     if (type === 'department') return !!target && ids.includes(target);
