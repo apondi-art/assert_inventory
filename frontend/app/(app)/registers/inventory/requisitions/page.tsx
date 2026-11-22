@@ -17,6 +17,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
 
 interface StoreOption { id: string; code: string; name: string }
+interface DeptOption { id: string; name: string }
 interface ReqRow {
   id: string;
   doc_no?: string;
@@ -33,12 +34,18 @@ export default function RequisitionsPage() {
   const qc = useQueryClient();
 
   const [openNew, setOpenNew] = useState(false);
-  const [form, setForm] = useState({ storeId: "", purpose: "", requiredBy: "", notes: "" });
+  const [form, setForm] = useState({ storeId: "", requestingDeptId: "", purpose: "", requiredBy: "", notes: "" });
 
   const storesQ = useQuery<StoreOption[]>({
     queryKey: ["inventory-stores"],
     queryFn: () => api.get("/inventory/stores"),
     staleTime: 60_000,
+  });
+
+  const deptsQ = useQuery<DeptOption[]>({
+    queryKey: ["core-departments"],
+    queryFn: () => api.get("/core/org?kind=department"),
+    staleTime: 300_000,
   });
 
   const reqsQ = useQuery<ReqRow[]>({
@@ -49,8 +56,9 @@ export default function RequisitionsPage() {
 
   const canCreate = can("inventory.requisition.create");
   const stores = storesQ.data ?? [];
+  const depts = deptsQ.data ?? [];
   const reqs = reqsQ.data ?? [];
-  const formOk = !!form.storeId;
+  const formOk = !!form.storeId && !!form.requestingDeptId;
 
   return (
     <>
@@ -59,7 +67,7 @@ export default function RequisitionsPage() {
         description="Departments request stock from a store. MSK reviews and issues in one or more partial deliveries."
         actions={
           canCreate && (
-            <Button onClick={() => { setForm({ storeId: "", purpose: "", requiredBy: "", notes: "" }); setOpenNew(true); }}>
+            <Button onClick={() => { setForm({ storeId: "", requestingDeptId: "", purpose: "", requiredBy: "", notes: "" }); setOpenNew(true); }}>
               <Plus className="size-4" /> New requisition
             </Button>
           )
@@ -113,6 +121,7 @@ export default function RequisitionsPage() {
         onSubmit={async () => {
           const created = await api.post<{ id: string }>("/inventory/requisitions", {
             storeId: form.storeId,
+            requestingDeptId: form.requestingDeptId || null,
             purpose: form.purpose || null,
             requiredBy: form.requiredBy || null,
             notes: form.notes || null,
@@ -123,6 +132,15 @@ export default function RequisitionsPage() {
         }}
       >
         <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Requesting department" htmlFor="req-dept" required>
+            <SimpleSelect
+              id="req-dept"
+              value={form.requestingDeptId}
+              onChange={(v) => setForm({ ...form, requestingDeptId: v })}
+              options={depts.map((d) => ({ value: d.id, label: d.name }))}
+              placeholder="Choose department…"
+            />
+          </Field>
           <Field label="Request from store" htmlFor="req-store" required>
             <SimpleSelect
               id="req-store"

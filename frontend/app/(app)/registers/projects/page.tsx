@@ -15,6 +15,7 @@ import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
 
+interface DeptOption { id: string; name: string }
 interface ProjectRow {
   id: string;
   doc_no?: string;
@@ -60,6 +61,7 @@ export default function ProjectsListPage() {
   const [form, setForm] = useState({
     name: "",
     projectType: "road" as "road" | "building" | "borehole" | "bridge" | "other",
+    ownerUnitId: "",
     contractorName: "",
     contractRef: "",
     contractAmount: "",
@@ -75,10 +77,17 @@ export default function ProjectsListPage() {
     staleTime: 15_000,
   });
 
+  const deptsQ = useQuery<DeptOption[]>({
+    queryKey: ["core-departments"],
+    queryFn: () => api.get("/core/org?kind=department"),
+    staleTime: 300_000,
+  });
+
   const canCreate = can("projects.wip.create");
   const projects = projectsQ.data ?? [];
+  const depts = deptsQ.data ?? [];
 
-  const formOk = form.name.trim().length >= 2 && !!form.projectType;
+  const formOk = form.name.trim().length >= 2 && !!form.projectType && !!form.ownerUnitId;
 
   return (
     <>
@@ -92,6 +101,7 @@ export default function ProjectsListPage() {
                 setForm({
                   name: "",
                   projectType: "road",
+                  ownerUnitId: "",
                   contractorName: "",
                   contractRef: "",
                   contractAmount: "",
@@ -188,6 +198,7 @@ export default function ProjectsListPage() {
           const created = await api.post<{ id: string }>("/projects", {
             name: form.name,
             projectType: form.projectType,
+            ownerUnitId: form.ownerUnitId || null,
             contractorName: form.contractorName || null,
             contractRef: form.contractRef || null,
             contractAmount: form.contractAmount ? Number(form.contractAmount) : 0,
@@ -229,6 +240,16 @@ export default function ProjectsListPage() {
                 { value: "other", label: "Other" },
               ]}
               placeholder="Choose type…"
+            />
+          </Field>
+
+          <Field label="Responsible department" htmlFor="proj-dept" required>
+            <SimpleSelect
+              id="proj-dept"
+              value={form.ownerUnitId}
+              onChange={(v) => setForm({ ...form, ownerUnitId: v })}
+              options={depts.map((d) => ({ value: d.id, label: d.name }))}
+              placeholder="Choose department…"
             />
           </Field>
 

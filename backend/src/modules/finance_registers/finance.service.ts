@@ -1,6 +1,8 @@
 import type { Db } from '../../platform/db.js';
+import type { Ctx } from '../../platform/context.js';
 import { badRequest, notFound, invalidState } from '../../platform/errors.js';
 import { newId } from '../../utils/conventions.js';
+import { audit } from '../audit/audit.service.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -398,32 +400,39 @@ export async function recordSurrender(
   db: Db,
   id: string,
   input: { surrenderedAmount: number; cashReturned: number; notes?: string | null },
-  userId: string,
+  ctx: Ctx,
 ): Promise<void> {
-  const row = await db('finance.imprest').where({ id }).first();
-  if (!row) throw notFound('Imprest');
-  if (row.state === 'cancelled') throw invalidState('Cannot record surrender on a cancelled imprest');
+  await db.transaction(async (trx) => {
+    const row = await trx('finance.imprest').where({ id }).forUpdate().first();
+    if (!row) throw notFound('Imprest');
+    if (row.state === 'cancelled') throw invalidState('Cannot record surrender on a cancelled imprest');
 
-  const totalAccountedFor = Number(input.surrenderedAmount) + Number(input.cashReturned);
-  const amount = Number(row.amount);
-  const today = new Date().toISOString().slice(0, 10);
+    const totalAccountedFor = Number(input.surrenderedAmount) + Number(input.cashReturned);
+    const amount = Number(row.amount);
+    if (totalAccountedFor > amount) {
+      throw badRequest(`Total accounted for (${totalAccountedFor}) exceeds imprest amount (${amount})`);
+    }
 
-  let newState: string;
-  if (totalAccountedFor >= amount) {
-    newState = 'surrendered';
-  } else if (row.due_by < today) {
-    newState = 'overdue';
-  } else {
-    newState = 'partial';
-  }
+    const today = new Date().toISOString().slice(0, 10);
+    let newState: string;
+    if (totalAccountedFor >= amount) {
+      newState = 'surrendered';
+    } else if (row.due_by < today) {
+      newState = 'overdue';
+    } else {
+      newState = 'partial';
+    }
 
-  await db('finance.imprest').where({ id }).update({
-    surrendered_amount: input.surrenderedAmount,
-    cash_returned: input.cashReturned,
-    state: newState,
-    notes: input.notes ?? row.notes,
-    updated_by: userId,
-    row_version: db.raw('row_version + 1'),
+    const after = {
+      surrendered_amount: input.surrenderedAmount,
+      cash_returned: input.cashReturned,
+      state: newState,
+      notes: input.notes ?? row.notes,
+      updated_by: ctx.user.id,
+      row_version: trx.raw('row_version + 1'),
+    };
+    await trx('finance.imprest').where({ id }).update(after);
+    await audit(trx, ctx, { action: 'update', objectType: 'imprest', objectId: id, before: row, after });
   });
 }
 
@@ -468,30 +477,39 @@ export async function recordPayment(
   db: Db,
   payableId: string,
   input: { amount: number; paymentDate?: string; paymentRef?: string | null; notes?: string | null },
-  userId: string,
+  ctx: Ctx,
 ): Promise<void> {
-  const row = await db('finance.payable').where({ id: payableId }).first();
-  if (!row) throw notFound('Payable');
-  if (['paid', 'cancelled'].includes(row.state)) throw invalidState('Cannot add payment to a paid or cancelled payable');
+  await db.transaction(async (trx) => {
+    const row = await trx('finance.payable').where({ id: payableId }).forUpdate().first();
+    if (!row) throw notFound('Payable');
+    if (['paid', 'cancelled'].includes(row.state)) throw invalidState('Cannot add payment to a paid or cancelled payable');
 
-  await db('finance.payable_payment').insert({
-    id: newId(),
-    payable_id: payableId,
-    payment_date: input.paymentDate ?? undefined,
-    amount: input.amount,
-    payment_ref: input.paymentRef ?? null,
-    notes: input.notes ?? null,
-    created_by: userId,
-  });
+    const outstanding = Number(row.amount) - Number(row.amount_paid);
+    if (input.amount > outstanding) {
+      throw badRequest(`Payment amount (${input.amount}) exceeds outstanding balance (${outstanding.toFixed(2)})`);
+    }
 
-  const newAmountPaid = Number(row.amount_paid) + Number(input.amount);
-  const newState = newAmountPaid >= Number(row.amount) ? 'paid' : 'partial';
+    const payment = {
+      id: newId(),
+      payable_id: payableId,
+      payment_date: input.paymentDate ?? undefined,
+      amount: input.amount,
+      payment_ref: input.paymentRef ?? null,
+      notes: input.notes ?? null,
+      created_by: ctx.user.id,
+    };
+    await trx('finance.payable_payment').insert(payment);
+    await audit(trx, ctx, { action: 'create', objectType: 'payable_payment', objectId: payment.id, after: payment });
 
-  await db('finance.payable').where({ id: payableId }).update({
-    amount_paid: newAmountPaid,
-    state: newState,
-    updated_by: userId,
-    row_version: db.raw('row_version + 1'),
+    const newAmountPaid = Number(row.amount_paid) + Number(input.amount);
+    const newState = newAmountPaid >= Number(row.amount) ? 'paid' : 'partial';
+
+    await trx('finance.payable').where({ id: payableId }).update({
+      amount_paid: newAmountPaid,
+      state: newState,
+      updated_by: ctx.user.id,
+      row_version: trx.raw('row_version + 1'),
+    });
   });
 }
 

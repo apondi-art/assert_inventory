@@ -273,7 +273,7 @@ a.get('/transfers/:id', {
 
 a.post('/transfers', {
   summary: 'Create a store transfer (draft)',
-  permission: 'inventory.store.create',
+  permission: 'inventory.transfer.create',
   body: z.object({
     fromStoreId: z.string().uuid(),
     toStoreId: z.string().uuid(),
@@ -286,7 +286,7 @@ a.post('/transfers', {
 
 a.post('/transfers/:id/lines', {
   summary: 'Add a line to a draft transfer',
-  permission: 'inventory.store.create',
+  permission: 'inventory.transfer.create',
   params: idParam,
   body: z.object({
     variantId: z.string().uuid(),
@@ -297,14 +297,14 @@ a.post('/transfers/:id/lines', {
 
 a.delete('/transfers/:id/lines/:lineId', {
   summary: 'Remove a line from a draft transfer',
-  permission: 'inventory.store.create',
+  permission: 'inventory.transfer.create',
   params: z.object({ id: z.string().uuid(), lineId: z.string().uuid() }),
   handler: async ({ params }) => { await svc.removeStoreTransferLine(db, params.lineId); },
 });
 
 a.post('/transfers/:id/post', {
-  summary: 'Post a store transfer immediately',
-  permission: 'inventory.store.create',
+  summary: 'Post a store transfer — requires a different user from the creator (SoD)',
+  permission: 'inventory.transfer.approve',
   params: idParam,
   handler: ({ ctx, params }) => db.transaction((trx) => svc.postStoreTransfer(trx, params.id, ctx)),
 });

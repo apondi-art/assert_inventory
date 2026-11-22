@@ -50,7 +50,7 @@ a.post('/imprest/:id/surrender', {
     cashReturned: z.number().min(0),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.recordSurrender(db, params.id, body, ctx.user.id),
+  handler: ({ ctx, params, body }) => svc.recordSurrender(db, params.id, body, ctx),
 });
 
 // ── Payables ───────────────────────────────────────────────────────────────
@@ -93,7 +93,7 @@ a.post('/payables/:id/payments', {
     paymentRef: z.string().trim().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.recordPayment(db, params.id, body, ctx.user.id),
+  handler: ({ ctx, params, body }) => svc.recordPayment(db, params.id, body, ctx),
 });
 
 // ── Receivables ────────────────────────────────────────────────────────────
