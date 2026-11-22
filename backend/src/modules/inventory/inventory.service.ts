@@ -397,34 +397,36 @@ export async function postGrn(trx: Trx, grnId: string, ctx: Ctx): Promise<void> 
       created_by: ctx.user.id,
     });
 
-    // auto-capitalise: if variant is flagged and unit cost meets the threshold, create one draft REG per unit
+    // auto-capitalise: compare the GRN line unit_cost (what was actually paid),
+    // not newCost (MAC), against the threshold — MAC is a blended average and
+    // must not drive the capitalisation decision or the asset acquisition cost.
+    const lineUnitCost = Number(line.unit_cost);
     if (line.capitalisation_flag && line.capitalisation_threshold
-        && newCost >= Number(line.capitalisation_threshold)
+        && lineUnitCost >= Number(line.capitalisation_threshold)
         && line.asset_class_code) {
       const ownerUnitId = store?.department_id
         ?? (await trx('core.org_unit').whereNull('parent_id').first('id'))?.id;
-      if (ownerUnitId) {
-        const unitQty = Math.round(Number(line.quantity));
-        for (let i = 0; i < unitQty; i++) {
-          const [assetReg] = await trx('assets.registration')
-            .insert({
-              id: newId(),
-              doc_type: 'REG',
-              state: 'draft',
-              owner_unit_id: ownerUnitId,
-              class_code: line.asset_class_code,
-              description: line.variant_name,
-              acquisition_cost: newCost,
-              acquisition_date: grn.received_on,
-              attrs: JSON.stringify({ source: 'GRN', grn_id: grnId, grn_line_id: line.id, unit_index: i + 1, of: unitQty }),
-              created_by: ctx.user.id,
-              updated_by: ctx.user.id,
-            })
-            .returning('id');
-          // Link the first registration back to the GRN line for quick navigation
-          if (i === 0 && assetReg?.id) {
-            await trx('inventory.grn_line').where({ id: line.id }).update({ asset_reg_id: assetReg.id });
-          }
+      if (!ownerUnitId) throw new Error(`Cannot capitalise GRN line ${line.id}: no owner unit found`);
+      const unitQty = Math.round(Number(line.quantity));
+      for (let i = 0; i < unitQty; i++) {
+        const [assetReg] = await trx('assets.registration')
+          .insert({
+            id: newId(),
+            doc_type: 'REG',
+            state: 'draft',
+            owner_unit_id: ownerUnitId,
+            class_code: line.asset_class_code,
+            description: line.variant_name,
+            acquisition_cost: lineUnitCost,
+            acquisition_date: grn.received_on,
+            attrs: JSON.stringify({ source: 'GRN', grn_id: grnId, grn_line_id: line.id, unit_index: i + 1, of: unitQty }),
+            created_by: ctx.user.id,
+            updated_by: ctx.user.id,
+          })
+          .returning('id');
+        // Link the first registration back to the GRN line for quick navigation
+        if (i === 0 && assetReg?.id) {
+          await trx('inventory.grn_line').where({ id: line.id }).update({ asset_reg_id: assetReg.id });
         }
       }
     }
