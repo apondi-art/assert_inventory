@@ -14,6 +14,7 @@ import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
 
+interface DeptOption { id: string; name: string }
 interface StoreRow {
   id: string;
   code: string;
@@ -29,7 +30,7 @@ export default function InventoryStoresPage() {
   const qc = useQueryClient();
 
   const [openNew, setOpenNew] = useState(false);
-  const [form, setForm] = useState({ code: "", name: "", storeType: "departmental" as "main" | "departmental", location: "" });
+  const [form, setForm] = useState({ code: "", name: "", storeType: "departmental" as "main" | "departmental", departmentId: "", location: "" });
 
   const storesQ = useQuery<StoreRow[]>({
     queryKey: ["inventory-stores"],
@@ -37,9 +38,18 @@ export default function InventoryStoresPage() {
     staleTime: 60_000,
   });
 
+  const deptsQ = useQuery<DeptOption[]>({
+    queryKey: ["core-departments"],
+    queryFn: () => api.get("/core/org?kind=department"),
+    staleTime: 300_000,
+  });
+
   const canCreate = can("inventory.store.create");
   const stores = storesQ.data ?? [];
-  const formOk = form.code.trim().length >= 2 && form.name.trim().length >= 2;
+  const depts = deptsQ.data ?? [];
+  const deptRequired = form.storeType === "departmental";
+  const formOk = form.code.trim().length >= 2 && form.name.trim().length >= 2
+    && (!deptRequired || !!form.departmentId);
 
   return (
     <>
@@ -48,7 +58,7 @@ export default function InventoryStoresPage() {
         description="County stores where stock is received, held, and issued from."
         actions={
           canCreate && (
-            <Button onClick={() => { setForm({ code: "", name: "", storeType: "departmental", location: "" }); setOpenNew(true); }}>
+            <Button onClick={() => { setForm({ code: "", name: "", storeType: "departmental", departmentId: "", location: "" }); setOpenNew(true); }}>
               <Plus className="size-4" /> New store
             </Button>
           )
@@ -93,6 +103,7 @@ export default function InventoryStoresPage() {
             code: form.code.toUpperCase(),
             name: form.name,
             storeType: form.storeType,
+            departmentId: form.departmentId || null,
             location: form.location || null,
           });
           toast.success(`Store "${form.name}" created.`);
@@ -105,13 +116,24 @@ export default function InventoryStoresPage() {
             <SimpleSelect
               id="st-type"
               value={form.storeType}
-              onChange={(v) => setForm({ ...form, storeType: v as "main" | "departmental" })}
+              onChange={(v) => setForm({ ...form, storeType: v as "main" | "departmental", departmentId: "" })}
               options={[
                 { value: "main", label: "Main County Store" },
                 { value: "departmental", label: "Departmental store" },
               ]}
             />
           </Field>
+          {deptRequired && (
+            <Field label="Department" htmlFor="st-dept" required>
+              <SimpleSelect
+                id="st-dept"
+                value={form.departmentId}
+                onChange={(v) => setForm({ ...form, departmentId: v })}
+                options={depts.map((d) => ({ value: d.id, label: d.name }))}
+                placeholder="Choose department…"
+              />
+            </Field>
+          )}
           <Field label="Location" htmlFor="st-loc">
             <Input
               id="st-loc"
