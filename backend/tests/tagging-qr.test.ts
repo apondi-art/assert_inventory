@@ -34,5 +34,13 @@ describe('tag QR code and label', () => {
     const titles = history.body.map((e: any) => e.title);
     expect(titles).toContain('Tag label printed');
     expect((await loginAs(DEMO.dasoHealth).then((a) => a.post(`/api/v1/tagging/tags/${tag.id}/printed`).send({}))).status).toBe(403);
+
+    // another department cannot read the tag, its QR, resolve a scan, or log a print against it
+    const water = await loginAs(DEMO.dasoWater);
+    expect((await water.get(`/api/v1/tagging/tags/${tag.id}`)).status).toBe(404);
+    expect((await water.get(`/api/v1/tagging/tags/${tag.id}/qr.svg`)).status).toBe(404);
+    expect((await water.get(`/api/v1/tagging/tags/scan/${tag.tag_code}`)).body).toBeFalsy();
+    const waterOfficerWithTagRights = await loginAs(DEMO.hamu); // county-wide, may print
+    expect((await waterOfficerWithTagRights.post(`/api/v1/tagging/tags/${tag.id}/printed`).send({})).status).toBe(204);
   });
 });

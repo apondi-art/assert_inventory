@@ -59,6 +59,15 @@ a.post('/:id/submit', {
   handler: ({ ctx, params }) => submit(db, ctx, 'WOP', params.id),
 });
 
+a.patch('/:id/source-of-funds', {
+  summary: 'Change a project\'s main source of funds',
+  permission: 'projects.wip.create',
+  params: idParam,
+  status: 204,
+  body: z.object({ sourceOfFundsId: z.string().uuid().nullable() }),
+  handler: async ({ ctx, params, body }) => { await svc.updateProjectFunding(db, ctx, params.id, body.sourceOfFundsId); },
+});
+
 a.post('/:id/progress', {
   summary: 'Update physical progress on a project',
   permission: 'projects.wip.create',

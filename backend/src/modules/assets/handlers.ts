@@ -7,9 +7,9 @@ import type { DocumentHandler, DocumentSnapshot } from '../workflow/registry.js'
 import { registerDocumentType } from '../workflow/registry.js';
 import * as svc from './assets.service.js';
 import { registerAttachmentOwner } from '../files/files.service.js';
-import { CLASS_FIELDS } from './class-fields.js';
+import { CLASS_FIELDS, parseClassAttrs } from './class-fields.js';
 import { dayOf } from '../../utils/conventions.js';
-import { can } from '../iam/permissions.js';
+import { db } from '../../platform/db.js';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 const kes = (v: unknown) => `KES ${Number(v ?? 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -33,6 +33,7 @@ const regHandler: DocumentHandler = {
     const r = await trx('assets.registration').where({ id }).first();
     if (!r) throw invalidState('Registration not found');
     if (!['draft', 'returned', 'submitted'].includes(r.state)) throw invalidState('This registration cannot be submitted');
+    parseClassAttrs(r.class_code, r.attrs, true); // a draft raised by a GRN must have its title no., registration no. etc. before it goes for approval
     return regSnapshot(r, 'REG');
   },
   async describe(trx, id) {
@@ -87,6 +88,7 @@ const tinHandler: DocumentHandler = {
   async load(trx, id) {
     const r = await trx('assets.registration').where({ id }).first();
     if (!r) throw invalidState('Registration not found');
+    parseClassAttrs(r.class_code, r.attrs, true);
     return regSnapshot(r, 'TIN');
   },
   async post(trx, snapshot, p) {
@@ -450,12 +452,12 @@ export function registerAssetHandlers(): void {
   // files module treats the owner type as county-level only, and a department asset
   // officer could not attach a title deed to their own registration.
   registerAttachmentOwner('registration', {
-    canView: (ctx) => can(ctx.user, 'assets.asset.view') || can(ctx.user, 'assets.registration.create'),
-    canAttach: (ctx) => can(ctx.user, 'assets.registration.create'),
+    canView: (ctx, id) => svc.mayViewRegistrationDocs(db, ctx, id),
+    canAttach: (ctx, id) => svc.mayAttachToRegistration(db, ctx, id),
   });
   registerAttachmentOwner('asset', {
-    canView: (ctx) => can(ctx.user, 'assets.asset.view'),
-    canAttach: (ctx) => can(ctx.user, 'assets.registration.create'),
+    canView: (ctx, id) => svc.mayViewAssetDocs(db, ctx, id),
+    canAttach: (ctx, id) => svc.mayAttachToAsset(db, ctx, id),
   });
   for (const h of [regHandler, opnHandler, tinHandler, amdHandler, rclHandler, mntHandler, fndHandler, revHandler, movHandler, trfHandler, custodyHandler('ASG', 'Assign asset to custodian'), custodyHandler('HOV', 'Hand over assets on staff exit'), dspHandler, losHandler, capHandler, ownHandler, lseHandler]) {
     registerDocumentType(h);

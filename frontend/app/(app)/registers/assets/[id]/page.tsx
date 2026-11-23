@@ -14,14 +14,12 @@ import { ClassFieldsView } from "@/components/assets/class-fields";
 import { DocumentsPanel } from "@/components/assets/documents";
 import { AssetActions } from "@/components/assets/asset-actions";
 import { AssetHistory } from "@/components/assets/asset-history";
-import { useAuth } from "@/components/providers/providers";
 
 const fmt = (v: unknown) => v == null ? "—" : String(v);
 const money = (v: unknown) => v == null ? "—" : Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 });
 
 export default function AssetDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { can } = useAuth();
   const q = useQuery({
     queryKey: ["asset", id],
     queryFn: () => api.get<any>(`/assets/assets/${id}`),
@@ -115,7 +113,7 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
         </TabsContent>
 
         <TabsContent value="documents" className="mt-4">
-          <DocumentsPanel ownerType="asset" ownerId={id} classCode={a.class_code} canAttach={can("assets.registration.create")} className="rounded-lg border bg-card p-4" />
+          <DocumentsPanel ownerType="asset" ownerId={id} classCode={a.class_code} canAttach={!!a.can_attach_documents} className="rounded-lg border bg-card p-4" />
         </TabsContent>
 
         <TabsContent value="financials" className="mt-4 space-y-8">

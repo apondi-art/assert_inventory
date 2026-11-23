@@ -25,7 +25,7 @@ a.get('/assets', {
 a.get('/assets/:id', {
   summary: 'Asset detail with ledger, tag and latest verification',
   permission: 'assets.asset.view', params: idParam,
-  handler: ({ ctx, params }) => svc.getAsset(db, ctx, params.id),
+  handler: async ({ ctx, params }) => ({ ...(await svc.getAsset(db, ctx, params.id)), can_attach_documents: await svc.mayAttachToAsset(db, ctx, params.id) }),
 });
 
 // Class-specific registration fields, so the form and the server share one list.

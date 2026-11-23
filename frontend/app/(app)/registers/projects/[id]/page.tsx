@@ -20,6 +20,7 @@ import { useAuth } from "@/components/providers/providers";
 import { ApprovalStatus } from "@/components/workflow/approval-status";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { useCodes } from "@/lib/hooks";
+import { CodeValuePicker } from "@/components/patterns/pickers";
 
 interface CostRow {
   id: string;
@@ -59,6 +60,7 @@ interface ProjectDetail {
   description?: string;
   notes?: string;
   workflow_instance_id?: string;
+  source_of_funds_id?: string | null;
   source_of_funds_name?: string | null;
   costs: CostRow[];
   funding: FundingRow[];
@@ -92,6 +94,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     notes: "",
   });
   const sources = useCodes("source_of_funds");
+  const [openSource, setOpenSource] = useState(false);
+  const [newSource, setNewSource] = useState("");
   const [progressPct, setProgressPct] = useState("");
   const [progressNotes, setProgressNotes] = useState("");
   const [dialog, setDialog] = useState<null | "submit">(null);
@@ -189,7 +193,12 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         )}
         <div>
           <div className="text-xs text-muted-foreground">Main source of funds</div>
-          <div>{project.source_of_funds_name ?? "Not specified"}</div>
+          <div className="flex flex-wrap items-center gap-x-2">
+            <span>{project.source_of_funds_name ?? "Not specified"}</span>
+            {canCreate && !["capitalised", "written_off", "cancelled", "rejected"].includes(project.state) && (
+              <button type="button" className="text-xs text-primary hover:underline" onClick={() => { setNewSource(""); setOpenSource(true); }}>Change</button>
+            )}
+          </div>
         </div>
         {project.contractor_name && (
           <div>
@@ -408,6 +417,19 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           return Promise.resolve();
         }}
       />
+
+      <FormDialog open={openSource} onOpenChange={setOpenSource} title="Change the main source of funds"
+        description="Cost lines without their own source follow the project's, so the funding breakdown updates. Lines that name a source keep it."
+        submitLabel="Save" disabled={!newSource || newSource === project.source_of_funds_id}
+        onSubmit={async () => {
+          await api.patch(`/projects/${id}/source-of-funds`, { sourceOfFundsId: newSource });
+          toast.success("Source of funds changed");
+          qc.invalidateQueries({ queryKey: ["project", id] });
+        }}>
+        <Field label="Main source of funds" htmlFor="proj-new-source" required>
+          <CodeValuePicker id="proj-new-source" set="source_of_funds" value={newSource} onChange={setNewSource} placeholder="Choose source…" />
+        </Field>
+      </FormDialog>
 
       {/* Add cost dialog */}
       <FormDialog

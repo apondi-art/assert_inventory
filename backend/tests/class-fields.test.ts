@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { db, deptId, loginAs, DEMO, prepare, ctxFor } from './helpers.js';
 import { CLASS_FIELDS, CLASS_STANDARD_FIELDS, parseClassAttrs, allClassFields } from '../src/modules/assets/class-fields.js';
 import { ASSET_CLASSES, postRegistration } from '../src/modules/assets/assets.service.js';
+import { registerAssetHandlers } from '../src/modules/assets/handlers.js';
 
 describe('class-specific asset fields', () => {
   it('defines fields for every asset class', () => {
@@ -38,6 +39,8 @@ describe('class-specific asset fields', () => {
     expect(() => parseClassAttrs('LAND', { ownership_status: 'Rented' }, false)).toThrow();
     expect(() => parseClassAttrs('LAND', { size_ha: -1 }, false)).toThrow();
     expect(() => parseClassAttrs('LAND', { registration_date: '12/03/2026' }, false)).toThrow();
+    expect(() => parseClassAttrs('LAND', { registration_date: '2026-02-31' }, false)).toThrow(); // not a real day
+    expect(parseClassAttrs('LAND', { registration_date: '2028-02-29' }, false)).toEqual({ registration_date: '2028-02-29' });
   });
 
   it('keeps attrs another module wrote (e.g. source of a GRN draft)', () => {
@@ -47,7 +50,7 @@ describe('class-specific asset fields', () => {
 
 describe('class-specific asset fields over the API', () => {
   let healthId: string;
-  beforeAll(async () => { await prepare(); healthId = await deptId('HEALTH'); });
+  beforeAll(async () => { registerAssetHandlers(); await prepare(); healthId = await deptId('HEALTH'); });
 
   it('serves the field list and rejects a land registration without a title', async () => {
     const agent = await loginAs(DEMO.dasoHealth);
@@ -82,5 +85,20 @@ describe('class-specific asset fields over the API', () => {
 
     const rows = await db('assets.asset as a').whereRaw("a.attrs->>'chassis_no' = ?", ['CH-778']).count('* as n').first();
     expect(Number(rows!.n)).toBe(1);
+  });
+
+  it('will not submit a registration whose mandatory class details are missing (e.g. a draft raised by a GRN)', async () => {
+    const officer = await loginAs(DEMO.dasoHealth);
+    const [draft] = await db('assets.registration').insert({
+      doc_type: 'REG', state: 'draft', owner_unit_id: healthId, class_code: 'MV', description: 'GRN draft vehicle', acquisition_cost: '4000000.00',
+      attrs: JSON.stringify({ source: { module: 'inventory' } }), created_by: (await ctxFor(DEMO.dasoHealth)).user.id,
+    }).returning('*');
+    const blocked = await officer.post(`/api/v1/workflow/documents/REG/${draft.id}/submit`).set('Idempotency-Key', 'cf-sub-1').send({});
+    expect(blocked.status).toBe(400);
+    expect(JSON.stringify(blocked.body)).toContain('registration_no');
+
+    const fixed = await officer.patch(`/api/v1/assets/registrations/${draft.id}`).send({ rowVersion: draft.row_version, attrs: { registration_no: 'KDD 1A' } });
+    expect(fixed.status).toBe(204);
+    expect((await officer.post(`/api/v1/workflow/documents/REG/${draft.id}/submit`).set('Idempotency-Key', 'cf-sub-2').send({})).status).toBeLessThan(300);
   });
 });

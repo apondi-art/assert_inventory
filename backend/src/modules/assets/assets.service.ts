@@ -3,7 +3,7 @@ import type { Db, Trx } from '../../platform/db.js';
 import type { Ctx } from '../../platform/context.js';
 import { AppError, ErrorCode, badRequest, conflict, forbidden, invalidState, notFound } from '../../platform/errors.js';
 import { audit } from '../audit/audit.service.js';
-import { currentOpenPeriod, nextNumber, descendantIds, owningDepartment } from '../core/core.service.js';
+import { assertCodeValue, currentOpenPeriod, nextNumber, descendantIds, owningDepartment } from '../core/core.service.js';
 import { scopeFor } from '../iam/permissions.js';
 import { parseClassAttrs } from './class-fields.js';
 
@@ -57,6 +57,50 @@ export async function checkLeaseAccess(db: Db, ctx: Ctx, permission: string, own
   const s = await unitScope(db, ctx, permission);
   if (s.countyWide) return;
   if (!ownerUnitId || !s.unitIds.includes(ownerUnitId)) throw forbidden();
+}
+
+// ── who may see or add documents ─────────────────────────────────────────────
+/** Everything the person's grants for these permissions reach: county-wide, or these departments and what sits under them. */
+async function reach(db: Db, ctx: Ctx, perms: string[]): Promise<{ countyWide: boolean; unitIds: Set<string> }> {
+  const unitIds = new Set<string>();
+  for (const perm of perms) {
+    const s = scopeFor(ctx.user, perm);
+    if (s.countyWide) return { countyWide: true, unitIds };
+    for (const id of s.departmentIds) for (const d of await descendantIds(db, id)) unitIds.add(d);
+  }
+  return { countyWide: false, unitIds };
+}
+
+const REG_VIEW_PERMS = ['assets.registration.create', 'assets.registration.approve', 'assets.registration.validate_post', 'assets.asset.view'];
+
+/** May this person list or download a registration's documents? Same department reach as the registration itself. */
+export async function mayViewRegistrationDocs(db: Db, ctx: Ctx, id: string): Promise<boolean> {
+  const r = await db('assets.registration').where({ id }).first('owner_unit_id');
+  if (!r) return false;
+  const { countyWide, unitIds } = await reach(db, ctx, REG_VIEW_PERMS);
+  return countyWide || unitIds.has(r.owner_unit_id);
+}
+
+/** Documents can be added to a registration only by someone who may create it in that department, and only while it is a draft or returned. */
+export async function mayAttachToRegistration(db: Db, ctx: Ctx, id: string): Promise<boolean> {
+  const r = await db('assets.registration').where({ id }).first('owner_unit_id', 'state');
+  if (!r || !['draft', 'returned'].includes(r.state)) return false;
+  const { countyWide, unitIds } = await reach(db, ctx, ['assets.registration.create']);
+  return countyWide || unitIds.has(r.owner_unit_id);
+}
+
+/** May this person see the asset (and so its documents)? Same test as opening the asset. */
+export async function mayViewAssetDocs(db: Db, ctx: Ctx, id: string): Promise<boolean> {
+  try { await getAsset(db, ctx, id); return true; } catch { return false; }
+}
+
+/**
+ * Documents on a posted asset (title deed, log book) change only through county-wide roles, since replacing
+ * one is a change to the asset record and a department officer's change would skip approval.
+ */
+export async function mayAttachToAsset(db: Db, ctx: Ctx, id: string): Promise<boolean> {
+  if (!scopeFor(ctx.user, 'assets.registration.create').countyWide) return false;
+  return mayViewAssetDocs(db, ctx, id);
 }
 
 // ── asset list / get ─────────────────────────────────────────────────────────
@@ -150,6 +194,9 @@ export interface RegistrationInput {
 export async function createRegistration(db: Db, ctx: Ctx, input: RegistrationInput, opts: { requireClassFields?: boolean } = {}) {
   if (!ASSET_CLASSES.includes(input.classCode as AssetClass)) throw badRequest(`Unknown asset class: ${input.classCode}`);
   const attrs = parseClassAttrs(input.classCode, input.attrs, opts.requireClassFields ?? false);
+  await assertCodeValue(db, 'source_of_funds', input.sourceOfFundsId, 'source of funds');
+  await assertCodeValue(db, 'acquisition_mode', input.modeOfAcquisitionId, 'mode of acquisition');
+  await assertCodeValue(db, 'condition', input.conditionId, 'condition');
   const [reg] = await db('assets.registration').insert({
     doc_type: input.docType, state: 'draft',
     owner_unit_id: input.ownerUnitId, class_code: input.classCode,
@@ -362,12 +409,16 @@ export async function postRegistration(trx: Trx, reg: {
   });
   await trx('assets.registration').where({ id: reg.id }).update({ asset_id: asset.id });
   // Documents attached to the registration (title deed, log book…) follow the asset.
-  await trx.raw(
+  const copied = await trx.raw(
     `INSERT INTO platform.attachment (owner_type, owner_id, doc_type, doc_number, issued_on, expires_on, file_id, version, uploaded_by)
      SELECT 'asset', ?, doc_type, doc_number, issued_on, expires_on, file_id, version, uploaded_by
-       FROM platform.attachment WHERE owner_type = 'registration' AND owner_id = ? AND voided_at IS NULL`,
+       FROM platform.attachment WHERE owner_type = 'registration' AND owner_id = ? AND voided_at IS NULL
+     RETURNING id, doc_type, file_id`,
     [asset.id, reg.id],
   );
+  for (const row of copied.rows as { id: string; doc_type: string; file_id: string }[]) {
+    await audit(trx, ctx, { action: 'create', objectType: 'attachment', objectId: row.id, after: { ownerType: 'asset', ownerId: asset.id, docType: row.doc_type, fileId: row.file_id, copiedFromRegistration: reg.id } });
+  }
   // A tag is requested by whoever needs it (Actions → Request a tag), not created on the approver's behalf.
   return asset.id;
 }
@@ -856,6 +907,7 @@ export interface CapitalisationInput {
 
 export async function createCapitalisation(db: Db, ctx: Ctx, input: CapitalisationInput) {
   if (!input.lines.length) throw badRequest('At least one line is required');
+  for (const l of input.lines) await assertCodeValue(db, 'source_of_funds', l.sourceOfFundsId, 'source of funds');
   const [cap] = await db('assets.capitalisation').insert({
     state: 'draft', project_ref: input.projectRef ?? null,
     capitalisation_date: input.capitalisationDate, notes: input.notes ?? null,

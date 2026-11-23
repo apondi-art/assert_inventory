@@ -1,8 +1,8 @@
 import type { Db, Trx } from '../../platform/db.js';
 import type { Ctx } from '../../platform/context.js';
-import { badRequest, conflict, notFound, invalidState } from '../../platform/errors.js';
+import { conflict, notFound, invalidState } from '../../platform/errors.js';
 import { newId } from '../../utils/conventions.js';
-import { nextNumber } from '../core/core.service.js';
+import { assertCodeValue, nextNumber } from '../core/core.service.js';
 import { audit } from '../audit/audit.service.js';
 import { notify } from '../notifications/notifications.service.js';
 
@@ -65,12 +65,7 @@ export interface CostRow {
 
 // ── Source of funds ─────────────────────────────────────────────────────────
 
-/** Reject an id that is not an active `source_of_funds` code. */
-async function assertFundingSource(db: Db, id: string | null | undefined): Promise<void> {
-  if (!id) return;
-  const v = await db('core.code_value').where({ id, set_code: 'source_of_funds', active: true }).first('id');
-  if (!v) throw badRequest('Unknown source of funds');
-}
+const assertFundingSource = (db: Db, id: string | null | undefined) => assertCodeValue(db, 'source_of_funds', id, 'source of funds');
 
 /**
  * Split of a project's costs by source of funds. A cost line without its own
@@ -152,6 +147,18 @@ export async function createProject(db: Db, input: ProjectInput, userId: string)
     })
     .returning('id');
   return { id: row.id };
+}
+
+/** Change a project's main source of funds. Cost lines without their own source follow it, so the breakdown updates. Closed projects keep theirs. */
+export async function updateProjectFunding(db: Db, ctx: Ctx, id: string, sourceOfFundsId: string | null): Promise<void> {
+  const p = await db('projects.wip_project').where({ id }).first('id', 'state', 'source_of_funds_id');
+  if (!p) throw notFound('Project');
+  if (['capitalised', 'written_off', 'cancelled', 'rejected'].includes(p.state)) throw invalidState(`A ${p.state.replace('_', ' ')} project's source of funds cannot be changed`);
+  await assertFundingSource(db, sourceOfFundsId);
+  await db('projects.wip_project').where({ id }).update({
+    source_of_funds_id: sourceOfFundsId, updated_at: db.fn.now(), updated_by: ctx.user.id, row_version: db.raw('row_version + 1'),
+  });
+  await audit(db, ctx, { action: 'update', objectType: 'wip_project', objectId: id, before: { source_of_funds_id: p.source_of_funds_id }, after: { source_of_funds_id: sourceOfFundsId } });
 }
 
 export async function updateProgress(

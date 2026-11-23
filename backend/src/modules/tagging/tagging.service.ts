@@ -5,6 +5,7 @@ import { audit } from '../audit/audit.service.js';
 import { nextNumber } from '../core/core.service.js';
 import { config } from '../../platform/config.js';
 import QRCode from 'qrcode';
+import { getAsset } from '../assets/assets.service.js';
 
 // ── QR code ───────────────────────────────────────────────────────────────────
 /**
@@ -16,17 +17,18 @@ export const scanUrl = (tagCode: string): string => `${config().APP_URL.replace(
 export const qrSvg = (tagCode: string): Promise<string> =>
   QRCode.toString(scanUrl(tagCode), { type: 'svg', margin: 0, errorCorrectionLevel: 'M' });
 
-/** A tag with what the printed label shows. */
-export async function getTag(db: Db, id: string) {
+/** A tag with what the printed label shows. 404 when the tag's asset is outside the caller's departments, as for the asset itself. */
+export async function getTag(db: Db, ctx: Ctx, id: string) {
   const t = await db('tagging.asset_tag as t').join('assets.asset as a', 'a.id', 't.asset_id').leftJoin('core.org_unit as ou', 'ou.id', 'a.owner_unit_id')
     .where('t.id', id).first('t.id', 't.tag_code', 't.status', 't.issued_at', 't.label_format', 'a.id as asset_id', 'a.asset_no', 'a.description', 'a.class_code', 'ou.name as owner_name');
   if (!t) throw notFound('Tag');
+  await getAsset(db, ctx, t.asset_id);
   return { ...t, scan_url: scanUrl(t.tag_code) };
 }
 
 /** Record that a label was printed, so reprints are accountable. */
 export async function recordLabelPrinted(db: Db, ctx: Ctx, id: string) {
-  const t = await getTag(db, id);
+  const t = await getTag(db, ctx, id);
   await audit(db, ctx, { action: 'print', objectType: 'asset_tag', objectId: id, after: { tagCode: t.tag_code, assetNo: t.asset_no } });
 }
 
