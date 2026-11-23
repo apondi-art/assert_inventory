@@ -37,7 +37,7 @@ describe('syncDefaultGrants', () => {
     await db.transaction(async (t) => rbac.decideMatrixChange(t, await ctxFor(DEMO.hamu), id!, 'approve', 'ok'));
     expect(await has('AMUO')).toBe(true);
     const listed = await rbac.listMatrixChanges(db, 'approved');
-    expect(listed.find((c) => c.id === id)?.requested_by_name).toBe('Release update');
+    expect(listed.find((c: { id: string }) => c.id === id)?.requested_by_name).toBe('Release update');
   });
 
   it('a default removed by a release is proposed as a revoke', async () => {
