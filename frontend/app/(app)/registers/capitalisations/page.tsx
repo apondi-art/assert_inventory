@@ -12,6 +12,10 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
+import { humanize } from "@/lib/format";
+import { ASSET_CLASS_OPTIONS } from "@/lib/asset-classes";
+
+type DeptOption = { id: string; name: string };
 
 
 export default function CapitalisationsPage() {
@@ -38,6 +42,13 @@ export default function CapitalisationsPage() {
     staleTime: 30_000,
   });
 
+  const deptsQ = useQuery<DeptOption[]>({
+    queryKey: ["core-departments"],
+    queryFn: () => api.get("/core/org?kind=department"),
+    staleTime: 300_000,
+  });
+  const depts = deptsQ.data ?? [];
+
   const total = q.data?.total ?? 0;
   const pageSize = 50;
 
@@ -45,7 +56,7 @@ export default function CapitalisationsPage() {
     <>
       <PageHeader
         title="Capitalisations"
-        description="CAP — Capitalise WIP projects into fixed assets."
+        description="Turn completed work-in-progress projects into fixed assets in the register."
         actions={
           <Button onClick={() => setOpen(true)}>New capitalisation</Button>
         }
@@ -53,11 +64,12 @@ export default function CapitalisationsPage() {
 
       <div className="mb-4">
         <SimpleSelect
+          aria-label="Filter by state"
           value={state}
           onChange={(v) => { setState(v); setPage(1); }}
           options={[
             { value: "", label: "All states" },
-            ...["draft", "submitted", "in_approval", "approved", "posted"].map((s) => ({ value: s, label: s })),
+            ...["draft", "submitted", "in_approval", "approved", "posted"].map((s) => ({ value: s, label: humanize(s) })),
           ]}
           className="w-44"
         />
@@ -73,7 +85,7 @@ export default function CapitalisationsPage() {
           { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },
           { key: "created_at", label: "Created", render: (r: any) => r.created_at?.slice(0, 10) },
         ]}
-        empty="No capitalisation documents. Use 'New capitalisation' to capitalise WIP into assets."
+        empty="No capitalisation documents. Use 'New capitalisation' to turn work in progress into assets."
       />
 
       {total > pageSize && (
@@ -94,7 +106,7 @@ export default function CapitalisationsPage() {
           if (!o) setForm({ projectRef: "", capitalisationDate: "", notes: "", lineDescription: "", lineClassCode: "", lineOwnerUnitId: "", lineAmount: "", lineAcquisitionDate: "" });
         }}
         title="New capitalisation"
-        description="Capitalise WIP project value into one or more fixed assets."
+        description="Move the value of a work-in-progress project into one or more fixed assets."
         submitLabel="Create"
         wide
         disabled={!form.capitalisationDate || !form.lineDescription || !form.lineClassCode || !form.lineAmount}
@@ -129,11 +141,23 @@ export default function CapitalisationsPage() {
         <Field label="Description" htmlFor="cap-ldesc" required>
           <Input id="cap-ldesc" value={form.lineDescription} onChange={(e) => setForm({ ...form, lineDescription: e.target.value })} placeholder="Asset description" />
         </Field>
-        <Field label="Asset class code" htmlFor="cap-lclass" required>
-          <Input id="cap-lclass" value={form.lineClassCode} onChange={(e) => setForm({ ...form, lineClassCode: e.target.value })} placeholder="e.g. BLDG" />
+        <Field label="Asset class" htmlFor="cap-lclass" required>
+          <SimpleSelect
+            id="cap-lclass"
+            value={form.lineClassCode}
+            onChange={(v) => setForm({ ...form, lineClassCode: v })}
+            options={ASSET_CLASS_OPTIONS.filter((c) => c.value !== "WIP").map((c) => ({ value: c.value, label: c.label }))}
+            placeholder="Choose an asset class"
+          />
         </Field>
-        <Field label="Owner unit ID" htmlFor="cap-lunit">
-          <Input id="cap-lunit" value={form.lineOwnerUnitId} onChange={(e) => setForm({ ...form, lineOwnerUnitId: e.target.value })} placeholder="Department UUID" />
+        <Field label="Owning department" htmlFor="cap-lunit">
+          <SimpleSelect
+            id="cap-lunit"
+            value={form.lineOwnerUnitId}
+            onChange={(v) => setForm({ ...form, lineOwnerUnitId: v })}
+            options={depts.map((d) => ({ value: d.id, label: d.name }))}
+            placeholder={deptsQ.isLoading ? "Loading departments…" : "Choose a department"}
+          />
         </Field>
         <Field label="Amount (KES)" htmlFor="cap-lamount" required>
           <Input id="cap-lamount" value={form.lineAmount} onChange={(e) => setForm({ ...form, lineAmount: e.target.value })} placeholder="e.g. 1250000.00" />

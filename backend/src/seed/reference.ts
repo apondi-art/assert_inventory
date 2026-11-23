@@ -1,4 +1,5 @@
 import type { Db } from '../platform/db.js';
+import { syncDefaultGrants } from '../modules/iam/rbac.service.js';
 import { ROLE_CODES, RoleInfo } from '../contracts/roles.js';
 import { GRANTS, SELF_GRANT_FORBIDDEN, describePermission } from '../contracts/permissions.js';
 import { defaultLabel } from '../contracts/permission-labels.js';
@@ -89,9 +90,11 @@ export async function seedReference(db: Db): Promise<void> {
   for (const [key, roles] of Object.entries(GRANTS)) {
     if (known.has(key)) continue;
     const d = describePermission(key);
-    await db('iam.permissions').insert({ key, module: d.module, object: d.object, action: d.action, statutory: SELF_GRANT_FORBIDDEN.has(key) });
+    await db('iam.permissions').insert({ key, module: d.module, object: d.object, action: d.action, statutory: SELF_GRANT_FORBIDDEN.has(key), default_roles: [...roles].sort() });
     for (const role of roles) await db('iam.role_permissions').insert({ role_code: role, permission_key: key });
   }
+  // a key that already exists keeps the County's grants; a changed default is proposed for review instead
+  await syncDefaultGrants(db);
   // plain-language wording: fill defaults only where nothing has been written, so admin edits survive re-seeding
   for (const key of Object.keys(GRANTS)) {
     const d = defaultLabel(key);
@@ -148,6 +151,9 @@ export async function seedReference(db: Db): Promise<void> {
     ['WIP', 'Work-in-progress project', 'WIP-{DEPT}-{FY}-{SEQ:3}', ['DEPT', 'FY']],
     ['IMPORT', 'Import batch', 'IMP-{YEAR}-{SEQ:5}', ['YEAR']],
     ['REPORT', 'Report / export reference', 'RPT-{YEAR}-{SEQ:6}', ['YEAR']],
+    ['TPACK', 'Treasury Pack', 'TPACK/{YEAR}/{SEQ:4}', ['YEAR']],
+    ['ISS', 'Issue note (stock issued to department)', 'ISS/{DEPT}/{FY}/{SEQ:6}', ['DEPT', 'FY']],
+    ['STO', 'Store transfer between stores', 'STO/{DEPT}/{FY}/{SEQ:6}', ['DEPT', 'FY']],
     ...DOCUMENT_TYPES.map((d): [string, string, string, string[]] => [d.code, d.name, `${d.code}/{DEPT}/{FY}/{SEQ:6}`, ['DEPT', 'FY']]),
   ];
   for (const [key, description, template, scope] of formats) {
@@ -172,5 +178,51 @@ export async function seedReference(db: Db): Promise<void> {
       const name = `${d.name} — ${v.name}`;
       if (!(await db('workflow.route').where({ document_type: d.code, name }).first('id'))) await saveRoute(db, null, { documentType: d.code, name, conditions: v.conditions, steps: v.steps });
     }
+  }
+
+  // abbreviations — seed once, never overwrite manual edits
+  const abbreviations: [string, string][] = [
+    ['GRN',  'Goods Received Note'],
+    ['LPO',  'Local Purchase Order'],
+    ['REQ',  'Requisition'],
+    ['STK',  'Stock-take'],
+    ['STO',  'Store Transfer Order'],
+    ['REG',  'Register new asset'],
+    ['OPN',  'Opening balance'],
+    ['TIN',  'Transfer in / donation'],
+    ['AMD',  'Amendment'],
+    ['RCL',  'Reclassification'],
+    ['MNT',  'Major maintenance'],
+    ['FND',  'Found / recovered asset'],
+    ['TRF',  'Transfer'],
+    ['DSP',  'Disposal'],
+    ['LOS',  'Loss Report'],
+    ['CAP',  'Capitalisation'],
+    ['SGO',  'Sign-Out'],
+    ['SGI',  'Sign-In'],
+    ['OWN',  'Ownership Change'],
+    ['RMN',  'Routine Maintenance'],
+    ['LSE',  'Lease'],
+    ['DEP',  'Depreciation'],
+    ['RVL',  'Revaluation'],
+    ['IMP',  'Impairment'],
+    ['NBV',  'Net Book Value'],
+    ['WIP',  'Work in Progress'],
+    ['AMU',  'Asset Management Unit'],
+    ['MSK',  'Main County Storekeeper'],
+    ['DACO', 'Departmental Accounting Officer'],
+    ['DASO', 'Departmental Asset Officer'],
+    ['HAMU', 'Head of Asset Management Unit'],
+    ['AMUO', 'AMU Officer'],
+    ['PROC', 'Procurement / Disposal Committee Secretary'],
+    ['FACC', 'Finance Accountant'],
+    ['IA',   'Internal Audit'],
+    ['DF',   'Director of Finance'],
+    ['CECM', 'CECM — Finance'],
+    ['ICT',  'ICT System Administrator'],
+    ['KES',  'Kenyan Shilling'],
+  ];
+  for (const [code, meaning] of abbreviations) {
+    await db('core.abbreviation').insert({ code, meaning }).onConflict('code').ignore();
   }
 }

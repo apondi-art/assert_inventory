@@ -9,7 +9,7 @@ import { ColumnDef, DatasetDef, getDataset } from './datasets.js';
 
 const filterSchema = z.object({
   field: z.string(),
-  op: z.enum(['eq', 'ne', 'contains', 'starts_with', 'in', 'not_in', 'empty', 'not_empty', '<', '<=', '>', '>=', 'between', 'on', 'before', 'after', 'preset']),
+  op: z.enum(['eq', 'ne', 'contains', 'starts_with', 'in', 'not_in', 'empty', 'not_empty', '<', '<=', '>', '>=', 'between', 'on', 'before', 'after', 'preset', 'period_range']),
   value: z.unknown().optional(),
 });
 
@@ -31,8 +31,8 @@ const OPS: Record<string, string[]> = {
   text: ['eq', 'ne', 'contains', 'starts_with', 'in', 'not_in', 'empty', 'not_empty'],
   number: ['eq', 'ne', '<', '<=', '>', '>=', 'between', 'empty', 'not_empty'],
   money: ['eq', 'ne', '<', '<=', '>', '>=', 'between', 'empty', 'not_empty'],
-  date: ['preset', 'between', 'on', 'before', 'after', 'empty', 'not_empty'],
-  datetime: ['preset', 'between', 'on', 'before', 'after', 'empty', 'not_empty'],
+  date: ['preset', 'period_range', 'between', 'on', 'before', 'after', 'empty', 'not_empty'],
+  datetime: ['preset', 'period_range', 'between', 'on', 'before', 'after', 'empty', 'not_empty'],
   enum: ['eq', 'ne', 'in', 'not_in', 'empty', 'not_empty'],
   boolean: ['eq'],
   relation: ['eq', 'ne', 'in', 'not_in', 'empty', 'not_empty'],
@@ -128,6 +128,12 @@ function applyFilter(qb: Knex.QueryBuilder, _db: Db, c: ColumnDef, op: string, v
     case 'before': qb.whereRaw(`${dateX} < ?::date`, [String(value)]); break;
     case 'after': qb.whereRaw(`${dateX} > ?::date`, [String(value)]); break;
     case 'preset': { const [lo, hi] = presetRange(String(value)); qb.whereRaw(`${dateX} BETWEEN ?::date AND ?::date`, [lo, hi]); break; }
+    case 'period_range': {
+      const v = value as { fromDate: string; toDate: string };
+      if (!v?.fromDate || !v?.toDate) throw badRequest('period_range requires { fromDate, toDate }');
+      qb.whereRaw(`${dateX} BETWEEN ?::date AND ?::date`, [v.fromDate, v.toDate]);
+      break;
+    }
   }
 }
 

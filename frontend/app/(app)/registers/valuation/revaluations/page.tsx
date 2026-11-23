@@ -13,6 +13,7 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
+import { expand } from "@/lib/abbreviations";
 import { useAuth } from "@/components/providers/providers";
 
 export default function RevaluationsPage() {
@@ -33,7 +34,7 @@ export default function RevaluationsPage() {
     <>
       <PageHeader
         title="Revaluations & impairments"
-        description="RVL and IMP documents prepared by the Valuer."
+        description={`${expand("RVL")} and ${expand("IMP")} documents prepared by the Valuer.`}
         actions={can("valuation.revaluation.create") && (
           <Button onClick={() => setOpenNew(true)}><Plus className="size-4" /> New</Button>
         )}

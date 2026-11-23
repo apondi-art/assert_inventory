@@ -12,22 +12,17 @@ import { registerPlatformImporters } from './modules/imports/suppliers.importer.
 import { registerPlatformSearch } from './modules/reporting/search.js';
 import { registerPlatformTiles } from './modules/reporting/reporting.service.js';
 import { startJobs, stopJobs } from './platform/jobs.js';
-// Dev B modules
-import { mountModule } from './platform/app.js';
-import { assetsRouter } from './modules/assets/routes.js';
-import { valuationRouter } from './modules/valuation/routes.js';
-import { taggingRouter } from './modules/tagging/routes.js';
+// Dev B + Dev C modules — routers registered via side-effect import
+import './mount-modules.js';
+import { registerProjectHandlers } from './modules/projects/handlers.js';
 import { registerAssetHandlers } from './modules/assets/handlers.js';
 import { registerValuationHandlers } from './modules/valuation/handlers.js';
 import { registerTaggingHandlers } from './modules/tagging/handlers.js';
-import { registerAssetDatasets } from './modules/assets/datasets.js';
+import { registerInventoryHandlers } from './modules/inventory/inventory.handlers.js';
+import { registerAssetDatasets, registerAssetTiles } from './modules/assets/datasets.js';
 import { registerValuationJobs } from './modules/valuation/jobs.js';
 import { registerAssetExitChecks } from './modules/assets/exit-checks.js';
 import { registerAssetImporters } from './modules/imports/assets.importer.js';
-
-mountModule('/assets', assetsRouter);
-mountModule('/valuation', valuationRouter);
-mountModule('/tagging', taggingRouter);
 
 process.on('unhandledRejection', (reason) => logger.error({ reason }, 'unhandled rejection'));
 
@@ -47,14 +42,17 @@ async function waitForDb(): Promise<void> {
 
 export async function bootstrap(): Promise<void> {
   // Register workflow document handlers before syncDocumentTypes
+  registerProjectHandlers();
   registerAssetHandlers();
   registerValuationHandlers();
   registerTaggingHandlers();
+  registerInventoryHandlers();
   registerAssetExitChecks();
   registerPlatformDatasets();
   registerAssetDatasets();
   registerPlatformSearch();
   registerPlatformTiles();
+  registerAssetTiles();
   registerPlatformImporters();
   registerAssetImporters();
   const c = config();

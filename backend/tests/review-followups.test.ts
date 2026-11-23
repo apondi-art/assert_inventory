@@ -1,0 +1,147 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import { ctxFor, db, DEMO, deptId, prepare } from './helpers.js';
+import { submit, act } from '../src/modules/workflow/engine.js';
+import { registerAssetHandlers } from '../src/modules/assets/handlers.js';
+import { registerAssetDatasets } from '../src/modules/assets/datasets.js';
+import { createTransfer } from '../src/modules/assets/assets.service.js';
+import { linkCapitalisation } from '../src/modules/projects/projects.service.js';
+import { recordLeasePayment } from '../src/modules/legal_registers/legal.service.js';
+import { generateTreasuryExport, narrowToDepartment } from '../src/modules/reporting/treasury.service.js';
+import type { Ctx } from '../src/platform/context.js';
+
+let health: string;
+let water: string;
+let seq = 0;
+const newAsset = async (status = 'active') => {
+  const [a] = await db('assets.asset').insert({
+    asset_no: `RF/ICT/${Date.now()}/${++seq}`, class_code: 'ICT', description: 'Review follow-up laptop',
+    owner_unit_id: health, location_unit_id: health, acquisition_cost: 1000, nbv: 1000, lifecycle_status: status,
+  }).returning('*');
+  return a;
+};
+
+beforeAll(async () => {
+  await prepare();
+  registerAssetHandlers();
+  registerAssetDatasets();
+  health = await deptId('HEALTH');
+  water = await deptId('WATER');
+});
+
+describe('TRF: assets are held in transfer while it is in approval', () => {
+  it('marks assets in_transfer on submit and moves them on posting', async () => {
+    const daso = await ctxFor(DEMO.dasoHealth);
+    const asset = await newAsset();
+    const trn = await createTransfer(db, daso, { fromDeptId: health, toDeptId: water, lines: [{ assetId: asset.id }] });
+    const inst = await db.transaction((trx) => submit(trx, daso, 'TRF', trn.id));
+    expect((await db('assets.asset').where({ id: asset.id }).first()).lifecycle_status).toBe('in_transfer');
+    expect((await db('assets.transfer').where({ id: trn.id }).first()).state).toBe('in_approval');
+
+    for (const who of [DEMO.dacoHealth, DEMO.dacoWater, DEMO.hamu]) {
+      const ctx = await ctxFor(who);
+      await db.transaction((trx) => act(trx, ctx, inst.id, { action: 'approve' }));
+    }
+    const after = await db('assets.asset').where({ id: asset.id }).first();
+    expect(after.lifecycle_status).toBe('active');
+    expect(after.owner_unit_id).toBe(water);
+    expect((await db('assets.transfer').where({ id: trn.id }).first()).state).toBe('posted');
+  });
+
+  it('releases the assets when the transfer is rejected', async () => {
+    const daso = await ctxFor(DEMO.dasoHealth);
+    const asset = await newAsset();
+    const trn = await createTransfer(db, daso, { fromDeptId: health, toDeptId: water, lines: [{ assetId: asset.id }] });
+    const inst = await db.transaction((trx) => submit(trx, daso, 'TRF', trn.id));
+    const daco = await ctxFor(DEMO.dacoHealth);
+    await db.transaction((trx) => act(trx, daco, inst.id, { action: 'reject', comment: 'Not now' }));
+    expect((await db('assets.asset').where({ id: asset.id }).first()).lifecycle_status).toBe('active');
+  });
+
+  it('refuses to submit a transfer of an asset that is not active', async () => {
+    const daso = await ctxFor(DEMO.dasoHealth);
+    const asset = await newAsset('signed_out');
+    const trn = await createTransfer(db, daso, { fromDeptId: health, toDeptId: water, lines: [{ assetId: asset.id }] });
+    await expect(db.transaction((trx) => submit(trx, daso, 'TRF', trn.id))).rejects.toThrow(/signed out and cannot be transferred/);
+    expect((await db('assets.asset').where({ id: asset.id }).first()).lifecycle_status).toBe('signed_out');
+  });
+});
+
+describe('WIP capitalisation link', () => {
+  let ctx: Ctx;
+  const project = async (state = 'active') => (await db('projects.wip_project').insert({
+    name: 'Borehole', project_type: 'borehole', owner_unit_id: water, state, wip_balance: 250000,
+  }).returning('*'))[0];
+  const cap = async (state = 'posted') => (await db('assets.capitalisation').insert({
+    state, capitalisation_date: '2026-11-20', doc_no: `CAP-RF-${++seq}`,
+  }).returning('*'))[0];
+
+  beforeAll(async () => { ctx = await ctxFor(DEMO.amuo); });
+
+  it('stores the capitalisation, clears the WIP balance and audits it', async () => {
+    const p = await project();
+    const c = await cap();
+    await db.transaction((trx) => linkCapitalisation(trx, ctx, p.id, c.id));
+    const row = await db('projects.wip_project').where({ id: p.id }).first();
+    expect(row).toMatchObject({ state: 'capitalised', capitalisation_id: c.id, updated_by: ctx.user.id });
+    expect(Number(row.wip_balance)).toBe(0);
+    expect(await db('audit.audit_event').where({ object_type: 'wip_project', object_id: p.id }).first()).toBeTruthy();
+  });
+
+  it('rejects an unknown or unposted capitalisation', async () => {
+    const p = await project();
+    await expect(db.transaction((trx) => linkCapitalisation(trx, ctx, p.id, '00000000-0000-0000-0000-000000000000'))).rejects.toThrow(/Capitalisation/);
+    const draft = await cap('draft');
+    await expect(db.transaction((trx) => linkCapitalisation(trx, ctx, p.id, draft.id))).rejects.toThrow(/posted capitalisation/);
+    expect((await db('projects.wip_project').where({ id: p.id }).first()).state).toBe('active');
+  });
+
+  it('rejects a project already capitalised, or a capitalisation already used', async () => {
+    const p = await project();
+    const c = await cap();
+    await db.transaction((trx) => linkCapitalisation(trx, ctx, p.id, c.id));
+    await expect(db.transaction((trx) => linkCapitalisation(trx, ctx, p.id, c.id))).rejects.toThrow(/capitalised project/);
+    const p2 = await project();
+    await expect(db.transaction((trx) => linkCapitalisation(trx, ctx, p2.id, c.id))).rejects.toThrow(/already closed another project/);
+  });
+});
+
+describe('lease payment', () => {
+  it('records the payment and an audit event naming who recorded it', async () => {
+    const ctx = await ctxFor(DEMO.facc);
+    const [lease] = await db('assets.lease').insert({ lease_type: 'in', lessor_name: 'Acme', description: 'Office space', start_date: '2026-01-01', end_date: '2027-01-01' }).returning('*');
+    const [pay] = await db('legal.lease_payment').insert({ lease_id: lease.id, payment_no: 1, due_date: '2026-02-01', amount: 1000 }).returning('*');
+    await db.transaction((trx) => recordLeasePayment(trx, ctx, pay.id, { paidOn: '2026-02-01', paymentRef: 'EFT-1' }));
+    expect((await db('legal.lease_payment').where({ id: pay.id }).first()).state).toBe('paid');
+    const ev = await db('audit.audit_event').where({ object_type: 'lease_payment', object_id: pay.id }).first();
+    expect(ev.user_id).toBe(ctx.user.id);
+  });
+});
+
+describe('treasury export by department', () => {
+  it('narrows county and department grants to the one department', () => {
+    const base = { user: { grants: [{ role: 'FACC', scopeType: 'county', scopeIds: [] }, { role: 'DASO', scopeType: 'department', scopeIds: ['a', 'b'] }], extraGrants: [] } } as unknown as Ctx;
+    const n = narrowToDepartment(base, 'b');
+    expect(n.user.grants).toEqual([
+      { role: 'FACC', scopeType: 'department', scopeIds: ['b'] },
+      { role: 'DASO', scopeType: 'department', scopeIds: ['b'] },
+    ]);
+  });
+
+  it('exports only the chosen department and refuses one outside the caller\'s scope', async () => {
+    const facc = await ctxFor(DEMO.facc);
+    const waterAsset = await newAsset();
+    await db('assets.asset').where({ id: waterAsset.id }).update({ owner_unit_id: water });
+    const healthAsset = await newAsset();
+
+    const out = await generateTreasuryExport(db, facc, 'assets', { departmentId: health });
+    const text = await import('jszip').then(async ({ default: JSZip }) => {
+      const zip = await JSZip.loadAsync(out.data);
+      return (await zip.file('xl/sharedStrings.xml')?.async('string')) ?? '';
+    });
+    expect(text).toContain(healthAsset.asset_no);
+    expect(text).not.toContain(waterAsset.asset_no);
+
+    const healthOnly = { ...facc, user: { ...facc.user, grants: [{ role: 'FACC' as const, scopeType: 'department' as const, scopeIds: [health] }], extraGrants: [] } };
+    await expect(generateTreasuryExport(db, healthOnly, 'assets', { departmentId: water })).rejects.toThrow(/access to this department/);
+  });
+});

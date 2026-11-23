@@ -6,6 +6,7 @@ import { processSla } from './workflow/engine.js';
 import { verifyChain } from './audit/audit.service.js';
 import { readBatch } from './imports/service.js';
 import { processExportJob } from './reporting/reporting.service.js';
+import { processPack } from './reporting/treasury.service.js';
 import { loadAuthUser } from './iam/user-loader.js';
 import type { Ctx } from '../platform/context.js';
 
@@ -43,6 +44,13 @@ export function registerPlatformJobs(): void {
     });
   });
   defineJob('imports.read', async (data: { batchId: string }) => { await readBatch(db, data.batchId); });
+  defineJob('reporting.treasury_pack', async (data: { packId: string }) => {
+    await processPack(db, data.packId, async (userId): Promise<Ctx> => {
+      const user = await loadAuthUser(db, userId);
+      if (!user) throw new Error('pack owner no longer exists');
+      return { user, sessionId: '', requestId: `treasury-pack-${data.packId}`, ip: '', userAgent: 'treasury-pack-job', stepUpValid: false };
+    });
+  });
   defineJob('reporting.expire_exports', async () => {
     await db('reporting.export_job').where({ status: 'done' }).where('expires_at', '<', db.fn.now()).update({ status: 'expired' });
   }, { cron: '10 * * * *' });

@@ -10,6 +10,7 @@ import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api } from "@/lib/api";
+import { expand } from "@/lib/abbreviations";
 
 const money = (v: unknown) =>
   v == null ? "—" : Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 });
@@ -35,7 +36,7 @@ export default function MaintenanceLogsPage() {
     <>
       <PageHeader
         title="Maintenance log"
-        description="RMN — Routine maintenance and repair history across all assets."
+        description={`${expand("RMN")} — Routine maintenance and repair history across all assets.`}
         actions={
           <Button onClick={() => setOpen(true)}>Add entry</Button>
         }

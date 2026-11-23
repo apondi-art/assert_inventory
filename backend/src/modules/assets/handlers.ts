@@ -2,9 +2,8 @@
  * Workflow document handlers for all asset transaction types.
  * Each handler is registered with the workflow engine via registerDocumentType().
  */
-import type { Trx } from '../../platform/db.js';
 import { invalidState } from '../../platform/errors.js';
-import type { DocumentHandler, DocumentSnapshot, PostContext } from '../workflow/registry.js';
+import type { DocumentHandler, DocumentSnapshot } from '../workflow/registry.js';
 import { registerDocumentType } from '../workflow/registry.js';
 import * as svc from './assets.service.js';
 
@@ -191,10 +190,10 @@ const trfHandler: DocumentHandler = {
     await svc.postTransfer(trx, snapshot.id, p.ctx);
   },
   async onState(trx, id, state, info) {
-    // When sending dept approves (endorse step), mark assets as in_transfer
+    // Hold the assets from submission until the transfer posts or is sent back.
     if (state === 'in_approval') {
-      // We don't know which step here — the step checking is done in the engine.
-      // Assets are marked in_transfer on first approval (sending dept release).
+      await svc.setAssetsInTransfer(trx, id, info.actorId ?? null);
+      await trx('assets.transfer').where({ id }).update({ state });
     }
     if (['returned','rejected','cancelled'].includes(state)) {
       // Revert assets from in_transfer
