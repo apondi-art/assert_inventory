@@ -36,7 +36,7 @@ export default function UsersPage() {
         </>
       } />
       <DataList dataset="users" rowHref={(r) => `/admin/users/${r.__pk}`} />
-      <FormDialog open={open} onOpenChange={setOpen} title="New user" description="They receive an email to set a password and set up their authenticator app." submitLabel="Create and invite" wide disabled={!ok}
+      <FormDialog open={open} onOpenChange={setOpen} title="New user" description="They receive an email to set a password and set up their authenticator app." submitLabel="Create and invite" disabled={!ok}
         onSubmit={async () => {
           const r = await api.post<{ id: string }>("/users", { email: f.email, fullName: f.fullName, jobTitle: f.jobTitle || undefined, personalNo: f.personalNo || undefined, phone: f.phone || undefined, homeUnitId: f.homeUnitId || null, roles });
           toast.success("User created and invited");

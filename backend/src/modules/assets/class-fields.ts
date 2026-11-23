@@ -241,7 +241,9 @@ export function parseClassAttrs(classCode: string, attrs: Record<string, unknown
       if (!Number.isFinite(n) || n < 0) errors.push({ field: `attrs.${key}`, message: `${def.label} must be a number, zero or more` });
       else out[key] = n;
     } else if (def.type === 'date') {
-      if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(raw))) errors.push({ field: `attrs.${key}`, message: `${def.label} must be a date` });
+      // Round-trip, because Date.parse accepts 2026-02-31 and Postgres ::date does not.
+      const real = typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) && new Date(`${raw}T00:00:00Z`).toISOString().slice(0, 10) === raw;
+      if (!real) errors.push({ field: `attrs.${key}`, message: `${def.label} must be a date` });
       else out[key] = raw;
     } else if (def.type === 'select') {
       if (typeof raw !== 'string' || !def.options?.includes(raw)) errors.push({ field: `attrs.${key}`, message: `${def.label} must be one of: ${def.options?.join(', ')}` });

@@ -31,6 +31,7 @@ interface LeaseDetail {
   state: string;
   lease_type: string;
   asset_id?: string;
+  owner_unit_name?: string | null;
   lessor_name?: string;
   lessee_name?: string;
   start_date: string;
@@ -129,6 +130,7 @@ export default function LeaseDetailPage({ params }: { params: Promise<{ id: stri
       <div className="mb-6 mt-4 grid grid-cols-2 gap-4 rounded-lg border bg-card p-4 text-sm sm:grid-cols-4">
         <div><div className="text-xs text-muted-foreground">LSE no.</div><div className="font-medium">{lease.doc_no ?? "DRAFT"}</div></div>
         <div><div className="text-xs text-muted-foreground">Type</div><div className="capitalize">{lease.lease_type === "in" ? "Lease-in" : "Lease-out"}</div></div>
+        <div><div className="text-xs text-muted-foreground">Department</div><div>{lease.owner_unit_name ?? "—"}</div></div>
         <div><div className="text-xs text-muted-foreground">Lessor</div><div>{lease.lessor_name ?? "—"}</div></div>
         <div><div className="text-xs text-muted-foreground">Lessee</div><div>{lease.lessee_name ?? "—"}</div></div>
         <div><div className="text-xs text-muted-foreground">Start date</div><div>{fmtDate(lease.start_date)}</div></div>

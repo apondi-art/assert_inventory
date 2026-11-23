@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Tag, ChevronRight } from "lucide-react";
+import { Plus, Tag } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -125,11 +125,7 @@ export default function InventoryItemsPage() {
           { key: "category_name", label: "Category" },
           { key: "unit_of_measure", label: "Unit" },
         ]}
-        actions={(r) => (
-          <Button size="sm" variant="ghost" onClick={() => router.push(`/registers/inventory/items/${r.id}`)}>
-            View variants <ChevronRight className="size-3" />
-          </Button>
-        )}
+        onRowClick={(r) => router.push(`/registers/inventory/items/${r.id}`)}
         empty="No items found. Create a category first, then add items to it."
       />
 

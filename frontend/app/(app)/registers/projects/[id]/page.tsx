@@ -18,6 +18,9 @@ import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
 import { ApprovalStatus } from "@/components/workflow/approval-status";
+import { SimpleSelect } from "@/components/ui/simple-select";
+import { useCodes } from "@/lib/hooks";
+import { CodeValuePicker } from "@/components/patterns/pickers";
 
 interface CostRow {
   id: string;
@@ -27,7 +30,16 @@ interface CostRow {
   cost_date: string;
   amount: string;
   description: string;
+  source_of_funds_id?: string | null;
+  source_of_funds_name?: string | null;
   notes?: string;
+}
+
+interface FundingRow {
+  source_of_funds_id: string | null;
+  source_of_funds_name: string;
+  posted: string;
+  pending: string;
 }
 
 interface ProjectDetail {
@@ -48,7 +60,10 @@ interface ProjectDetail {
   description?: string;
   notes?: string;
   workflow_instance_id?: string;
+  source_of_funds_id?: string | null;
+  source_of_funds_name?: string | null;
   costs: CostRow[];
+  funding: FundingRow[];
 }
 
 const PROJECT_TYPE_LABELS: Record<string, string> = {
@@ -58,6 +73,8 @@ const PROJECT_TYPE_LABELS: Record<string, string> = {
   bridge: "Bridge",
   other: "Other",
 };
+
+const kes = (v: string | number) => Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const EDITABLE_PROJECT = ["draft", "returned"];
 const ACTIVE_PROJECT = ["approved", "active"];
@@ -73,8 +90,12 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     costDate: "",
     amount: "",
     description: "",
+    sourceOfFundsId: "",
     notes: "",
   });
+  const sources = useCodes("source_of_funds");
+  const [openSource, setOpenSource] = useState(false);
+  const [newSource, setNewSource] = useState("");
   const [progressPct, setProgressPct] = useState("");
   const [progressNotes, setProgressNotes] = useState("");
   const [dialog, setDialog] = useState<null | "submit">(null);
@@ -170,6 +191,15 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             <div>{project.owner_unit_name}</div>
           </div>
         )}
+        <div>
+          <div className="text-xs text-muted-foreground">Main source of funds</div>
+          <div className="flex flex-wrap items-center gap-x-2">
+            <span>{project.source_of_funds_name ?? "Not specified"}</span>
+            {canCreate && !["capitalised", "written_off", "cancelled", "rejected"].includes(project.state) && (
+              <button type="button" className="text-xs text-primary hover:underline" onClick={() => { setNewSource(""); setOpenSource(true); }}>Change</button>
+            )}
+          </div>
+        </div>
         {project.contractor_name && (
           <div>
             <div className="text-xs text-muted-foreground">Contractor</div>
@@ -230,6 +260,9 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         )}
       </div>
 
+      {/* Funding breakdown */}
+      {project.funding?.length > 0 && <FundingBreakdown rows={project.funding} />}
+
       {/* Progress update section */}
       {isActive && canCreate && (
         <div className="mb-6 rounded-lg border bg-card p-4">
@@ -275,7 +308,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             size="sm"
             variant="outline"
             onClick={() => {
-              setCostForm({ certificateNo: "", costDate: "", amount: "", description: "", notes: "" });
+              setCostForm({ certificateNo: "", costDate: "", amount: "", description: "", sourceOfFundsId: "", notes: "" });
               setOpenCost(true);
             }}
           >
@@ -313,6 +346,14 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             render: (r) => r.certificate_no ?? "—",
           },
           { key: "description", label: "Description" },
+          {
+            key: "source_of_funds_name",
+            label: "Source of funds",
+            render: (r) =>
+              r.source_of_funds_name ?? (
+                <span className="text-muted-foreground">{project.source_of_funds_name ?? "Not specified"}</span>
+              ),
+          },
           {
             key: "amount",
             label: "Amount (KES)",
@@ -377,6 +418,19 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         }}
       />
 
+      <FormDialog open={openSource} onOpenChange={setOpenSource} title="Change the main source of funds"
+        description="Cost lines without their own source follow the project's, so the funding breakdown updates. Lines that name a source keep it."
+        submitLabel="Save" disabled={!newSource || newSource === project.source_of_funds_id}
+        onSubmit={async () => {
+          await api.patch(`/projects/${id}/source-of-funds`, { sourceOfFundsId: newSource });
+          toast.success("Source of funds changed");
+          qc.invalidateQueries({ queryKey: ["project", id] });
+        }}>
+        <Field label="Main source of funds" htmlFor="proj-new-source" required>
+          <CodeValuePicker id="proj-new-source" set="source_of_funds" value={newSource} onChange={setNewSource} placeholder="Choose source…" />
+        </Field>
+      </FormDialog>
+
       {/* Add cost dialog */}
       <FormDialog
         open={openCost}
@@ -391,6 +445,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             costDate: costForm.costDate || undefined,
             amount: Number(costForm.amount),
             description: costForm.description,
+            sourceOfFundsId: costForm.sourceOfFundsId || null,
             notes: costForm.notes || null,
           });
           toast.success("Cost added. Submit it for Departmental Accounting Officer / Finance approval.");
@@ -428,6 +483,22 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             />
           </Field>
 
+          <Field
+            label="Source of funds"
+            htmlFor="cost-source"
+            hint={`Leave as is to use the project's source (${project.source_of_funds_name ?? "not specified"}).`}
+          >
+            <SimpleSelect
+              id="cost-source"
+              value={costForm.sourceOfFundsId}
+              onChange={(v) => setCostForm({ ...costForm, sourceOfFundsId: v })}
+              options={[
+                { value: "", label: "Same as project" },
+                ...(sources.data?.map((c) => ({ value: c.id, label: c.name })) ?? []),
+              ]}
+            />
+          </Field>
+
           <Field label="Description" htmlFor="cost-desc" required className="sm:col-span-2">
             <Input
               id="cost-desc"
@@ -453,5 +524,36 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         </div>
       </FormDialog>
     </>
+  );
+}
+
+/** Posted and pending cost per source of funds, with each source's share of the total. */
+function FundingBreakdown({ rows }: { rows: FundingRow[] }) {
+  const total = rows.reduce((t, r) => t + Number(r.posted) + Number(r.pending), 0);
+  return (
+    <div className="mb-6 rounded-lg border bg-card p-4">
+      <h2 className="mb-3 text-sm font-semibold">Funding by source</h2>
+      <ul className="space-y-3">
+        {rows.map((r) => {
+          const amount = Number(r.posted) + Number(r.pending);
+          const share = total > 0 ? (amount / total) * 100 : 0;
+          return (
+            <li key={r.source_of_funds_id ?? "none"} className="text-sm">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 truncate font-medium">{r.source_of_funds_name}</span>
+                <span className="shrink-0 tabular-nums">KES {kes(amount)}</span>
+              </div>
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+                <div className="h-full rounded-full bg-primary" style={{ width: `${share}%` }} />
+              </div>
+              <div className="mt-1 flex justify-between gap-3 text-xs text-muted-foreground">
+                <span>{share.toFixed(0)}% of costs</span>
+                {Number(r.pending) > 0 && <span className="tabular-nums">KES {kes(r.pending)} awaiting approval</span>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

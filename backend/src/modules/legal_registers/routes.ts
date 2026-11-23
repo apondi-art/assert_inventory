@@ -3,7 +3,7 @@ import { api } from '../../platform/http.js';
 import { db } from '../../platform/db.js';
 import { idParam } from '../../platform/schemas.js';
 import * as svc from './legal.service.js';
-import { registerDataset, deptScope } from '../reporting/datasets.js';
+import { registerDataset, deptScope, deptTreeScope } from '../reporting/datasets.js';
 
 const a = api('/legal');
 export const legalRouter = a.router;
@@ -13,21 +13,21 @@ export const legalRouter = a.router;
 a.get('/leases', {
   summary: 'List leases',
   permission: 'registers.legal.view',
-  handler: () => svc.listLeases(db),
+  handler: ({ ctx }) => svc.listLeases(db, ctx),
 });
 
 a.get('/leases/:id', {
   summary: 'Lease detail',
   permission: 'registers.legal.view',
   params: idParam,
-  handler: ({ params }) => svc.getLease(db, params.id),
+  handler: ({ ctx, params }) => svc.getLease(db, ctx, params.id),
 });
 
 a.post('/leases/:id/payment-schedule', {
   summary: 'Generate lease payment schedule',
   permission: 'registers.legal.create',
   params: idParam,
-  handler: ({ ctx, params }) => svc.generatePaymentSchedule(db, params.id, ctx.user.id),
+  handler: ({ ctx, params }) => svc.generatePaymentSchedule(db, ctx, params.id),
 });
 
 a.post('/leases/:id/payments/:paymentId/record', {
@@ -39,7 +39,7 @@ a.post('/leases/:id/payments/:paymentId/record', {
     paymentRef: z.string().trim().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => db.transaction((trx) => svc.recordLeasePayment(trx, ctx, params.paymentId, body)),
+  handler: ({ ctx, params, body }) => db.transaction((trx) => svc.recordLeasePayment(trx, ctx, params.id, params.paymentId, body)),
 });
 
 // ── Guarantees ─────────────────────────────────────────────────────────────
@@ -217,7 +217,7 @@ registerDataset({
   key: 'leases',
   label: 'Lease register',
   module: 'legal_registers',
-  from: `assets.lease l`,
+  from: `assets.lease l LEFT JOIN core.org_unit ou ON ou.id = l.owner_unit_id`,
   viewPermission: 'registers.legal.view',
   pk: 'l.id',
   searchColumns: ['l.doc_no', 'l.description', 'l.lessor_name', 'l.lessee_name'],
@@ -225,6 +225,7 @@ registerDataset({
     { key: 'doc_no', label: 'LSE no.', type: 'text', sql: "COALESCE(l.doc_no,'DRAFT')", width: 18 },
     { key: 'lease_type', label: 'Type', type: 'enum', sql: 'l.lease_type', enumValues: ['in', 'out'], width: 8 },
     { key: 'description', label: 'Description', type: 'text', sql: 'l.description', width: 34 },
+    { key: 'owner_dept', label: 'Department', type: 'text', sql: 'ou.name', width: 26 },
     { key: 'lessor_name', label: 'Lessor', type: 'text', sql: "COALESCE(l.lessor_name,'—')", width: 26 },
     { key: 'lessee_name', label: 'Lessee', type: 'text', sql: "COALESCE(l.lessee_name,'—')", width: 26 },
     { key: 'start_date', label: 'Start', type: 'date', sql: 'l.start_date', width: 12 },
@@ -232,9 +233,10 @@ registerDataset({
     { key: 'annual_rent', label: 'Annual rent (KES)', type: 'money', sql: 'l.annual_rent', width: 18 },
     { key: 'state', label: 'State', type: 'enum', sql: 'l.state', enumValues: ['draft', 'submitted', 'in_approval', 'approved', 'posted', 'returned', 'rejected', 'cancelled'], width: 10 },
   ],
-  defaultColumns: ['doc_no', 'lease_type', 'description', 'lessor_name', 'lessee_name', 'start_date', 'end_date', 'annual_rent', 'state'],
+  defaultColumns: ['doc_no', 'lease_type', 'description', 'owner_dept', 'lessor_name', 'lessee_name', 'start_date', 'end_date', 'annual_rent', 'state'],
   defaultSort: [{ field: 'end_date', dir: 'asc' }],
   dateFields: ['start_date', 'end_date'],
+  scope: deptTreeScope('l.owner_unit_id', 'registers.legal.view'),
 });
 
 registerDataset({

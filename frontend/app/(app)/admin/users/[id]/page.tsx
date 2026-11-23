@@ -104,7 +104,7 @@ export default function UserDetailPage() {
         </section>
       </div>
 
-      <FormDialog open={dlg === "roles"} onOpenChange={(o) => !o && setDlg(null)} title="Edit roles" description="Removed roles are revoked, not deleted. The user is signed out so the change applies immediately." wide disabled={reason.trim().length < 3}
+      <FormDialog open={dlg === "roles"} onOpenChange={(o) => !o && setDlg(null)} title="Edit roles" description="Removed roles are revoked, not deleted. The user is signed out so the change applies immediately." disabled={reason.trim().length < 3}
         onSubmit={async () => { await api.put(`/users/${id}/roles`, { roles: roles.map((r) => ({ role: r.role, scopeType: r.scopeType, scopeIds: r.scopeIds })), reason }); toast.success("Roles updated"); refresh(); setReason(""); }}>
         <RoleEditor value={roles} onChange={setRoles} />
         <Field label="Reason" htmlFor="r-reason" required><Input id="r-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
