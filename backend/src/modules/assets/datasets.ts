@@ -15,7 +15,8 @@ export function registerAssetDatasets(): void {
       LEFT JOIN core.org_unit ou ON ou.id = a.owner_unit_id
       LEFT JOIN core.org_unit lu ON lu.id = a.location_unit_id
       LEFT JOIN iam.users cu ON cu.id = a.custodian_id
-      LEFT JOIN tagging.asset_tag tg ON tg.asset_id = a.id AND tg.status = 'active'`,
+      LEFT JOIN tagging.asset_tag tg ON tg.asset_id = a.id AND tg.status = 'active'
+      LEFT JOIN core.code_value sf ON sf.id = a.source_of_funds_id`,
     viewPermission: 'assets.asset.view',
     pk: 'a.id',
     link: '/registers/assets/{id}',
@@ -32,6 +33,7 @@ export function registerAssetDatasets(): void {
       { key: 'year_of_purchase', label: 'Year', type: 'number', sql: 'a.year_of_purchase', width: 6 },
       { key: 'acquisition_date', label: 'Acquired', type: 'date', sql: 'a.acquisition_date', width: 12 },
       { key: 'acquisition_cost', label: 'Cost (KES)', type: 'money', sql: 'a.acquisition_cost', width: 16 },
+      { key: 'source_of_funds', label: 'Source of funds', type: 'text', sql: "COALESCE(sf.name,'Not specified')", width: 24 },
       { key: 'accumulated_dep', label: 'Accum. dep. (KES)', type: 'money', sql: 'a.accumulated_dep', width: 16 },
       { key: 'nbv', label: 'NBV (KES)', type: 'money', sql: 'a.nbv', width: 16 },
       { key: 'owner_dept', label: 'Owner department', type: 'text', sql: 'ou.name', width: 28 },

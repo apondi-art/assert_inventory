@@ -79,9 +79,13 @@ export async function getAsset(db: Db, ctx: Ctx, id: string) {
   const a = await db('assets.asset as a')
     .leftJoin('core.org_unit as ou', 'ou.id', 'a.owner_unit_id')
     .leftJoin('core.org_unit as lu', 'lu.id', 'a.location_unit_id')
+    .leftJoin('core.code_value as sf', 'sf.id', 'a.source_of_funds_id')
+    .leftJoin('core.code_value as ma', 'ma.id', 'a.mode_of_acquisition_id')
+    .leftJoin('core.code_value as cn', 'cn.id', 'a.condition_id')
     .where('a.id', id)
     .modify((q) => { if (!countyWide && unitIds.length) q.whereIn('a.owner_unit_id', unitIds); })
-    .select('a.*', 'ou.name as owner_name', 'lu.name as location_name')
+    .select('a.*', 'ou.name as owner_name', 'lu.name as location_name',
+      'sf.name as source_of_funds_name', 'ma.name as mode_of_acquisition_name', 'cn.name as condition_name')
     .first();
   if (!a) throw notFound('Asset');
 
@@ -705,6 +709,7 @@ export interface CapitalisationLineInput {
   ownerUnitId?: string | null;
   amount: string;
   acquisitionDate?: string | null;
+  sourceOfFundsId?: string | null;
 }
 
 export interface CapitalisationInput {
@@ -725,6 +730,7 @@ export async function createCapitalisation(db: Db, ctx: Ctx, input: Capitalisati
     capitalisation_id: cap.id, description: l.description,
     class_code: l.classCode, owner_unit_id: l.ownerUnitId ?? null,
     amount: l.amount, acquisition_date: l.acquisitionDate ?? null,
+    source_of_funds_id: l.sourceOfFundsId ?? null,
   })));
   await audit(db, ctx, { action: 'create', objectType: 'capitalisation', objectId: cap.id, after: cap });
   return cap;
@@ -766,6 +772,7 @@ export async function postCapitalisation(trx: Trx, capId: string, ctx: Ctx): Pro
       asset_no: assetNo, class_code: line.class_code, description: line.description,
       acquisition_date: line.acquisition_date ?? cap.capitalisation_date,
       acquisition_cost: cost, accumulated_dep: 0, nbv: cost,
+      source_of_funds_id: line.source_of_funds_id ?? null,
       owner_unit_id: ownerUnitId, location_unit_id: ownerUnitId,
       lifecycle_status: 'active', tag_status: 'untagged', verification_status: 'never_verified',
       attrs: JSON.stringify({}), created_by: ctx.user.id,

@@ -90,11 +90,13 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
           <Row label="Accumulated dep." value={`KES ${money(a.accumulated_dep)}`} />
           <Row label="Net book value" value={`KES ${money(a.nbv)}`} highlight />
           <Row label="Acquisition date" value={fmt(a.acquisition_date)} />
+          <Row label="Source of funds" value={fmt(a.source_of_funds_name)} />
+          <Row label="Mode of acquisition" value={fmt(a.mode_of_acquisition_name)} />
         </Section>
         <Section title="Location">
           <Row label="Department" value={fmt(a.owner_name)} />
           <Row label="Location" value={fmt(a.location_name)} />
-          <Row label="Condition" value={fmt(a.condition_id)} />
+          <Row label="Condition" value={fmt(a.condition_name)} />
           <Row label="Last verified" value={fmt(a.last_verified_at)} />
         </Section>
       </div>
