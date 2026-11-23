@@ -2,6 +2,43 @@ import { invalidState } from '../../platform/errors.js';
 import type { DocumentHandler } from '../workflow/registry.js';
 import { registerDocumentType } from '../workflow/registry.js';
 import * as svc from './valuation.service.js';
+import { dayOf } from '../../utils/conventions.js';
+
+type Trx = Parameters<typeof svc.postRevaluation>[0];
+const kes = (v: unknown) => `KES ${Number(v ?? 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** What an approver sees for a revaluation or impairment: the asset, its value now and the proposed value. */
+async function describeRevaluation(trx: Trx, id: string) {
+  const r = await trx('valuation.revaluation').where({ id }).first();
+  if (!r) return null;
+  const lines = await trx('valuation.revaluation_line as l').join('assets.asset as a', 'a.id', 'l.asset_id').where('l.revaluation_id', id)
+    .select('a.asset_no', 'a.description', 'l.current_nbv', 'l.new_value');
+  return {
+    documentNo: r.doc_no ?? undefined,
+    details: [
+      { label: 'Valuation date', value: r.valuation_date ? dayOf(r.valuation_date) : '—' },
+      { label: 'Valuer', value: r.valuer_name ?? '—' },
+      { label: 'Basis', value: r.valuation_basis ?? '—' },
+      ...lines.flatMap((l) => {
+        const diff = Number(l.new_value) - Number(l.current_nbv);
+        return [
+          { label: 'Asset', value: `${l.asset_no ?? ''} ${l.description ?? ''}`.trim() },
+          { label: 'Value now', value: kes(l.current_nbv) },
+          { label: 'Proposed value', value: kes(l.new_value) },
+          { label: diff >= 0 ? 'Surplus' : 'Deficit', value: kes(Math.abs(diff)) },
+        ];
+      }),
+      { label: 'Notes', value: r.notes ?? '—' },
+    ],
+  };
+}
+
+/** Asset number and description, for readable titles. */
+async function assetLabel(trx: Trx, r: { asset_id?: string | null; class_code?: string | null }) {
+  if (!r.asset_id) return r.class_code ?? '';
+  const a = await trx('assets.asset').where({ id: r.asset_id }).first('asset_no', 'description');
+  return a ? `${a.asset_no ?? ''} ${a.description ?? ''}`.trim() : r.asset_id;
+}
 
 // ── RTE — Depreciation rate ───────────────────────────────────────────────────
 const rteHandler: DocumentHandler = {
@@ -20,7 +57,7 @@ const rteHandler: DocumentHandler = {
     await svc.postRate(trx, snapshot.id, p.ctx);
   },
   async onState(trx, id, state) {
-    if (['returned','rejected','cancelled'].includes(state)) await trx('valuation.rate').where({ id }).update({ state });
+    if (['in_approval', 'returned', 'rejected', 'cancelled'].includes(state)) await trx('valuation.rate').where({ id }).update({ state });
     if (state === 'posted') await trx('valuation.rate').where({ id }).update({ state: 'posted', post_error: null });
   },
 };
@@ -42,7 +79,7 @@ const depHandler: DocumentHandler = {
     await svc.postDep(trx, snapshot.id, p.ctx);
   },
   async onState(trx, id, state) {
-    if (['returned','rejected','cancelled'].includes(state)) await trx('valuation.dep_run').where({ id }).update({ state });
+    if (['in_approval', 'returned', 'rejected', 'cancelled'].includes(state)) await trx('valuation.dep_run').where({ id }).update({ state });
     if (state === 'posted') await trx('valuation.dep_run').where({ id }).update({ state: 'posted', post_error: null });
   },
 };
@@ -55,17 +92,18 @@ const rvlHandler: DocumentHandler = {
     if (!r) throw invalidState('Revaluation not found');
     return {
       documentNo: r.doc_no ?? 'RVL-DRAFT',
-      title: `Revaluation: ${r.class_code ?? r.asset_id}`,
+      title: `Revaluation: ${await assetLabel(trx, r)}`,
       initiatorId: r.created_by ?? '',
       departmentId: null,
       amount: await lineTotal(trx, id),
     };
   },
+  describe: (trx, id) => describeRevaluation(trx, id),
   async post(trx, snapshot, p) {
     await svc.postRevaluation(trx, snapshot.id, p.ctx);
   },
   async onState(trx, id, state) {
-    if (['returned','rejected','cancelled'].includes(state)) await trx('valuation.revaluation').where({ id }).update({ state });
+    if (['in_approval', 'returned', 'rejected', 'cancelled'].includes(state)) await trx('valuation.revaluation').where({ id }).update({ state });
     if (state === 'posted') await trx('valuation.revaluation').where({ id }).update({ state: 'posted', post_error: null });
   },
 };
@@ -78,17 +116,18 @@ const impHandler: DocumentHandler = {
     if (!r) throw invalidState('Impairment not found');
     return {
       documentNo: r.doc_no ?? 'IMP-DRAFT',
-      title: `Impairment: ${r.class_code ?? r.asset_id}`,
+      title: `Impairment: ${await assetLabel(trx, r)}`,
       initiatorId: r.created_by ?? '',
       departmentId: null,
       amount: await lineTotal(trx, id),
     };
   },
+  describe: (trx, id) => describeRevaluation(trx, id),
   async post(trx, snapshot, p) {
     await svc.postRevaluation(trx, snapshot.id, p.ctx);
   },
   async onState(trx, id, state) {
-    if (['returned','rejected','cancelled'].includes(state)) await trx('valuation.revaluation').where({ id }).update({ state });
+    if (['in_approval', 'returned', 'rejected', 'cancelled'].includes(state)) await trx('valuation.revaluation').where({ id }).update({ state });
     if (state === 'posted') await trx('valuation.revaluation').where({ id }).update({ state: 'posted', post_error: null });
   },
 };

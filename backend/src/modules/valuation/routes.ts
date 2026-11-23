@@ -77,8 +77,13 @@ v.get('/revaluations', {
   summary: 'Revaluations and impairments', permission: 'valuation.revaluation.create',
   query: z.object({ docType: z.string().optional(), state: z.string().optional() }),
   handler: async ({ query }) =>
-    db('valuation.revaluation').modify((q) => {
-      if (query.docType) q.where('doc_type', query.docType);
-      if (query.state) q.where('state', query.state);
-    }).orderBy('created_at', 'desc'),
+    db('valuation.revaluation as r').leftJoin('assets.asset as a', 'a.id', 'r.asset_id')
+      .leftJoin('valuation.revaluation_line as l', 'l.revaluation_id', 'r.id')
+      .modify((q) => {
+        if (query.docType) q.where('r.doc_type', query.docType);
+        if (query.state) q.where('r.state', query.state);
+      })
+      .select('r.*', 'a.asset_no', 'a.description as asset_description', 'l.current_nbv', 'l.new_value',
+        db.raw('(SELECT i.id FROM workflow.instance i WHERE i.document_type = r.doc_type AND i.document_id = r.id ORDER BY i.created_at DESC LIMIT 1) AS workflow_instance_id'))
+      .orderBy('r.created_at', 'desc'),
 });
