@@ -79,6 +79,16 @@ export function expand(abbr: string): string {
 }
 
 /**
+ * Returns the plain-language name only, with no code ("Register new asset").
+ * Falls back to the bare abbreviation if it is not registered.
+ */
+export function plainName(abbr: string): string {
+  const role = (ROLES as Record<string, { name: string }>)[abbr];
+  if (role) return role.name;
+  return ABBR[abbr] ?? abbr;
+}
+
+/**
  * Called once at app startup with the rows fetched from /core/abbreviations.
  * Merges DB entries into the live registry — DB takes precedence over static defaults.
  */
