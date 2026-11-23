@@ -72,6 +72,10 @@ export const parseDate = (dateStr: string): Date => {
   return d;
 };
 
+/** "2026-12-05 14:30 EAT": a moment as wall-clock time in Kisumu, for text people read (notifications, emails). */
+export const eatStamp = (d: Date | string): string =>
+  `${new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Nairobi', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(d))} EAT`;
+
 /** yyyy-mm-dd in UTC, for `date` columns. */
 export const toDateOnly = (d: Date | string): string => new Date(d).toISOString().slice(0, 10);
 

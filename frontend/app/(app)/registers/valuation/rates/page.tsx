@@ -13,6 +13,7 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
+import { formatDate, todayEat } from "@/lib/format";
 import { useAuth } from "@/components/providers/providers";
 import { DEPRECIABLE_CLASS_OPTIONS, ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 const METHODS = [
@@ -27,7 +28,7 @@ export default function DepRatesPage() {
   const { can } = useAuth();
   const qc = useQueryClient();
   const [openNew, setOpenNew] = useState(false);
-  const [form, setForm] = useState({ classCode: "", method: "straight_line", annualRatePct: "", usefulLifeYears: "", residualPct: "0", effectiveFrom: new Date().toISOString().slice(0, 10), notes: "" });
+  const [form, setForm] = useState({ classCode: "", method: "straight_line", annualRatePct: "", usefulLifeYears: "", residualPct: "0", effectiveFrom: todayEat(), notes: "" });
 
   const q = useQuery({
     queryKey: ["dep-rates"],
@@ -56,7 +57,7 @@ export default function DepRatesPage() {
           { key: "annual_rate_pct", label: "Annual rate %", align: "right", render: (r: any) => r.annual_rate_pct ? `${r.annual_rate_pct}%` : "—" },
           { key: "useful_life_years", label: "Useful life (years)", align: "right", render: (r: any) => r.useful_life_years ?? "—" },
           { key: "residual_pct", label: "Residual %", align: "right", render: (r: any) => `${r.residual_pct}%` },
-          { key: "effective_from", label: "Effective from" },
+          { key: "effective_from", label: "Effective from", render: (r: any) => formatDate(r.effective_from) },
           { key: "effective_to", label: "Effective to", render: (r: any) => r.effective_to ?? "Current" },
           { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },
         ]}

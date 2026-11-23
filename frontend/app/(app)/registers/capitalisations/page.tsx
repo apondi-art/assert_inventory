@@ -12,11 +12,10 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
-import { humanize } from "@/lib/format";
 import { ASSET_CLASS_OPTIONS } from "@/lib/asset-classes";
+import { formatDate, humanize } from "@/lib/format";
 
 type DeptOption = { id: string; name: string };
-
 
 export default function CapitalisationsPage() {
   const qc = useQueryClient();
@@ -81,9 +80,9 @@ export default function CapitalisationsPage() {
         columns={[
           { key: "doc_no", label: "Doc no.", render: (r: any) => r.doc_no ?? "DRAFT" },
           { key: "project_ref", label: "Project ref.", render: (r: any) => r.project_ref ?? "—" },
-          { key: "capitalisation_date", label: "Date" },
+          { key: "capitalisation_date", label: "Date", render: (r: any) => formatDate(r.capitalisation_date) },
           { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },
-          { key: "created_at", label: "Created", render: (r: any) => r.created_at?.slice(0, 10) },
+          { key: "created_at", label: "Created", render: (r: any) => formatDate(r.created_at) },
         ]}
         empty="No capitalisation documents. Use 'New capitalisation' to turn work in progress into assets."
       />

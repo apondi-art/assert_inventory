@@ -13,6 +13,7 @@ import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { AssetPicker, DepartmentPicker } from "@/components/patterns/pickers";
 import { api } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 
 export default function OwnerChangesPage() {
   const qc = useQueryClient();
@@ -62,7 +63,7 @@ export default function OwnerChangesPage() {
           { key: "to_unit_id", label: "To dept.", render: (r: any) => <span className="font-mono text-xs">{r.to_unit_id}</span> },
           { key: "reason", label: "Reason" },
           { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },
-          { key: "created_at", label: "Created", render: (r: any) => r.created_at?.slice(0, 10) },
+          { key: "created_at", label: "Created", render: (r: any) => formatDate(r.created_at) },
         ]}
         empty="No owner change requests."
       />

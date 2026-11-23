@@ -10,7 +10,7 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { plainName } from "@/lib/abbreviations";
-import { humanize } from "@/lib/format";
+import { formatDate, humanize } from "@/lib/format";
 import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 
 export default function RegistrationsPage() {
@@ -55,7 +55,7 @@ export default function RegistrationsPage() {
           { key: "class_code", label: "Class", render: (r: any) => ASSET_CLASS_LABEL[r.class_code] ?? r.class_code },
           { key: "acquisition_cost", label: "Cost (KES)", align: "right", render: (r: any) => r.acquisition_cost ? Number(r.acquisition_cost).toLocaleString("en-KE", { minimumFractionDigits: 2 }) : "—" },
           { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },
-          { key: "created_at", label: "Created", render: (r: any) => r.created_at?.slice(0, 10) },
+          { key: "created_at", label: "Created", render: (r: any) => formatDate(r.created_at) },
         ]}
         actions={(r: any) => (
           <Button size="sm" variant="ghost" onClick={() => router.push(`/registers/registrations/${r.id}`)}>View</Button>

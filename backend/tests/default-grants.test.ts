@@ -20,9 +20,13 @@ beforeEach(async () => {
   await db('iam.role_permissions').where({ permission_key: KEY }).del();
   for (const r of original) await db('iam.role_permissions').insert({ role_code: r, permission_key: KEY });
 });
+/** Leave KEY as shipped: later test files (core.test) rely on AMUO holding it. */
 afterEach(async () => {
   (GRANTS as Record<string, string[]>)[KEY] = [...original];
   await db.raw(`ALTER TABLE iam.matrix_changes DROP CONSTRAINT IF EXISTS zz_fail`);
+  await db('iam.permissions').where({ key: KEY }).update({ default_roles: [...original].sort() });
+  await db('iam.role_permissions').where({ permission_key: KEY }).del();
+  for (const r of original) await db('iam.role_permissions').insert({ role_code: r, permission_key: KEY });
 });
 
 describe('syncDefaultGrants', () => {

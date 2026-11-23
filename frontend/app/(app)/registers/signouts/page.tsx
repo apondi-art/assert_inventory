@@ -13,6 +13,7 @@ import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { AssetPicker, BorrowerPicker, CodeValuePicker } from "@/components/patterns/pickers";
 import { api } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 
 export default function SignoutsPage() {
   const qc = useQueryClient();
@@ -66,9 +67,9 @@ export default function SignoutsPage() {
           { key: "asset_no", label: "Asset", render: (r: any) => r.asset_no ? `${r.asset_no} — ${r.asset_description}` : "—" },
           { key: "borrower_name", label: "Borrower", render: (r: any) => r.borrower_name ?? "—" },
           { key: "purpose", label: "Purpose" },
-          { key: "expected_return_date", label: "Expected return" },
-          { key: "returned_at", label: "Returned at", render: (r: any) => r.returned_at ? r.returned_at.slice(0, 10) : <StatusBadge status="outstanding" /> },
-          { key: "signed_out_at", label: "Signed out", render: (r: any) => r.signed_out_at?.slice(0, 10) },
+          { key: "expected_return_date", label: "Expected return", render: (r: any) => formatDate(r.expected_return_date) },
+          { key: "returned_at", label: "Returned at", render: (r: any) => r.returned_at ? formatDate(r.returned_at) : <StatusBadge status="outstanding" /> },
+          { key: "signed_out_at", label: "Signed out", render: (r: any) => formatDate(r.signed_out_at) },
           {
             key: "actions", label: "",
             render: (r: any) => !r.returned_at ? (
