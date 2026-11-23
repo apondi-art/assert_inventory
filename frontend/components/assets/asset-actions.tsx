@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeftRight, ChevronDown, ClipboardCheck, LogOut, QrCode, ScrollText, ShieldAlert, Wrench } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, ClipboardCheck, LogOut, QrCode, Scale, ScrollText, ShieldAlert, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -13,9 +13,10 @@ import { BorrowerPicker, CodeValuePicker, DepartmentPicker } from "@/components/
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { useAuth } from "@/components/providers/providers";
+import { RevaluationDialog } from "@/components/assets/revaluation-dialog";
 import { api } from "@/lib/api";
 
-type Dlg = null | "signout" | "maintenance" | "owner" | "dispose" | "loss" | "tag" | "verify";
+type Dlg = null | "signout" | "maintenance" | "owner" | "dispose" | "loss" | "tag" | "verify" | "revalue";
 
 /**
  * Everything you can do to an asset, in one menu. Each entry opens a short form that already knows
@@ -53,6 +54,9 @@ export function AssetActions({ asset }: { asset: any }) {
       active && can("assets.signout.create") && { key: "signout" as const, label: "Sign out to a person", icon: LogOut },
       can("assets.registration.create") && { key: "maintenance" as const, label: "Log maintenance", icon: Wrench },
     ] },
+    { group: "Value", entries: [
+      active && can("valuation.revaluation.create") && { key: "revalue" as const, label: "Revalue or impair", icon: Scale },
+    ] },
     { group: "Ownership", entries: [
       active && can("assets.transfer.create") && { key: "owner" as const, label: "Change owning department", icon: ArrowLeftRight },
     ] },
@@ -82,6 +86,10 @@ export function AssetActions({ asset }: { asset: any }) {
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
+
+      {dlg === "revalue" && (
+        <RevaluationDialog open onOpenChange={(o) => !o && setDlg(null)} assetId={id} onCreated={() => router.push("/registers/valuation/revaluations")} />
+      )}
 
       <FormDialog open={dlg === "signout"} onOpenChange={(o) => !o && setDlg(null)} title="Sign out this asset" description="Record the asset going out to a borrower."
         submitLabel="Sign out" disabled={!signout.borrowerId || !signout.purpose.trim() || !signout.expectedReturnDate}
