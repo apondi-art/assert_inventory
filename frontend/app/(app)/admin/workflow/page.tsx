@@ -170,7 +170,7 @@ function WorkflowsPage() {
         onSubmit={async () => {
           const conditions: Record<string, unknown> = { ...extra };
           if (amount) conditions.amount_gte = amount;
-          if (dept) conditions.department = [dept];
+          if (dept) { conditions.department = [dept]; delete conditions.no_department; } // a department and "no department" can never both be true
           await api.post("/workflow/routes", { documentType: docType, name, conditions, steps: steps.map((s, i) => ({ name: s.name, roles: s.roles.split(",").map((r) => r.trim()).filter(Boolean), scope: s.scope, kind: s.kind, sla: s.sla, canReturn: s.canReturn, esign: s.esign, seq: i + 1 })) });
           toast.success("Saved as a new version"); qc.invalidateQueries({ queryKey: ["routes"] });
         }}>
