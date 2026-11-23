@@ -1,6 +1,7 @@
 import {
   Archive, BadgeCheck, Banknote, Building2, CalendarClock, ClipboardCheck, FileSpreadsheet, GitBranch, HardHat, Hash, KeyRound, LayoutDashboard, type LucideIcon,
   ScrollText, ShieldCheck, Table2, Tags, Upload, UserCheck, Users, Bell, Settings2, Library, Eye, ArrowLeftRight, PackageSearch, Store, FileDown,
+  Layers, LogOut, FileText, Wrench, ShieldAlert, Coins, Building, TrendingUp, HandCoins, ArrowUpRight, ArrowDownLeft, Wallet, Landmark, Clock, AlertTriangle, Shield, Gavel,
 } from "lucide-react";
 
 export interface NavItem {
@@ -24,7 +25,7 @@ export interface NavGroup {
 export type NavEntry = NavItem | NavGroup;
 export const isGroup = (e: NavEntry): e is NavGroup => "items" in e;
 
-interface TabDef { label: string; href: string; perm: string[] }
+interface TabDef { label: string; href: string; perm: string[]; icon: LucideIcon }
 
 /**
  * Laid out like the county's reporting workbook: asset registers and the forms about assets, stock,
@@ -33,39 +34,39 @@ interface TabDef { label: string; href: string; perm: string[] }
 
 /** The forms and records about assets: the workbook's movement, transfer, sign-out, lease, losses and maintenance sheets. */
 export const TRANSACTION_TABS: TabDef[] = [
-  { label: "Registrations", href: "/registers/registrations", perm: ["assets.registration.create"] },
-  { label: "Capitalisations", href: "/registers/capitalisations", perm: ["assets.registration.create"] },
-  { label: "Transfers", href: "/registers/transfers", perm: ["assets.transfer.create"] },
-  { label: "Owner changes", href: "/registers/owner-changes", perm: ["assets.transfer.create"] },
-  { label: "Sign-outs", href: "/registers/signouts", perm: ["assets.signout.create"] },
-  { label: "Leases", href: "/registers/leases", perm: ["assets.registration.create"] },
-  { label: "Maintenance", href: "/registers/maintenance-logs", perm: ["assets.registration.create"] },
-  { label: "Disposals", href: "/registers/disposals", perm: ["assets.disposal.create"] },
-  { label: "Losses", href: "/registers/losses", perm: ["assets.loss.create"] },
+  { label: "Registrations", href: "/registers/registrations", perm: ["assets.registration.create"], icon: FileSpreadsheet },
+  { label: "Capitalisations", href: "/registers/capitalisations", perm: ["assets.registration.create"], icon: Layers },
+  { label: "Transfers", href: "/registers/transfers", perm: ["assets.transfer.create"], icon: GitBranch },
+  { label: "Owner changes", href: "/registers/owner-changes", perm: ["assets.transfer.create"], icon: ArrowLeftRight },
+  { label: "Sign-outs", href: "/registers/signouts", perm: ["assets.signout.create"], icon: LogOut },
+  { label: "Leases", href: "/registers/leases", perm: ["assets.registration.create"], icon: FileText },
+  { label: "Maintenance", href: "/registers/maintenance-logs", perm: ["assets.registration.create"], icon: Wrench },
+  { label: "Disposals", href: "/registers/disposals", perm: ["assets.disposal.create"], icon: ScrollText },
+  { label: "Losses", href: "/registers/losses", perm: ["assets.loss.create"], icon: ShieldAlert },
 ];
 
 /** Depreciation runs, rates and revaluations (the workbook's revaluation schedule). */
 export const VALUATION_TABS: TabDef[] = [
-  { label: "Depreciation runs", href: "/registers/valuation/dep-runs", perm: ["valuation.depreciation.review"] },
-  { label: "Depreciation rates", href: "/registers/valuation/rates", perm: ["valuation.rate.create"] },
-  { label: "Revaluations", href: "/registers/valuation/revaluations", perm: ["valuation.revaluation.create"] },
+  { label: "Depreciation runs", href: "/registers/valuation/dep-runs", perm: ["valuation.depreciation.review"], icon: CalendarClock },
+  { label: "Depreciation rates", href: "/registers/valuation/rates", perm: ["valuation.rate.create"], icon: CalendarClock },
+  { label: "Revaluations", href: "/registers/valuation/revaluations", perm: ["valuation.revaluation.create"], icon: Table2 },
 ];
 
 /** The financial registers, then guarantees and litigation, in the order the workbook lists them. */
 export const FINANCE_TABS: TabDef[] = [
-  { label: "Cash floats", href: "/registers/finance/cash-floats", perm: ["registers.financial.view"] },
-  { label: "Bank accounts", href: "/registers/finance/bank", perm: ["registers.financial.view"] },
-  { label: "Investments", href: "/registers/finance/investments", perm: ["registers.financial.view"] },
-  { label: "Loans receivable", href: "/registers/finance/loans-receivable", perm: ["registers.financial.view"] },
-  { label: "Receivables", href: "/registers/finance/receivables", perm: ["registers.financial.view"] },
-  { label: "Imprest", href: "/registers/finance/imprest", perm: ["registers.financial.view"] },
-  { label: "Loans payable", href: "/registers/finance/loans-payable", perm: ["registers.financial.view"] },
-  { label: "Payables", href: "/registers/finance/payables", perm: ["registers.financial.view"] },
-  { label: "Pensions", href: "/registers/finance/pensions", perm: ["registers.financial.view"] },
-  { label: "Accruals", href: "/registers/finance/accruals", perm: ["registers.financial.view"] },
-  { label: "Contingent liabilities", href: "/registers/finance/contingent-liabilities", perm: ["registers.financial.view"] },
-  { label: "Guarantees", href: "/registers/legal/guarantees", perm: ["registers.legal.view"] },
-  { label: "Litigation", href: "/registers/legal/litigation", perm: ["registers.legal.view"] },
+  { label: "Cash floats", href: "/registers/finance/cash-floats", perm: ["registers.financial.view"], icon: Coins },
+  { label: "Bank accounts", href: "/registers/finance/bank", perm: ["registers.financial.view"], icon: Building },
+  { label: "Investments", href: "/registers/finance/investments", perm: ["registers.financial.view"], icon: TrendingUp },
+  { label: "Loans receivable", href: "/registers/finance/loans-receivable", perm: ["registers.financial.view"], icon: HandCoins },
+  { label: "Receivables", href: "/registers/finance/receivables", perm: ["registers.financial.view"], icon: ArrowUpRight },
+  { label: "Imprest", href: "/registers/finance/imprest", perm: ["registers.financial.view"], icon: Wallet },
+  { label: "Loans payable", href: "/registers/finance/loans-payable", perm: ["registers.financial.view"], icon: Landmark },
+  { label: "Payables", href: "/registers/finance/payables", perm: ["registers.financial.view"], icon: ArrowDownLeft },
+  { label: "Pensions", href: "/registers/finance/pensions", perm: ["registers.financial.view"], icon: UserCheck },
+  { label: "Accruals", href: "/registers/finance/accruals", perm: ["registers.financial.view"], icon: Clock },
+  { label: "Contingent liabilities", href: "/registers/finance/contingent-liabilities", perm: ["registers.financial.view"], icon: AlertTriangle },
+  { label: "Guarantees", href: "/registers/legal/guarantees", perm: ["registers.legal.view"], icon: Shield },
+  { label: "Litigation", href: "/registers/legal/litigation", perm: ["registers.legal.view"], icon: Gavel },
 ];
 
 const rest = (tabs: TabDef[]) => tabs.slice(1).map((t) => t.href);
@@ -83,7 +84,7 @@ export const NAV: NavEntry[] = [
       { label: "Valuation", href: "/registers/valuation/dep-runs", icon: CalendarClock, perm: anyPerm(VALUATION_TABS), also: rest(VALUATION_TABS) },
     ],
   },
-  { label: "Transactions", href: TRANSACTION_TABS[0]!.href, icon: ArrowLeftRight, perm: anyPerm(TRANSACTION_TABS), also: rest(TRANSACTION_TABS) },
+  { label: "Transactions", icon: ArrowLeftRight, items: TRANSACTION_TABS },
   {
     label: "Stock", icon: PackageSearch, items: [
       { label: "Stock items", href: "/registers/inventory/items", icon: PackageSearch, perm: ["inventory.item.view"] },
@@ -95,7 +96,7 @@ export const NAV: NavEntry[] = [
       { label: "Stock losses", href: "/registers/legal/stock-losses", icon: ScrollText, perm: ["registers.legal.view"] },
     ],
   },
-  { label: "Finance", href: FINANCE_TABS[0]!.href, icon: Banknote, perm: anyPerm(FINANCE_TABS), also: rest(FINANCE_TABS) },
+  { label: "Finance", icon: Banknote, items: FINANCE_TABS },
   {
     label: "Reports", icon: Table2, items: [
       { label: "Reports", href: "/reports", icon: Table2, perm: ["reporting.report.view"], also: ["/exports"], except: ["/reports/treasury-pack"] },
@@ -123,10 +124,6 @@ export const NAV: NavEntry[] = [
   },
 ];
 
-/** Every page a person can search for: menu entries plus the tabs behind them. */
-export const ALL_NAV_ITEMS: NavItem[] = [
-  ...NAV.flatMap((e) => (isGroup(e) ? e.items : [e])),
-  ...TRANSACTION_TABS.slice(1).map((t) => ({ ...t, icon: ArrowLeftRight })),
-  ...FINANCE_TABS.slice(1).map((t) => ({ ...t, icon: Banknote })),
-];
+/** Every page a person can search for. */
+export const ALL_NAV_ITEMS: NavItem[] = NAV.flatMap((e) => (isGroup(e) ? e.items : [e]));
 export const _icons = { Eye };
