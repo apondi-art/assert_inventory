@@ -1,6 +1,12 @@
 import knex, { Knex } from 'knex';
+import pg from 'pg';
 import { config } from './config.js';
 import { logger } from './logger.js';
+
+// A DATE column is a calendar day, not an instant. Returning it as 'YYYY-MM-DD' keeps it from being
+// turned into a JS Date at local midnight, which the API then serialises a day (or more) early for
+// any server east of UTC.
+pg.types.setTypeParser(pg.types.builtins.DATE, (v) => v);
 
 export type Trx = Knex.Transaction;
 export type Db = Knex | Knex.Transaction;
