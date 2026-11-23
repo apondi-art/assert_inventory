@@ -4,6 +4,7 @@ import { notFound, invalidState, badRequest, forbidden } from '../../platform/er
 import { newId } from '../../utils/conventions.js';
 import { scopeFor } from '../iam/permissions.js';
 import { audit } from '../audit/audit.service.js';
+import { scopeLeases, checkLeaseAccess } from '../assets/assets.service.js';
 
 // ── Dept-scope helpers (registers.legal.view is a dept-scoped permission) ──
 
@@ -30,6 +31,8 @@ export interface LeaseRow {
   state: string;
   lease_type: string;
   asset_id?: string;
+  owner_unit_id?: string | null;
+  owner_unit_name?: string | null;
   lessor_name?: string;
   lessee_name?: string;
   start_date: string;
@@ -169,28 +172,37 @@ export interface StockLossInput {
 }
 
 // ── Leases ─────────────────────────────────────────────────────────────────
+// Leases are scoped by assets.lease.owner_unit_id, expanded to sub-units.
 
-export async function listLeases(db: Db): Promise<LeaseRow[]> {
-  return db('assets.lease as l')
-    .select('l.*')
+const LEGAL_CREATE_PERM = 'registers.legal.create';
+
+export async function listLeases(db: Db, ctx: Ctx): Promise<LeaseRow[]> {
+  const q = db('assets.lease as l')
+    .leftJoin('core.org_unit as ou', 'ou.id', 'l.owner_unit_id')
+    .select('l.*', 'ou.name as owner_unit_name')
     .orderBy('l.end_date', 'asc');
+  await scopeLeases(db, ctx, LEGAL_PERM, q, 'l.owner_unit_id');
+  return q;
 }
 
-export async function getLease(db: Db, id: string): Promise<LeaseDetail> {
+export async function getLease(db: Db, ctx: Ctx, id: string): Promise<LeaseDetail> {
   const row = await db('assets.lease as l')
-    .select('l.*')
+    .leftJoin('core.org_unit as ou', 'ou.id', 'l.owner_unit_id')
+    .select('l.*', 'ou.name as owner_unit_name')
     .where('l.id', id)
     .first();
   if (!row) throw notFound('Lease');
+  await checkLeaseAccess(db, ctx, LEGAL_PERM, row.owner_unit_id);
   const payments = await db('legal.lease_payment')
     .where({ lease_id: id })
     .orderBy('payment_no', 'asc');
   return { ...row, payments };
 }
 
-export async function generatePaymentSchedule(db: Db, leaseId: string, userId: string): Promise<void> {
+export async function generatePaymentSchedule(db: Db, ctx: Ctx, leaseId: string): Promise<void> {
   const lease = await db('assets.lease').where({ id: leaseId }).first();
   if (!lease) throw notFound('Lease');
+  await checkLeaseAccess(db, ctx, LEGAL_CREATE_PERM, lease.owner_unit_id);
   if (!lease.annual_rent || !lease.start_date || !lease.end_date) {
     throw badRequest('Lease must have annual_rent, start_date and end_date to generate a payment schedule');
   }
@@ -200,16 +212,18 @@ export async function generatePaymentSchedule(db: Db, leaseId: string, userId: s
   // delete existing pending payments
   await db('legal.lease_payment').where({ lease_id: leaseId, state: 'pending' }).delete();
 
+  // `date` columns arrive as 'YYYY-MM-DD', which Date parses as UTC midnight. Stay in UTC throughout:
+  // local-time month arithmetic shifts every due date back a day on a host east of UTC (EAT).
   const start = new Date(lease.start_date);
   const end = new Date(lease.end_date);
 
   let paymentNo = 1;
   const rows = [];
-  let current = new Date(start.getFullYear(), start.getMonth(), 1);
+  let current = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
 
   while (current <= end) {
     // due date is last day of the month
-    const dueDate = new Date(current.getFullYear(), current.getMonth() + 1, 0);
+    const dueDate = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + 1, 0));
     const dueDateStr = dueDate.toISOString().slice(0, 10);
 
     rows.push({
@@ -219,10 +233,10 @@ export async function generatePaymentSchedule(db: Db, leaseId: string, userId: s
       due_date: dueDateStr,
       amount: monthlyPayment,
       state: 'pending',
-      created_by: userId,
+      created_by: ctx.user.id,
     });
 
-    current = new Date(current.getFullYear(), current.getMonth() + 1, 1);
+    current = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + 1, 1));
   }
 
   if (rows.length > 0) {
@@ -233,10 +247,14 @@ export async function generatePaymentSchedule(db: Db, leaseId: string, userId: s
 export async function recordLeasePayment(
   db: Db,
   ctx: Ctx,
+  leaseId: string,
   paymentId: string,
   input: { paidOn: string; paymentRef?: string | null; notes?: string | null },
 ): Promise<void> {
-  const payment = await db('legal.lease_payment').where({ id: paymentId }).first();
+  const lease = await db('assets.lease').where({ id: leaseId }).first();
+  if (!lease) throw notFound('Lease');
+  await checkLeaseAccess(db, ctx, LEGAL_CREATE_PERM, lease.owner_unit_id);
+  const payment = await db('legal.lease_payment').where({ id: paymentId, lease_id: leaseId }).first();
   if (!payment) throw notFound('Lease payment');
   if (payment.state === 'paid') throw invalidState('Payment has already been recorded as paid');
 

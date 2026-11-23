@@ -5,8 +5,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SearchableSelect } from "@/components/ui/searchable-select";
-import { useAssetOptions, useOwners } from "@/lib/hooks";
 import { SubmitDraftButton } from "@/components/assets/submit-draft";
 import { PageHeader } from "@/components/patterns/page-header";
 import { FormDialog } from "@/components/patterns/form-dialog";
@@ -14,16 +12,15 @@ import { Field } from "@/components/patterns/field";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
+import { AssetPicker, DepartmentPicker } from "@/components/patterns/pickers";
 import { api } from "@/lib/api";
 import { RecordDialog } from "@/components/patterns/record-dialog";
 import { RecordFooter } from "@/components/assets/record-footer";
-import { expand } from "@/lib/abbreviations";
+import { formatDate } from "@/lib/format";
 
 export default function OwnerChangesPage() {
   const qc = useQueryClient();
   const [sel, setSel] = useState<any>(null);
-  const assets = useAssetOptions();
-  const owners = useOwners();
   const [state, setState] = useState("");
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(false);
@@ -42,7 +39,7 @@ export default function OwnerChangesPage() {
     <>
       <PageHeader
         title="Owner changes"
-        description={`${expand("OWN")} — Requests to transfer asset ownership to another department.`}
+        description="Requests to transfer asset ownership to another department."
         actions={
           <Button onClick={() => setOpen(true)}>New request</Button>
         }
@@ -70,7 +67,7 @@ export default function OwnerChangesPage() {
           { key: "to_unit_name", label: "To dept.", render: (r: any) => r.to_unit_name ?? "—" },
           { key: "reason", label: "Reason" },
           { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },
-          { key: "created_at", label: "Created", render: (r: any) => r.created_at?.slice(0, 10) },
+          { key: "created_at", label: "Created", render: (r: any) => formatDate(r.created_at) },
         ]}
         onRowClick={setSel}
         actions={(r: any) => ["draft", "returned"].includes(r.state) ? <SubmitDraftButton type="OWN" id={r.id} queryKey={["owner-changes"]} /> : null}
@@ -95,7 +92,7 @@ export default function OwnerChangesPage() {
           { label: "Asset", value: `${sel.asset_no ?? "—"} — ${sel.asset_description ?? ""}`, wide: true },
           { label: "From department", value: sel.from_unit_name }, { label: "To department", value: sel.to_unit_name },
           { label: "Reason", value: sel.reason, wide: true }, { label: "Notes", value: sel.notes, wide: true },
-          { label: "Created", value: sel.created_at?.slice(0, 10) },
+          { label: "Created", value: formatDate(sel.created_at) },
         ] : []}
         footer={sel && <RecordFooter assetId={sel.asset_id} workflowInstanceId={sel.workflow_instance_id} submit={{ type: "OWN", id: sel.id, queryKey: ["owner-changes"], draft: ["draft", "returned"].includes(sel.state), onDone: () => setSel(null) }} />}
       />
@@ -119,10 +116,10 @@ export default function OwnerChangesPage() {
         }}
       >
         <Field label="Asset" htmlFor="own-asset" required>
-          <SearchableSelect id="own-asset" value={form.assetId} onChange={(v) => setForm({ ...form, assetId: v })} options={assets.options} placeholder="Search by asset no. or description" />
+          <AssetPicker id="own-asset" value={form.assetId} onChange={(v) => setForm({ ...form, assetId: v })} />
         </Field>
         <Field label="New owning department" htmlFor="own-unit" required>
-          <SearchableSelect id="own-unit" value={form.toUnitId} onChange={(v) => setForm({ ...form, toUnitId: v })} options={owners.data.map((o) => ({ value: o.id, label: o.name }))} placeholder="Choose a department" />
+          <DepartmentPicker id="own-unit" value={form.toUnitId} onChange={(v) => setForm({ ...form, toUnitId: v })} />
         </Field>
         <Field label="Reason" htmlFor="own-reason" required>
           <Input id="own-reason" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="Reason for ownership change" />

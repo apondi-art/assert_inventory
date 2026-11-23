@@ -245,13 +245,30 @@ a.get('/signouts', {
     assetId: z.string().uuid().optional(),
     ...pageQuery.shape,
   }),
-  handler: ({ query }) => svc.listSignOuts(db, query),
+  handler: ({ ctx, query }) => svc.listSignOuts(db, ctx, query),
+});
+
+// People search for the sign-out form: id, name, job title and department only,
+// scoped to the caller's departments, so creators need no iam.user.view.
+a.get('/signouts/borrowers', {
+  summary: 'Search people to sign an asset out to', permission: 'assets.signout.create',
+  query: z.object({
+    q: z.string().trim().max(100).optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  }),
+  handler: ({ ctx, query }) => svc.listBorrowers(db, ctx, query),
+});
+
+a.get('/signouts/borrowers/:id', {
+  summary: 'One borrower (for showing a chosen name)', permission: 'assets.signout.create',
+  params: idParam,
+  handler: ({ ctx, params }) => svc.getBorrower(db, ctx, params.id),
 });
 
 a.get('/signouts/:id', {
   summary: 'Sign-out detail', permission: 'assets.signout.create',
   params: idParam,
-  handler: ({ params }) => svc.getSignOut(db, params.id),
+  handler: ({ ctx, params }) => svc.getSignOut(db, ctx, params.id),
 });
 
 // ── routine maintenance log (RMN) ─────────────────────────────────────────────
@@ -337,6 +354,7 @@ a.post('/leases', {
   body: z.object({
     leaseType: z.enum(['in', 'out']),
     assetId: z.string().uuid().optional().nullable(),
+    ownerUnitId: z.string().uuid().optional().nullable(),
     lessorName: z.string().trim().optional().nullable(),
     lesseeName: z.string().trim().optional().nullable(),
     startDate: dateStr,
@@ -351,11 +369,11 @@ a.post('/leases', {
 a.get('/leases', {
   summary: 'Lease records', permission: 'assets.registration.create',
   query: z.object({ state: z.string().optional(), leaseType: z.string().optional(), ...pageQuery.shape }),
-  handler: ({ query }) => svc.listLeases(db, query),
+  handler: ({ ctx, query }) => svc.listLeases(db, ctx, query),
 });
 
 a.get('/leases/:id', {
   summary: 'Lease detail', permission: 'assets.registration.create',
   params: idParam,
-  handler: ({ params }) => svc.getLease(db, params.id),
+  handler: ({ ctx, params }) => svc.getLease(db, ctx, params.id),
 });

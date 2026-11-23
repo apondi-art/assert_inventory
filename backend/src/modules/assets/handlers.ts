@@ -431,7 +431,7 @@ const lseHandler: DocumentHandler = {
       documentNo: lease.doc_no ?? 'LSE-DRAFT',
       title: `Lease (${lease.lease_type}): ${lease.description}`,
       initiatorId: lease.created_by ?? '',
-      departmentId: null,
+      departmentId: lease.owner_unit_id ?? null,
       amount: String(lease.annual_rent ?? '0'),
     };
   },

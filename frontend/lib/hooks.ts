@@ -60,23 +60,3 @@ export function useRoleLabels() {
     options: (q.data ?? []).map((r) => ({ value: r.code, label: r.name })),
   };
 }
-
-/** Active assets as picker options ("asset no. — description"), so forms never ask for a raw ID. */
-export function useAssetOptions() {
-  const q = useQuery({
-    queryKey: ["asset-options"],
-    queryFn: () => api.get<{ data: { id: string; asset_no: string | null; description: string }[] }>("/assets/assets", { lifecycleStatus: "active", pageSize: 200 }),
-    staleTime: 30_000,
-  });
-  return { options: (q.data?.data ?? []).map((a) => ({ value: a.id, label: `${a.asset_no ?? "Draft"} — ${a.description}` })), isLoading: q.isLoading };
-}
-
-/** People as picker options ("name — job title"). */
-export function useUserOptions() {
-  const q = useQuery({
-    queryKey: ["user-options"],
-    queryFn: () => api.get<{ data: { id: string; full_name: string; job_title?: string | null }[] }>("/users", { status: "active", pageSize: 200 }),
-    staleTime: 60_000,
-  });
-  return { options: (q.data?.data ?? []).map((u) => ({ value: u.id, label: `${u.full_name}${u.job_title ? ` — ${u.job_title}` : ""}` })), isLoading: q.isLoading };
-}

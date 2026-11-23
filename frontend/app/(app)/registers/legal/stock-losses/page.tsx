@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
+import { StorePicker, StoreItemPicker } from "@/components/patterns/pickers";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
 
@@ -139,11 +140,11 @@ export default function StockLossesListPage() {
         }}
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Store ID" htmlFor="sl-store" required>
-            <Input id="sl-store" value={form.storeId} onChange={(e) => setForm({ ...form, storeId: e.target.value })} placeholder="Store UUID" />
+          <Field label="Store" htmlFor="sl-store" required>
+            <StorePicker id="sl-store" value={form.storeId} onChange={(v) => setForm({ ...form, storeId: v, variantId: v === form.storeId ? form.variantId : "" })} />
           </Field>
-          <Field label="Variant ID" htmlFor="sl-variant" required>
-            <Input id="sl-variant" value={form.variantId} onChange={(e) => setForm({ ...form, variantId: e.target.value })} placeholder="Item variant UUID" />
+          <Field label="Item" htmlFor="sl-variant" required>
+            <StoreItemPicker id="sl-variant" storeId={form.storeId} value={form.variantId} onChange={(v) => setForm({ ...form, variantId: v })} />
           </Field>
           <Field label="Loss date" htmlFor="sl-date">
             <Input id="sl-date" type="date" value={form.lossDate} onChange={(e) => setForm({ ...form, lossDate: e.target.value })} />

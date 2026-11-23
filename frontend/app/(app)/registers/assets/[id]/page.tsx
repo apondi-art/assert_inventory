@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 import { ClassFieldsView } from "@/components/assets/class-fields";
 import { DocumentsPanel } from "@/components/assets/documents";
@@ -101,7 +102,7 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
             <div className="mt-6 rounded-lg border p-4">
               <h3 className="mb-2 text-sm font-semibold">Latest verification</h3>
               <div className="grid gap-2 text-sm sm:grid-cols-3">
-                <Row label="Date" value={a.latestVerification.verified_at?.slice(0, 10)} />
+                <Row label="Date" value={formatDate(a.latestVerification.verified_at)} />
                 <Row label="Result" value={a.latestVerification.result} />
                 <Row label="Notes" value={fmt(a.latestVerification.notes)} />
               </div>
@@ -132,7 +133,7 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
                   <tbody>
                     {a.ledger.map((l: any) => (
                       <tr key={l.id} className="border-b last:border-0 hover:bg-muted/30">
-                        <td className="px-3 py-2 tabular-nums">{l.posted_at?.slice(0, 10)}</td>
+                        <td className="px-3 py-2 tabular-nums">{formatDate(l.posted_at)}</td>
                         <td className="px-3 py-2 capitalize">{l.event?.replace(/_/g, " ") ?? "—"}</td>
                         <td className="px-3 py-2 font-mono text-xs">{l.tx_type ?? "—"}</td>
                         <td className="px-3 py-2 font-mono text-xs">{l.tx_ref_no ?? "—"}</td>
@@ -158,7 +159,7 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
                   <tbody>
                     {maintQ.data.data.map((ml: any) => (
                       <tr key={ml.id} className="border-b last:border-0 hover:bg-muted/30">
-                        <td className="px-3 py-2 tabular-nums">{ml.maintenance_date}</td>
+                        <td className="px-3 py-2 tabular-nums">{formatDate(ml.maintenance_date)}</td>
                         <td className="px-3 py-2">{ml.description}</td>
                         <td className="px-3 py-2">{ml.contractor ?? "—"}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{ml.cost != null ? money(ml.cost) : "—"}</td>
