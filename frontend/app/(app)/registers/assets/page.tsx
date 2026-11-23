@@ -91,13 +91,11 @@ export default function AssetRegisterPage() {
           { key: "class_code", label: "Class", render: (r: any) => ASSET_CLASS_LABEL[r.class_code] ?? r.class_code },
           { key: "owner_name", label: "Department" },
           { key: "acquisition_cost", label: "Cost (KES)", align: "right", render: (r: any) => Number(r.acquisition_cost).toLocaleString("en-KE", { minimumFractionDigits: 2 }) },
-          { key: "nbv", label: `${expand("NBV")} (KES)`, align: "right", render: (r: any) => Number(r.nbv).toLocaleString("en-KE", { minimumFractionDigits: 2 }) },
+          { key: "nbv", label: "NBV (KES)", align: "right", render: (r: any) => Number(r.nbv).toLocaleString("en-KE", { minimumFractionDigits: 2 }) },
           { key: "lifecycle_status", label: "Status", render: (r: any) => <StatusBadge status={r.lifecycle_status} /> },
           { key: "tag_status", label: "Tag", render: (r: any) => <StatusBadge status={r.tag_status} /> },
         ]}
-        actions={(r: any) => (
-          <Button size="sm" variant="ghost" onClick={() => router.push(`/registers/assets/${r.id}`)}>View</Button>
-        )}
+        onRowClick={(r: any) => router.push(`/registers/assets/${r.id}`)}
         empty="No assets found."
       />
 

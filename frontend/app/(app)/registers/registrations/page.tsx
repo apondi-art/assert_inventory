@@ -57,9 +57,7 @@ export default function RegistrationsPage() {
           { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },
           { key: "created_at", label: "Created", render: (r: any) => r.created_at?.slice(0, 10) },
         ]}
-        actions={(r: any) => (
-          <Button size="sm" variant="ghost" onClick={() => router.push(`/registers/registrations/${r.id}`)}>View</Button>
-        )}
+        onRowClick={(r: any) => router.push(`/registers/registrations/${r.id}`)}
         empty="No registrations. Start one from the Asset register page."
       />
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, ChevronRight } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -110,11 +110,7 @@ export default function GrnListPage() {
             render: (r) => new Date(r.received_on).toLocaleDateString("en-KE", { day: "2-digit", month: "short", year: "numeric" }),
           },
         ]}
-        actions={(r) => (
-          <Button size="sm" variant="ghost" onClick={() => router.push(`/registers/inventory/grn/${r.id}`)}>
-            Open <ChevronRight className="size-3" />
-          </Button>
-        )}
+        onRowClick={(r) => router.push(`/registers/inventory/grn/${r.id}`)}
         empty="No GRNs yet. Click 'New GRN' when goods arrive from a supplier."
       />
 
