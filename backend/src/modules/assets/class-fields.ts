@@ -148,6 +148,24 @@ export const CLASS_FIELDS: Record<string, ClassField[]> = {
   ],
 };
 
+/**
+ * Which of the standard identification fields apply to each class, per the
+ * workbook: serial no. is for equipment, make and model also for vehicles and
+ * other infrastructure. Land, buildings, roads and the like have none of them.
+ */
+export interface StandardFieldUse { serialNo: boolean; makeModel: boolean; condition: boolean }
+const EQUIPMENT_USE: StandardFieldUse = { serialNo: true, makeModel: true, condition: true };
+const NO_IDENTITY: StandardFieldUse = { serialNo: false, makeModel: false, condition: false };
+export const CLASS_STANDARD_FIELDS: Record<string, StandardFieldUse> = {
+  LAND: NO_IDENTITY,
+  BLDG: { serialNo: false, makeModel: false, condition: true },
+  MV: { serialNo: false, makeModel: true, condition: true },
+  OFF: EQUIPMENT_USE, ICT: EQUIPMENT_USE, FURN: EQUIPMENT_USE, PM: EQUIPMENT_USE, PTA: EQUIPMENT_USE,
+  INTG: NO_IDENTITY, RAIL: NO_IDENTITY, ROAD: NO_IDENTITY,
+  INFRA: { serialNo: false, makeModel: true, condition: true },
+  BIO: NO_IDENTITY, SUBS: NO_IDENTITY, WIP: NO_IDENTITY,
+};
+
 /** Keys other modules write into `attrs` themselves. Always allowed, never validated. */
 const SYSTEM_KEYS = new Set(['source', 'assetClass']);
 

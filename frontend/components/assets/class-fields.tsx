@@ -16,11 +16,13 @@ export interface ClassField {
   unit?: string;
 }
 
-/** Extra registration fields per asset class. The server owns the list. */
+export interface StandardFieldUse { serialNo: boolean; makeModel: boolean; condition: boolean }
+
+/** Extra registration fields, and which standard fields apply, per asset class. The server owns the list. */
 export function useClassFields() {
   return useQuery({
     queryKey: ["asset-class-fields"],
-    queryFn: () => api.get<Record<string, ClassField[]>>("/assets/class-fields"),
+    queryFn: () => api.get<Record<string, { fields: ClassField[]; standard: StandardFieldUse }>>("/assets/class-fields"),
     staleTime: 600_000,
   });
 }
@@ -72,7 +74,7 @@ export function ClassFieldsView({ classCode, attrs, className }: {
   className?: string;
 }) {
   const q = useClassFields();
-  const fields = (q.data?.[classCode] ?? []).filter((f) => attrs?.[f.key] != null && attrs[f.key] !== "");
+  const fields = (q.data?.[classCode]?.fields ?? []).filter((f) => attrs?.[f.key] != null && attrs[f.key] !== "");
   if (!fields.length) return null;
   return (
     <div className={className ?? "rounded-lg border bg-card p-4"}>

@@ -49,7 +49,9 @@ export default function AssetRegisterPage() {
   });
 
   const canCreate = can("assets.registration.create");
-  const fieldsForClass = classFields.data?.[form.classCode] ?? [];
+  const fieldsForClass = classFields.data?.[form.classCode]?.fields ?? [];
+  // Until the class is chosen, show everything; afterwards only what the class uses.
+  const use = classFields.data?.[form.classCode]?.standard ?? { serialNo: true, makeModel: true, condition: true };
   const formOk = form.ownerUnitId && form.classCode && form.description.trim().length >= 2 && Number(form.acquisitionCost) >= 0 && classFieldsComplete(fieldsForClass, attrs);
   const total = q.data?.total ?? 0;
   const pageSize = 50;
@@ -129,7 +131,12 @@ export default function AssetRegisterPage() {
               options={owners.data.map((o) => ({ value: o.id, label: o.name }))} placeholder="Choose…" />
           </Field>
           <Field label="Asset class" htmlFor="a-class" required>
-            <SimpleSelect id="a-class" value={form.classCode} onChange={(v) => { setForm({ ...form, classCode: v }); setAttrs({}); }}
+            <SimpleSelect id="a-class" value={form.classCode} onChange={(v) => {
+                const u = classFields.data?.[v]?.standard;
+                // Drop values for fields the new class does not use, so they are not saved by accident.
+                setForm({ ...form, classCode: v, ...(u && !u.serialNo ? { serialNo: "" } : {}), ...(u && !u.makeModel ? { make: "", model: "" } : {}), ...(u && !u.condition ? { conditionId: "" } : {}) });
+                setAttrs({});
+              }}
               options={ASSET_CLASSES} placeholder="Choose…" />
           </Field>
           <Field label="Description" htmlFor="a-desc" required className="sm:col-span-2">
@@ -141,15 +148,21 @@ export default function AssetRegisterPage() {
           <Field label="Acquisition date" htmlFor="a-date">
             <Input id="a-date" type="date" value={form.acquisitionDate} onChange={(e) => setForm({ ...form, acquisitionDate: e.target.value })} />
           </Field>
-          <Field label="Serial / registration no." htmlFor="a-serial">
-            <Input id="a-serial" value={form.serialNo} onChange={(e) => setForm({ ...form, serialNo: e.target.value })} />
-          </Field>
-          <Field label="Make" htmlFor="a-make">
-            <Input id="a-make" value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} />
-          </Field>
-          <Field label="Model" htmlFor="a-model">
-            <Input id="a-model" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} />
-          </Field>
+          {use.serialNo && (
+            <Field label="Serial no." htmlFor="a-serial">
+              <Input id="a-serial" value={form.serialNo} onChange={(e) => setForm({ ...form, serialNo: e.target.value })} />
+            </Field>
+          )}
+          {use.makeModel && (
+            <>
+              <Field label="Make" htmlFor="a-make">
+                <Input id="a-make" value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} />
+              </Field>
+              <Field label="Model" htmlFor="a-model">
+                <Input id="a-model" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} />
+              </Field>
+            </>
+          )}
           <Field label="Source of funds" htmlFor="a-source">
             <SimpleSelect id="a-source" value={form.sourceOfFundsId} onChange={(v) => setForm({ ...form, sourceOfFundsId: v })}
               options={sources.data?.map((c) => ({ value: c.id, label: c.name })) ?? []} placeholder="Choose…" />
@@ -158,10 +171,12 @@ export default function AssetRegisterPage() {
             <SimpleSelect id="a-mode" value={form.modeOfAcquisitionId} onChange={(v) => setForm({ ...form, modeOfAcquisitionId: v })}
               options={modes.data?.map((c) => ({ value: c.id, label: c.name })) ?? []} placeholder="Choose…" />
           </Field>
-          <Field label="Condition" htmlFor="a-cond">
-            <SimpleSelect id="a-cond" value={form.conditionId} onChange={(v) => setForm({ ...form, conditionId: v })}
-              options={conditions.data?.map((c) => ({ value: c.id, label: c.name })) ?? []} placeholder="Choose…" />
-          </Field>
+          {use.condition && (
+            <Field label="Condition" htmlFor="a-cond">
+              <SimpleSelect id="a-cond" value={form.conditionId} onChange={(v) => setForm({ ...form, conditionId: v })}
+                options={conditions.data?.map((c) => ({ value: c.id, label: c.name })) ?? []} placeholder="Choose…" />
+            </Field>
+          )}
           <ClassFieldInputs fields={fieldsForClass} values={attrs} onChange={(k, v) => setAttrs((cur) => ({ ...cur, [k]: v }))} />
         </div>
         <Field label="Notes" htmlFor="a-notes">

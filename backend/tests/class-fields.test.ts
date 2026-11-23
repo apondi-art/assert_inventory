@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { db, deptId, loginAs, DEMO, prepare, ctxFor } from './helpers.js';
-import { CLASS_FIELDS, parseClassAttrs, allClassFields } from '../src/modules/assets/class-fields.js';
+import { CLASS_FIELDS, CLASS_STANDARD_FIELDS, parseClassAttrs, allClassFields } from '../src/modules/assets/class-fields.js';
 import { ASSET_CLASSES, postRegistration } from '../src/modules/assets/assets.service.js';
 
 describe('class-specific asset fields', () => {
   it('defines fields for every asset class', () => {
-    for (const c of ASSET_CLASSES) expect(CLASS_FIELDS[c], c).toBeDefined();
+    for (const c of ASSET_CLASSES) { expect(CLASS_FIELDS[c], c).toBeDefined(); expect(CLASS_STANDARD_FIELDS[c], c).toBeDefined(); }
+    expect(CLASS_STANDARD_FIELDS.LAND).toEqual({ serialNo: false, makeModel: false, condition: false });
+    expect(CLASS_STANDARD_FIELDS.ICT.serialNo).toBe(true);
     expect(CLASS_FIELDS.LAND.map((f) => f.key)).toEqual(expect.arrayContaining(['title_no', 'ownership_document', 'size_ha']));
     expect(CLASS_FIELDS.MV.map((f) => f.key)).toEqual(expect.arrayContaining(['chassis_no', 'engine_no']));
   });
@@ -48,7 +50,8 @@ describe('class-specific asset fields over the API', () => {
     const agent = await loginAs(DEMO.dasoHealth);
     const list = await agent.get('/api/v1/assets/class-fields');
     expect(list.status).toBe(200);
-    expect(list.body.LAND.find((f: any) => f.key === 'title_no').required).toBe(true);
+    expect(list.body.LAND.fields.find((f: any) => f.key === 'title_no').required).toBe(true);
+    expect(list.body.LAND.standard.serialNo).toBe(false);
 
     const base = { docType: 'REG', ownerUnitId: healthId, classCode: 'LAND', description: 'Plot behind the dispensary', acquisitionCost: '1500000.00' };
     const bad = await agent.post('/api/v1/assets/registrations').send({ ...base, attrs: { size_ha: 2 } });
