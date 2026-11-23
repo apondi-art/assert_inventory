@@ -11,8 +11,8 @@ import { Field } from "@/components/patterns/field";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
+import { AssetPicker, BorrowerPicker, CodeValuePicker } from "@/components/patterns/pickers";
 import { api } from "@/lib/api";
-import { expand } from "@/lib/abbreviations";
 import { formatDate } from "@/lib/format";
 
 export default function SignoutsPage() {
@@ -40,7 +40,7 @@ export default function SignoutsPage() {
     <>
       <PageHeader
         title="Sign-outs"
-        description={`${expand("SGO")} / ${expand("SGI")} — Equipment sign-out and return records.`}
+        description="Equipment sign-out and return records."
         actions={
           <Button onClick={() => setOpenCreate(true)}>Create sign-out</Button>
         }
@@ -64,8 +64,8 @@ export default function SignoutsPage() {
         rowKey={(r: any) => r.id}
         columns={[
           { key: "doc_no", label: "Doc no.", render: (r: any) => r.doc_no ?? "DRAFT" },
-          { key: "asset_id", label: "Asset ID", render: (r: any) => <span className="font-mono text-xs">{r.asset_id}</span> },
-          { key: "borrower_id", label: "Borrower", render: (r: any) => <span className="font-mono text-xs">{r.borrower_id}</span> },
+          { key: "asset_no", label: "Asset", render: (r: any) => r.asset_no ? `${r.asset_no} — ${r.asset_description}` : "—" },
+          { key: "borrower_name", label: "Borrower", render: (r: any) => r.borrower_name ?? "—" },
           { key: "purpose", label: "Purpose" },
           { key: "expected_return_date", label: "Expected return", render: (r: any) => formatDate(r.expected_return_date) },
           { key: "returned_at", label: "Returned at", render: (r: any) => r.returned_at ? formatDate(r.returned_at) : <StatusBadge status="outstanding" /> },
@@ -112,11 +112,11 @@ export default function SignoutsPage() {
           qc.invalidateQueries({ queryKey: ["signouts"] });
         }}
       >
-        <Field label="Asset ID" htmlFor="so-asset" required>
-          <Input id="so-asset" value={form.assetId} onChange={(e) => setForm({ ...form, assetId: e.target.value })} placeholder="Asset UUID" />
+        <Field label="Asset" htmlFor="so-asset" required>
+          <AssetPicker id="so-asset" value={form.assetId} onChange={(v) => setForm({ ...form, assetId: v })} />
         </Field>
-        <Field label="Borrower ID" htmlFor="so-borrower" required>
-          <Input id="so-borrower" value={form.borrowerId} onChange={(e) => setForm({ ...form, borrowerId: e.target.value })} placeholder="User UUID" />
+        <Field label="Borrower" htmlFor="so-borrower" required>
+          <BorrowerPicker id="so-borrower" value={form.borrowerId} onChange={(v) => setForm({ ...form, borrowerId: v })} />
         </Field>
         <Field label="Purpose" htmlFor="so-purpose" required>
           <Input id="so-purpose" value={form.purpose} onChange={(e) => setForm({ ...form, purpose: e.target.value })} placeholder="Purpose of sign-out" />
@@ -148,8 +148,8 @@ export default function SignoutsPage() {
         <Field label="Return notes" htmlFor="ret-notes">
           <Input id="ret-notes" value={returnForm.returnNotes} onChange={(e) => setReturnForm({ ...returnForm, returnNotes: e.target.value })} placeholder="Condition notes on return" />
         </Field>
-        <Field label="Condition ID (optional)" htmlFor="ret-cond">
-          <Input id="ret-cond" value={returnForm.returnedConditionId} onChange={(e) => setReturnForm({ ...returnForm, returnedConditionId: e.target.value })} placeholder="Condition code value UUID" />
+        <Field label="Condition on return" htmlFor="ret-cond">
+          <CodeValuePicker id="ret-cond" set="condition" value={returnForm.returnedConditionId} onChange={(v) => setReturnForm({ ...returnForm, returnedConditionId: v })} placeholder="Choose a condition (optional)" />
         </Field>
       </FormDialog>
     </>

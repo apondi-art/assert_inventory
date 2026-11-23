@@ -36,8 +36,8 @@ describe('Postgres date columns', () => {
       const ctx = await ctxFor(DEMO.amuo);
       const so = await createSignOut(db, ctx, { assetId, borrowerId: ctx.user.id, purpose: 'Field visit', expectedReturnDate: '2026-12-05' });
       expect(so.expected_return_date).toBe('2026-12-05');
-      expect((await getSignOut(db, so.id)).expected_return_date).toBe('2026-12-05');
-      const list = await listSignOuts(db, { assetId });
+      expect((await getSignOut(db, ctx, so.id)).expected_return_date).toBe('2026-12-05');
+      const list = await listSignOuts(db, ctx, { assetId });
       expect(list.data.map((r: { expected_return_date: string }) => r.expected_return_date)).toEqual(['2026-12-05']);
       expect(JSON.parse(JSON.stringify(so)).expected_return_date).toBe('2026-12-05');
     });

@@ -11,8 +11,8 @@ import { Field } from "@/components/patterns/field";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
+import { AssetPicker, DepartmentPicker } from "@/components/patterns/pickers";
 import { api } from "@/lib/api";
-import { expand } from "@/lib/abbreviations";
 import { formatDate } from "@/lib/format";
 
 export default function OwnerChangesPage() {
@@ -35,7 +35,7 @@ export default function OwnerChangesPage() {
     <>
       <PageHeader
         title="Owner changes"
-        description={`${expand("OWN")} — Requests to transfer asset ownership to another department.`}
+        description="Requests to transfer asset ownership to another department."
         actions={
           <Button onClick={() => setOpen(true)}>New request</Button>
         }
@@ -96,11 +96,11 @@ export default function OwnerChangesPage() {
           qc.invalidateQueries({ queryKey: ["owner-changes"] });
         }}
       >
-        <Field label="Asset ID" htmlFor="own-asset" required>
-          <Input id="own-asset" value={form.assetId} onChange={(e) => setForm({ ...form, assetId: e.target.value })} placeholder="Asset UUID" />
+        <Field label="Asset" htmlFor="own-asset" required>
+          <AssetPicker id="own-asset" value={form.assetId} onChange={(v) => setForm({ ...form, assetId: v })} />
         </Field>
-        <Field label="New owner unit ID" htmlFor="own-unit" required>
-          <Input id="own-unit" value={form.toUnitId} onChange={(e) => setForm({ ...form, toUnitId: e.target.value })} placeholder="Department UUID" />
+        <Field label="New owning department" htmlFor="own-unit" required>
+          <DepartmentPicker id="own-unit" value={form.toUnitId} onChange={(v) => setForm({ ...form, toUnitId: v })} />
         </Field>
         <Field label="Reason" htmlFor="own-reason" required>
           <Input id="own-reason" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="Reason for ownership change" />

@@ -9,8 +9,8 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
+import { AssetPicker } from "@/components/patterns/pickers";
 import { api } from "@/lib/api";
-import { expand } from "@/lib/abbreviations";
 import { formatDate } from "@/lib/format";
 
 const money = (v: unknown) =>
@@ -37,7 +37,7 @@ export default function MaintenanceLogsPage() {
     <>
       <PageHeader
         title="Maintenance log"
-        description={`${expand("RMN")} — Routine maintenance and repair history across all assets.`}
+        description="Routine maintenance and repair history across all assets."
         actions={
           <Button onClick={() => setOpen(true)}>Add entry</Button>
         }
@@ -87,8 +87,8 @@ export default function MaintenanceLogsPage() {
           qc.invalidateQueries({ queryKey: ["maintenance-logs-all"] });
         }}
       >
-        <Field label="Asset ID" htmlFor="ml-asset" required>
-          <Input id="ml-asset" value={form.assetId} onChange={(e) => setForm({ ...form, assetId: e.target.value })} placeholder="Asset UUID" />
+        <Field label="Asset" htmlFor="ml-asset" required>
+          <AssetPicker id="ml-asset" value={form.assetId} onChange={(v) => setForm({ ...form, assetId: v })} />
         </Field>
         <Field label="Maintenance date" htmlFor="ml-date" required>
           <Input id="ml-date" type="date" value={form.maintenanceDate} onChange={(e) => setForm({ ...form, maintenanceDate: e.target.value })} />

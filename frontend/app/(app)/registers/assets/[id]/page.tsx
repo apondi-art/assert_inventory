@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
+import { DepartmentPicker } from "@/components/patterns/pickers";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
@@ -234,8 +235,8 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
           qc.invalidateQueries({ queryKey: ["asset", id] });
         }}
       >
-        <Field label="New owner unit ID" htmlFor="own-unit" required>
-          <Input id="own-unit" value={ownerForm.toUnitId} onChange={(e) => setOwnerForm({ ...ownerForm, toUnitId: e.target.value })} placeholder="Department UUID" />
+        <Field label="New owning department" htmlFor="own-unit" required>
+          <DepartmentPicker id="own-unit" value={ownerForm.toUnitId} onChange={(v) => setOwnerForm({ ...ownerForm, toUnitId: v })} />
         </Field>
         <Field label="Reason" htmlFor="own-reason" required>
           <Input id="own-reason" value={ownerForm.reason} onChange={(e) => setOwnerForm({ ...ownerForm, reason: e.target.value })} placeholder="Reason for ownership change" />

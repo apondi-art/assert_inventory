@@ -8,7 +8,6 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { expand } from "@/lib/abbreviations";
 import { formatDate } from "@/lib/format";
 
 export default function DisposalsPage() {
@@ -26,7 +25,7 @@ export default function DisposalsPage() {
 
   return (
     <>
-      <PageHeader title="Disposal requests" description={`${expand("DSP")} documents: assets being taken off the register through the statutory disposal process.`} />
+      <PageHeader title="Disposal requests" description="Assets being taken off the register through the statutory disposal process." />
       <div className="mb-4">
         <SimpleSelect value={state} onChange={(v) => { setState(v); setPage(1); }}
           options={[{ value: "", label: "All states" }, ...["draft","submitted","in_approval","approved","posted","returned","rejected","cancelled"].map((s) => ({ value: s, label: s }))]}
