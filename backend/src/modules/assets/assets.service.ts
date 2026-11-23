@@ -3,8 +3,13 @@ import type { Db, Trx } from '../../platform/db.js';
 import type { Ctx } from '../../platform/context.js';
 import { AppError, ErrorCode, badRequest, conflict, forbidden, invalidState, notFound } from '../../platform/errors.js';
 import { audit } from '../audit/audit.service.js';
-import { currentOpenPeriod, nextNumber, descendantIds, owningDepartment } from '../core/core.service.js';
+import { assertCodeValue, currentOpenPeriod, nextNumber, descendantIds, owningDepartment } from '../core/core.service.js';
 import { scopeFor } from '../iam/permissions.js';
+import { parseClassAttrs } from './class-fields.js';
+
+/** The latest approval request for a document, so lists can link to it. */
+export const workflowInstanceOf = (db: Db, type: string, alias: string) =>
+  db.raw(`(SELECT i.id FROM workflow.instance i WHERE i.document_type = ? AND i.document_id = ${alias}.id ORDER BY i.created_at DESC LIMIT 1) AS workflow_instance_id`, [type]);
 
 // ── constants ────────────────────────────────────────────────────────────────
 export const ASSET_CLASSES = ['LAND','BLDG','MV','OFF','ICT','FURN','PM','PTA','INTG','RAIL','ROAD','INFRA','BIO','SUBS','WIP'] as const;
@@ -52,6 +57,50 @@ export async function checkLeaseAccess(db: Db, ctx: Ctx, permission: string, own
   const s = await unitScope(db, ctx, permission);
   if (s.countyWide) return;
   if (!ownerUnitId || !s.unitIds.includes(ownerUnitId)) throw forbidden();
+}
+
+// ── who may see or add documents ─────────────────────────────────────────────
+/** Everything the person's grants for these permissions reach: county-wide, or these departments and what sits under them. */
+async function reach(db: Db, ctx: Ctx, perms: string[]): Promise<{ countyWide: boolean; unitIds: Set<string> }> {
+  const unitIds = new Set<string>();
+  for (const perm of perms) {
+    const s = scopeFor(ctx.user, perm);
+    if (s.countyWide) return { countyWide: true, unitIds };
+    for (const id of s.departmentIds) for (const d of await descendantIds(db, id)) unitIds.add(d);
+  }
+  return { countyWide: false, unitIds };
+}
+
+const REG_VIEW_PERMS = ['assets.registration.create', 'assets.registration.approve', 'assets.registration.validate_post', 'assets.asset.view'];
+
+/** May this person list or download a registration's documents? Same department reach as the registration itself. */
+export async function mayViewRegistrationDocs(db: Db, ctx: Ctx, id: string): Promise<boolean> {
+  const r = await db('assets.registration').where({ id }).first('owner_unit_id');
+  if (!r) return false;
+  const { countyWide, unitIds } = await reach(db, ctx, REG_VIEW_PERMS);
+  return countyWide || unitIds.has(r.owner_unit_id);
+}
+
+/** Documents can be added to a registration only by someone who may create it in that department, and only while it is a draft or returned. */
+export async function mayAttachToRegistration(db: Db, ctx: Ctx, id: string): Promise<boolean> {
+  const r = await db('assets.registration').where({ id }).first('owner_unit_id', 'state');
+  if (!r || !['draft', 'returned'].includes(r.state)) return false;
+  const { countyWide, unitIds } = await reach(db, ctx, ['assets.registration.create']);
+  return countyWide || unitIds.has(r.owner_unit_id);
+}
+
+/** May this person see the asset (and so its documents)? Same test as opening the asset. */
+export async function mayViewAssetDocs(db: Db, ctx: Ctx, id: string): Promise<boolean> {
+  try { await getAsset(db, ctx, id); return true; } catch { return false; }
+}
+
+/**
+ * Documents on a posted asset (title deed, log book) change only through county-wide roles, since replacing
+ * one is a change to the asset record and a department officer's change would skip approval.
+ */
+export async function mayAttachToAsset(db: Db, ctx: Ctx, id: string): Promise<boolean> {
+  if (!scopeFor(ctx.user, 'assets.registration.create').countyWide) return false;
+  return mayViewAssetDocs(db, ctx, id);
 }
 
 // ── asset list / get ─────────────────────────────────────────────────────────
@@ -103,9 +152,13 @@ export async function getAsset(db: Db, ctx: Ctx, id: string) {
   const a = await db('assets.asset as a')
     .leftJoin('core.org_unit as ou', 'ou.id', 'a.owner_unit_id')
     .leftJoin('core.org_unit as lu', 'lu.id', 'a.location_unit_id')
+    .leftJoin('core.code_value as sf', 'sf.id', 'a.source_of_funds_id')
+    .leftJoin('core.code_value as ma', 'ma.id', 'a.mode_of_acquisition_id')
+    .leftJoin('core.code_value as cn', 'cn.id', 'a.condition_id')
     .where('a.id', id)
     .modify((q) => { if (!countyWide && unitIds.length) q.whereIn('a.owner_unit_id', unitIds); })
-    .select('a.*', 'ou.name as owner_name', 'lu.name as location_name')
+    .select('a.*', 'ou.name as owner_name', 'lu.name as location_name',
+      'sf.name as source_of_funds_name', 'ma.name as mode_of_acquisition_name', 'cn.name as condition_name')
     .first();
   if (!a) throw notFound('Asset');
 
@@ -138,8 +191,12 @@ export interface RegistrationInput {
   notes?: string | null;
 }
 
-export async function createRegistration(db: Db, ctx: Ctx, input: RegistrationInput) {
+export async function createRegistration(db: Db, ctx: Ctx, input: RegistrationInput, opts: { requireClassFields?: boolean } = {}) {
   if (!ASSET_CLASSES.includes(input.classCode as AssetClass)) throw badRequest(`Unknown asset class: ${input.classCode}`);
+  const attrs = parseClassAttrs(input.classCode, input.attrs, opts.requireClassFields ?? false);
+  await assertCodeValue(db, 'source_of_funds', input.sourceOfFundsId, 'source of funds');
+  await assertCodeValue(db, 'acquisition_mode', input.modeOfAcquisitionId, 'mode of acquisition');
+  await assertCodeValue(db, 'condition', input.conditionId, 'condition');
   const [reg] = await db('assets.registration').insert({
     doc_type: input.docType, state: 'draft',
     owner_unit_id: input.ownerUnitId, class_code: input.classCode,
@@ -148,7 +205,7 @@ export async function createRegistration(db: Db, ctx: Ctx, input: RegistrationIn
     year_of_purchase: input.yearOfPurchase ?? null, acquisition_date: input.acquisitionDate ?? null,
     commissioned_date: input.commissionedDate ?? null, source_of_funds_id: input.sourceOfFundsId ?? null,
     mode_of_acquisition_id: input.modeOfAcquisitionId ?? null, acquisition_cost: input.acquisitionCost,
-    condition_id: input.conditionId ?? null, attrs: JSON.stringify(input.attrs ?? {}),
+    condition_id: input.conditionId ?? null, attrs: JSON.stringify(attrs),
     remarks: input.remarks ?? null, notes: input.notes ?? null, created_by: ctx.user.id,
   }).returning('*');
   await audit(db, ctx, { action: 'create', objectType: 'registration', objectId: reg.id, after: reg });
@@ -208,6 +265,10 @@ export async function updateRegistration(db: Db, ctx: Ctx, id: string, patch: Pa
   const before = await db('assets.registration').where({ id }).first();
   if (!before) throw notFound('Registration');
   if (!['draft', 'returned'].includes(before.state)) throw invalidState('Only draft or returned registrations can be edited');
+  // Keep what other modules wrote (attrs.source) when the form sends only class fields.
+  const attrs = patch.attrs !== undefined
+    ? { ...(before.attrs?.source ? { source: before.attrs.source } : {}), ...parseClassAttrs(before.class_code, patch.attrs, true) }
+    : undefined;
   const n = await db('assets.registration').where({ id, row_version: patch.rowVersion }).update({
     description: patch.description?.trim() ?? before.description,
     serial_no: patch.serialNo !== undefined ? patch.serialNo : before.serial_no,
@@ -220,7 +281,7 @@ export async function updateRegistration(db: Db, ctx: Ctx, id: string, patch: Pa
     mode_of_acquisition_id: patch.modeOfAcquisitionId !== undefined ? patch.modeOfAcquisitionId : before.mode_of_acquisition_id,
     acquisition_cost: patch.acquisitionCost ?? before.acquisition_cost,
     condition_id: patch.conditionId !== undefined ? patch.conditionId : before.condition_id,
-    attrs: patch.attrs !== undefined ? JSON.stringify(patch.attrs) : before.attrs,
+    attrs: attrs !== undefined ? JSON.stringify(attrs) : before.attrs,
     remarks: patch.remarks !== undefined ? patch.remarks : before.remarks,
     notes: patch.notes !== undefined ? patch.notes : before.notes,
     updated_by: ctx.user.id, row_version: db.raw('row_version + 1'),
@@ -347,8 +408,18 @@ export async function postRegistration(trx: Trx, reg: {
     posted_at: trx.raw('now()'), posted_by: ctx.user.id,
   });
   await trx('assets.registration').where({ id: reg.id }).update({ asset_id: asset.id });
-  // Auto-create draft TAG request
-  await trx('tagging.tag_request').insert({ asset_id: asset.id, is_replacement: false, state: 'draft', created_by: ctx.user.id });
+  // Documents attached to the registration (title deed, log book…) follow the asset.
+  const copied = await trx.raw(
+    `INSERT INTO platform.attachment (owner_type, owner_id, doc_type, doc_number, issued_on, expires_on, file_id, version, uploaded_by)
+     SELECT 'asset', ?, doc_type, doc_number, issued_on, expires_on, file_id, version, uploaded_by
+       FROM platform.attachment WHERE owner_type = 'registration' AND owner_id = ? AND voided_at IS NULL
+     RETURNING id, doc_type, file_id`,
+    [asset.id, reg.id],
+  );
+  for (const row of copied.rows as { id: string; doc_type: string; file_id: string }[]) {
+    await audit(trx, ctx, { action: 'create', objectType: 'attachment', objectId: row.id, after: { ownerType: 'asset', ownerId: asset.id, docType: row.doc_type, fileId: row.file_id, copiedFromRegistration: reg.id } });
+  }
+  // A tag is requested by whoever needs it (Actions → Request a tag), not created on the approver's behalf.
   return asset.id;
 }
 
@@ -807,11 +878,13 @@ export async function createMaintenanceLog(db: Db, ctx: Ctx, input: MaintenanceL
 export async function listMaintenanceLogs(db: Db, filter: { assetId?: string; page?: number; pageSize?: number } = {}) {
   const page = filter.page ?? 1;
   const pageSize = Math.min(filter.pageSize ?? 50, 200);
-  const base = db('assets.maintenance_log').modify((q) => {
-    if (filter.assetId) q.where('asset_id', filter.assetId);
+  const base = db('assets.maintenance_log as m').modify((q) => {
+    if (filter.assetId) q.where('m.asset_id', filter.assetId);
   });
-  const [{ count }] = await base.clone().count('id as count');
-  const rows = await base.orderBy('maintenance_date', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+  const [{ count }] = await base.clone().count('m.id as count');
+  const rows = await base.clone().leftJoin('assets.asset as a', 'a.id', 'm.asset_id')
+    .select('m.*', 'a.asset_no', 'a.description as asset_description')
+    .orderBy('m.maintenance_date', 'desc').limit(pageSize).offset((page - 1) * pageSize);
   return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
 }
 
@@ -822,6 +895,7 @@ export interface CapitalisationLineInput {
   ownerUnitId?: string | null;
   amount: string;
   acquisitionDate?: string | null;
+  sourceOfFundsId?: string | null;
 }
 
 export interface CapitalisationInput {
@@ -833,6 +907,7 @@ export interface CapitalisationInput {
 
 export async function createCapitalisation(db: Db, ctx: Ctx, input: CapitalisationInput) {
   if (!input.lines.length) throw badRequest('At least one line is required');
+  for (const l of input.lines) await assertCodeValue(db, 'source_of_funds', l.sourceOfFundsId, 'source of funds');
   const [cap] = await db('assets.capitalisation').insert({
     state: 'draft', project_ref: input.projectRef ?? null,
     capitalisation_date: input.capitalisationDate, notes: input.notes ?? null,
@@ -842,6 +917,7 @@ export async function createCapitalisation(db: Db, ctx: Ctx, input: Capitalisati
     capitalisation_id: cap.id, description: l.description,
     class_code: l.classCode, owner_unit_id: l.ownerUnitId ?? null,
     amount: l.amount, acquisition_date: l.acquisitionDate ?? null,
+    source_of_funds_id: l.sourceOfFundsId ?? null,
   })));
   await audit(db, ctx, { action: 'create', objectType: 'capitalisation', objectId: cap.id, after: cap });
   return cap;
@@ -857,11 +933,11 @@ export async function getCapitalisation(db: Db, id: string) {
 export async function listCapitalisations(db: Db, filter: { state?: string; page?: number; pageSize?: number } = {}) {
   const page = filter.page ?? 1;
   const pageSize = Math.min(filter.pageSize ?? 50, 200);
-  const base = db('assets.capitalisation').modify((q) => {
-    if (filter.state) q.where('state', filter.state);
+  const base = db('assets.capitalisation as c').modify((q) => {
+    if (filter.state) q.where('c.state', filter.state);
   });
-  const [{ count }] = await base.clone().count('id as count');
-  const rows = await base.orderBy('created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+  const [{ count }] = await base.clone().count('c.id as count');
+  const rows = await base.clone().select('c.*', workflowInstanceOf(db, 'CAP', 'c')).orderBy('c.created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
   return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
 }
 
@@ -883,6 +959,7 @@ export async function postCapitalisation(trx: Trx, capId: string, ctx: Ctx): Pro
       asset_no: assetNo, class_code: line.class_code, description: line.description,
       acquisition_date: line.acquisition_date ?? cap.capitalisation_date,
       acquisition_cost: cost, accumulated_dep: 0, nbv: cost,
+      source_of_funds_id: line.source_of_funds_id ?? null,
       owner_unit_id: ownerUnitId, location_unit_id: ownerUnitId,
       lifecycle_status: 'active', tag_status: 'untagged', verification_status: 'never_verified',
       attrs: JSON.stringify({}), created_by: ctx.user.id,
@@ -893,7 +970,6 @@ export async function postCapitalisation(trx: Trx, capId: string, ctx: Ctx): Pro
       posted_at: trx.raw('now()'), posted_by: ctx.user.id,
     });
     await trx('assets.capitalisation_line').where({ id: line.id }).update({ asset_id: asset.id });
-    await trx('tagging.tag_request').insert({ asset_id: asset.id, is_replacement: false, state: 'draft', created_by: ctx.user.id });
   }
 }
 
@@ -942,12 +1018,15 @@ export async function postOwnerChange(trx: Trx, id: string, ctx: Ctx): Promise<v
 export async function listOwnerChanges(db: Db, filter: { state?: string; assetId?: string; page?: number; pageSize?: number } = {}) {
   const page = filter.page ?? 1;
   const pageSize = Math.min(filter.pageSize ?? 50, 200);
-  const base = db('assets.owner_change').modify((q) => {
-    if (filter.state) q.where('state', filter.state);
-    if (filter.assetId) q.where('asset_id', filter.assetId);
+  const base = db('assets.owner_change as o').modify((q) => {
+    if (filter.state) q.where('o.state', filter.state);
+    if (filter.assetId) q.where('o.asset_id', filter.assetId);
   });
-  const [{ count }] = await base.clone().count('id as count');
-  const rows = await base.orderBy('created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+  const [{ count }] = await base.clone().count('o.id as count');
+  const rows = await base.clone().leftJoin('assets.asset as a', 'a.id', 'o.asset_id')
+    .leftJoin('core.org_unit as fu', 'fu.id', 'o.from_unit_id').leftJoin('core.org_unit as tu', 'tu.id', 'o.to_unit_id')
+    .select('o.*', 'a.asset_no', 'a.description as asset_description', 'fu.name as from_unit_name', 'tu.name as to_unit_name', workflowInstanceOf(db, 'OWN', 'o'))
+    .orderBy('o.created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
   return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
 }
 

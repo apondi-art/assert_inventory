@@ -107,7 +107,7 @@ export const GRANTS: Record<string, R[]> = {
   'assets.disposal.statutory_approve': [PROC],
   'assets.disposal.accounting_officer_approve': [],
   'assets.loss.create': [HAMU, AMUO, DACO, DASO, MSK, DSK, CUST],
-  'assets.loss.approve': [FACC],
+  'assets.loss.approve': [DACO, FACC],
   'assets.loss.delegated_approve': [],
   'valuation.rate.create': [VAL],
   'valuation.rate.approve': [HAMU],

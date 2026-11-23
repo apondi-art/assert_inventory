@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, ChevronRight } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -82,11 +82,7 @@ export default function StocktakesPage() {
             render: (r) => new Date(r.count_date).toLocaleDateString("en-KE", { day: "2-digit", month: "short", year: "numeric" }),
           },
         ]}
-        actions={(r) => (
-          <Button size="sm" variant="ghost" onClick={() => router.push(`/registers/inventory/stocktakes/${r.id}`)}>
-            Open <ChevronRight className="size-3" />
-          </Button>
-        )}
+        onRowClick={(r) => router.push(`/registers/inventory/stocktakes/${r.id}`)}
         empty="No stock-takes yet. Open one when you are ready to do a physical count."
       />
 

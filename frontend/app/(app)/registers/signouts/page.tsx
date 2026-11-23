@@ -13,10 +13,13 @@ import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { AssetPicker, BorrowerPicker, CodeValuePicker } from "@/components/patterns/pickers";
 import { api } from "@/lib/api";
+import { RecordDialog } from "@/components/patterns/record-dialog";
+import { RecordFooter } from "@/components/assets/record-footer";
 import { formatDate } from "@/lib/format";
 
 export default function SignoutsPage() {
   const qc = useQueryClient();
+  const [sel, setSel] = useState<any>(null);
   const [returned, setReturned] = useState("");
   const [page, setPage] = useState(1);
   const [openCreate, setOpenCreate] = useState(false);
@@ -64,7 +67,7 @@ export default function SignoutsPage() {
         rowKey={(r: any) => r.id}
         columns={[
           { key: "doc_no", label: "Doc no.", render: (r: any) => r.doc_no ?? "DRAFT" },
-          { key: "asset_no", label: "Asset", render: (r: any) => r.asset_no ? `${r.asset_no} — ${r.asset_description}` : "—" },
+          { key: "asset_no", label: "Asset", render: (r: any) => (r.asset_no ? `${r.asset_no} — ${r.asset_description}` : "—") },
           { key: "borrower_name", label: "Borrower", render: (r: any) => r.borrower_name ?? "—" },
           { key: "purpose", label: "Purpose" },
           { key: "expected_return_date", label: "Expected return", render: (r: any) => formatDate(r.expected_return_date) },
@@ -79,6 +82,7 @@ export default function SignoutsPage() {
             ) : null,
           },
         ]}
+        onRowClick={setSel}
         empty="No sign-outs found."
       />
 
@@ -128,6 +132,24 @@ export default function SignoutsPage() {
           <Input id="so-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
         </Field>
       </FormDialog>
+
+      <RecordDialog
+        open={!!sel} onOpenChange={(o) => !o && setSel(null)}
+        title={sel?.doc_no ?? "Sign-out"} status={sel && <StatusBadge status={sel.returned_at ? "returned" : "outstanding"} />}
+        description="Equipment signed out to a borrower."
+        fields={sel ? [
+          { label: "Asset", value: `${sel.asset_no ?? "—"} — ${sel.asset_description ?? ""}`, wide: true },
+          { label: "Borrower", value: sel.borrower_name }, { label: "Purpose", value: sel.purpose },
+          { label: "Signed out", value: ((v?: string | null) => (v ? formatDate(v) : null))(sel.signed_out_at) }, { label: "Expected return", value: ((v?: string | null) => (v ? formatDate(v) : null))(sel.expected_return_date) },
+          { label: "Returned at", value: ((v?: string | null) => (v ? formatDate(v) : null))(sel.returned_at) }, { label: "Return notes", value: sel.return_notes, wide: true },
+          { label: "Notes", value: sel.notes, wide: true },
+        ] : []}
+        footer={sel && (
+          <RecordFooter assetId={sel.asset_id} workflowInstanceId={sel.workflow_instance_id}>
+            {!sel.returned_at && <Button size="sm" onClick={() => { setOpenReturn(sel.id); setReturnForm({ returnNotes: "", returnedConditionId: "" }); setSel(null); }}>Record return</Button>}
+          </RecordFooter>
+        )}
+      />
 
       {/* Record return dialog */}
       <FormDialog

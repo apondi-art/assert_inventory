@@ -3,6 +3,34 @@ import type { Ctx } from '../../platform/context.js';
 import { conflict, invalidState, notFound } from '../../platform/errors.js';
 import { audit } from '../audit/audit.service.js';
 import { nextNumber } from '../core/core.service.js';
+import { config } from '../../platform/config.js';
+import QRCode from 'qrcode';
+import { getAsset } from '../assets/assets.service.js';
+
+// ── QR code ───────────────────────────────────────────────────────────────────
+/**
+ * What the QR code on a label says: a link to this tag on this system. A phone camera opens it, the person
+ * signs in if they have not, and lands on the asset. (Set APP_URL to the address people actually reach.)
+ */
+export const scanUrl = (tagCode: string): string => `${config().APP_URL.replace(/\/$/, '')}/t/${encodeURIComponent(tagCode)}`;
+
+export const qrSvg = (tagCode: string): Promise<string> =>
+  QRCode.toString(scanUrl(tagCode), { type: 'svg', margin: 0, errorCorrectionLevel: 'M' });
+
+/** A tag with what the printed label shows. 404 when the tag's asset is outside the caller's departments, as for the asset itself. */
+export async function getTag(db: Db, ctx: Ctx, id: string) {
+  const t = await db('tagging.asset_tag as t').join('assets.asset as a', 'a.id', 't.asset_id').leftJoin('core.org_unit as ou', 'ou.id', 'a.owner_unit_id')
+    .where('t.id', id).first('t.id', 't.tag_code', 't.status', 't.issued_at', 't.label_format', 'a.id as asset_id', 'a.asset_no', 'a.description', 'a.class_code', 'ou.name as owner_name');
+  if (!t) throw notFound('Tag');
+  await getAsset(db, ctx, t.asset_id);
+  return { ...t, scan_url: scanUrl(t.tag_code) };
+}
+
+/** Record that a label was printed, so reprints are accountable. */
+export async function recordLabelPrinted(db: Db, ctx: Ctx, id: string) {
+  const t = await getTag(db, ctx, id);
+  await audit(db, ctx, { action: 'print', objectType: 'asset_tag', objectId: id, after: { tagCode: t.tag_code, assetNo: t.asset_no } });
+}
 
 // ── tag generation ────────────────────────────────────────────────────────────
 /** Generate a unique tag code from the asset number and issue a tag row. */
@@ -16,7 +44,7 @@ export async function issueTag(trx: Trx, assetId: string, tagRequestId: string |
   });
 
   const tagCode = await nextNumber(trx, 'TAG_CODE', { CLASS: asset.class_code });
-  const qrData = JSON.stringify({ assetNo: asset.asset_no, tagCode, id: assetId });
+  const qrData = scanUrl(tagCode);
 
   const [tag] = await trx('tagging.asset_tag').insert({
     asset_id: assetId, tag_code: tagCode, qr_data: qrData,
@@ -99,7 +127,7 @@ export async function recordVerification(db: Db, ctx: Ctx, input: VerificationIn
     notes: input.notes ?? null,
     gps_lat: input.gpsLat ?? null,
     gps_lng: input.gpsLng ?? null,
-    photo_file_ids: JSON.stringify(input.photoFileIds ?? []),
+    photo_file_ids: db.raw('?::uuid[]', [input.photoFileIds ?? []]),
   }).returning('*');
 
   // Update asset verification status

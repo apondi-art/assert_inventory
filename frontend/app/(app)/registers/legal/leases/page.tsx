@@ -1,9 +1,7 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/patterns/page-header";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api } from "@/lib/api";
@@ -93,11 +91,7 @@ export default function LeasesListPage() {
             ),
           },
         ]}
-        actions={(r) => (
-          <Button size="sm" variant="ghost" onClick={() => router.push(`/registers/legal/leases/${r.id}`)}>
-            Open <ChevronRight className="size-3" />
-          </Button>
-        )}
+        onRowClick={(r) => router.push(`/registers/legal/leases/${r.id}`)}
         empty="No leases found."
       />
     </>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, ChevronRight } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -108,11 +108,7 @@ export default function RequisitionsPage() {
               : "—",
           },
         ]}
-        actions={(r) => (
-          <Button size="sm" variant="ghost" onClick={() => router.push(`/registers/inventory/requisitions/${r.id}`)}>
-            Open <ChevronRight className="size-3" />
-          </Button>
-        )}
+        onRowClick={(r) => router.push(`/registers/inventory/requisitions/${r.id}`)}
         empty="No requisitions yet. Click 'New requisition' to request stock from a store."
       />
 

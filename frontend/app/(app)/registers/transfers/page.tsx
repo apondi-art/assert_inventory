@@ -8,9 +8,13 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { RecordDialog } from "@/components/patterns/record-dialog";
+import { RecordFooter } from "@/components/assets/record-footer";
+import { SubmitDraftButton } from "@/components/assets/submit-draft";
 import { formatDate } from "@/lib/format";
 
 export default function TransfersPage() {
+  const [sel, setSel] = useState<any>(null);
   const [state, setState] = useState("");
   const [page, setPage] = useState(1);
 
@@ -36,12 +40,14 @@ export default function TransfersPage() {
         rowKey={(r: any) => r.id}
         columns={[
           { key: "doc_no", label: "Doc no.", render: (r: any) => r.doc_no ?? "DRAFT" },
-          { key: "from_dept_id", label: "From", render: (r: any) => <span className="font-mono text-xs">{r.from_dept_id}</span> },
-          { key: "to_dept_id", label: "To", render: (r: any) => <span className="font-mono text-xs">{r.to_dept_id}</span> },
+          { key: "from_dept_name", label: "From", render: (r: any) => r.from_dept_name ?? "—" },
+          { key: "to_dept_name", label: "To", render: (r: any) => r.to_dept_name ?? "—" },
           { key: "transferred_on", label: "Transfer date", render: (r: any) => formatDate(r.transferred_on) },
           { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },
           { key: "created_at", label: "Created", render: (r: any) => formatDate(r.created_at) },
         ]}
+        actions={(r: any) => ["draft", "returned"].includes(r.state) ? <SubmitDraftButton type="TRF" id={r.id} queryKey={["transfers"]} /> : null}
+        onRowClick={setSel}
         empty="No transfers. Transfers are created from the asset register."
       />
 
@@ -54,6 +60,18 @@ export default function TransfersPage() {
           </div>
         </div>
       )}
+
+      <RecordDialog
+        open={!!sel} onOpenChange={(o) => !o && setSel(null)}
+        title={sel?.doc_no ?? "Transfer"} status={sel && <StatusBadge status={sel.state} />}
+        description="Transfer of assets between departments."
+        fields={sel ? [
+          { label: "From department", value: sel.from_dept_name }, { label: "To department", value: sel.to_dept_name },
+          { label: "Transfer date", value: ((v?: string | null) => (v ? formatDate(v) : null))(sel.transferred_on) }, { label: "Created", value: formatDate(sel.created_at) },
+          { label: "Notes", value: sel.notes, wide: true },
+        ] : []}
+        footer={sel && <RecordFooter workflowInstanceId={sel.workflow_instance_id} submit={{ type: "TRF", id: sel.id, queryKey: ["transfers"], draft: ["draft", "returned"].includes(sel.state), onDone: () => setSel(null) }} />}
+      />
     </>
   );
 }

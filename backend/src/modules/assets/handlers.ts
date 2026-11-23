@@ -6,8 +6,15 @@ import { invalidState } from '../../platform/errors.js';
 import type { DocumentHandler, DocumentSnapshot } from '../workflow/registry.js';
 import { registerDocumentType } from '../workflow/registry.js';
 import * as svc from './assets.service.js';
+import { registerAttachmentOwner } from '../files/files.service.js';
+import { CLASS_FIELDS, parseClassAttrs } from './class-fields.js';
+import { dayOf } from '../../utils/conventions.js';
+import { db } from '../../platform/db.js';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
+const kes = (v: unknown) => `KES ${Number(v ?? 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const detail = (label: string, value: unknown) => ({ label, value: value == null || value === '' ? '—' : String(value) });
+
 function regSnapshot(r: { id: string; doc_no?: string | null; owner_unit_id: string; description: string; acquisition_cost?: string | number | null; class_code: string; created_by?: string | null }, docType: string): DocumentSnapshot {
   return {
     documentNo: r.doc_no ?? `${docType}-DRAFT`,
@@ -26,7 +33,24 @@ const regHandler: DocumentHandler = {
     const r = await trx('assets.registration').where({ id }).first();
     if (!r) throw invalidState('Registration not found');
     if (!['draft', 'returned', 'submitted'].includes(r.state)) throw invalidState('This registration cannot be submitted');
+    parseClassAttrs(r.class_code, r.attrs, true); // a draft raised by a GRN must have its title no., registration no. etc. before it goes for approval
     return regSnapshot(r, 'REG');
+  },
+  async describe(trx, id) {
+    const r = await trx('assets.registration as r').leftJoin('core.org_unit as ou', 'ou.id', 'r.owner_unit_id')
+      .leftJoin('core.code_value as sf', 'sf.id', 'r.source_of_funds_id').where('r.id', id)
+      .first('r.*', 'ou.name as dept', 'sf.name as source_of_funds');
+    if (!r) return null;
+    const docs = await trx('platform.attachment').where({ owner_type: 'registration', owner_id: id }).whereNull('voided_at').count('* as n').first();
+    const extra = (CLASS_FIELDS[r.class_code] ?? []).filter((f) => r.attrs?.[f.key] != null && r.attrs[f.key] !== '').map((f) => detail(f.label, r.attrs[f.key]));
+    return {
+      documentNo: r.doc_no ?? undefined,
+      details: [
+        detail('Asset class', r.class_code), detail('Description', r.description), detail('Department', r.dept),
+        detail('Acquisition cost', kes(r.acquisition_cost)), detail('Source of funds', r.source_of_funds),
+        ...extra, detail('Documents attached', docs?.n ?? 0),
+      ],
+    };
   },
   async post(trx, snapshot, p) {
     const r = await trx('assets.registration').where({ id: snapshot.id }).first();
@@ -64,6 +88,7 @@ const tinHandler: DocumentHandler = {
   async load(trx, id) {
     const r = await trx('assets.registration').where({ id }).first();
     if (!r) throw invalidState('Registration not found');
+    parseClassAttrs(r.class_code, r.attrs, true);
     return regSnapshot(r, 'TIN');
   },
   async post(trx, snapshot, p) {
@@ -250,6 +275,19 @@ const dspHandler: DocumentHandler = {
       attrs: { assetClass: asset?.class_code },
     };
   },
+  async describe(trx, id) {
+    const d = await trx('assets.disposal as d').leftJoin('assets.asset as a', 'a.id', 'd.asset_id').where('d.id', id)
+      .first('d.*', 'a.asset_no', 'a.description as asset_description', 'a.nbv');
+    if (!d) return null;
+    return {
+      documentNo: d.doc_no ?? undefined,
+      details: [
+        detail('Asset', `${d.asset_no ?? ''} ${d.asset_description ?? ''}`.trim()), detail('Net book value', kes(d.nbv)),
+        detail('Condition assessment', d.condition_assessment), detail('Expected proceeds', d.expected_proceeds != null ? kes(d.expected_proceeds) : null),
+        detail('Planned disposal date', d.disposal_date ? dayOf(d.disposal_date) : null), detail('Notes', d.notes),
+      ],
+    };
+  },
   async post(trx, snapshot, p) {
     const d = await trx('assets.disposal').where({ id: snapshot.id }).first();
     await svc.postDisposal(trx, snapshot.id, d?.actual_proceeds ?? d?.expected_proceeds, p.ctx);
@@ -280,11 +318,24 @@ const losHandler: DocumentHandler = {
       amount: String(asset?.nbv ?? '0'),
     };
   },
+  async describe(trx, id) {
+    const l = await trx('assets.loss as l').leftJoin('assets.asset as a', 'a.id', 'l.asset_id').where('l.id', id)
+      .first('l.*', 'a.asset_no', 'a.description as asset_description', 'a.nbv');
+    if (!l) return null;
+    return {
+      documentNo: l.doc_no ?? undefined,
+      details: [
+        detail('Asset', `${l.asset_no ?? ''} ${l.asset_description ?? ''}`.trim()), detail('What happened', l.incident_type),
+        detail('Date of incident', l.incident_date ? dayOf(l.incident_date) : null), detail('Police OB / reference', l.police_ref),
+        detail('Net book value at risk', kes(l.nbv)), detail('Notes', l.notes),
+      ],
+    };
+  },
   async post(trx, snapshot, p) {
     await svc.postLoss(trx, snapshot.id, p.ctx);
   },
   async onState(trx, id, state) {
-    if (['returned','rejected','cancelled'].includes(state)) await trx('assets.loss').where({ id }).update({ state });
+    if (['in_approval', 'returned', 'rejected', 'cancelled'].includes(state)) await trx('assets.loss').where({ id }).update({ state });
     if (state === 'posted') await trx('assets.loss').where({ id }).update({ state: 'posted', post_error: null });
   },
 };
@@ -329,7 +380,7 @@ const capHandler: DocumentHandler = {
     await svc.postCapitalisation(trx, snapshot.id, p.ctx);
   },
   async onState(trx, id, state) {
-    if (['returned', 'rejected', 'cancelled'].includes(state)) await trx('assets.capitalisation').where({ id }).update({ state });
+    if (['in_approval', 'returned', 'rejected', 'cancelled'].includes(state)) await trx('assets.capitalisation').where({ id }).update({ state });
     if (state === 'posted') await trx('assets.capitalisation').where({ id }).update({ state: 'posted', post_error: null });
   },
 };
@@ -340,19 +391,34 @@ const ownHandler: DocumentHandler = {
   async load(trx, id) {
     const oc = await trx('assets.owner_change').where({ id }).first();
     if (!oc) throw invalidState('Owner change not found');
+    const asset = await trx('assets.asset').where({ id: oc.asset_id }).first('asset_no', 'description');
     return {
       documentNo: oc.doc_no ?? 'OWN-DRAFT',
-      title: `Owner change: ${oc.asset_id}`,
+      title: `Owner change: ${asset?.asset_no ?? ''} ${asset?.description ?? oc.asset_id}`.trim(),
       initiatorId: oc.created_by ?? '',
       departmentId: oc.from_unit_id ?? null,
+      receivingDepartmentId: oc.to_unit_id ?? null,
       amount: '0',
+    };
+  },
+  async describe(trx, id) {
+    const o = await trx('assets.owner_change as o').leftJoin('assets.asset as a', 'a.id', 'o.asset_id')
+      .leftJoin('core.org_unit as fu', 'fu.id', 'o.from_unit_id').leftJoin('core.org_unit as tu', 'tu.id', 'o.to_unit_id').where('o.id', id)
+      .first('o.*', 'a.asset_no', 'a.description as asset_description', 'fu.name as from_name', 'tu.name as to_name');
+    if (!o) return null;
+    return {
+      documentNo: o.doc_no ?? undefined,
+      details: [
+        detail('Asset', `${o.asset_no ?? ''} ${o.asset_description ?? ''}`.trim()), detail('From department', o.from_name),
+        detail('To department', o.to_name), detail('Reason', o.reason), detail('Notes', o.notes),
+      ],
     };
   },
   async post(trx, snapshot, p) {
     await svc.postOwnerChange(trx, snapshot.id, p.ctx);
   },
   async onState(trx, id, state) {
-    if (['returned', 'rejected', 'cancelled'].includes(state)) await trx('assets.owner_change').where({ id }).update({ state });
+    if (['in_approval', 'returned', 'rejected', 'cancelled'].includes(state)) await trx('assets.owner_change').where({ id }).update({ state });
     if (state === 'posted') await trx('assets.owner_change').where({ id }).update({ state: 'posted', post_error: null });
   },
 };
@@ -382,6 +448,17 @@ const lseHandler: DocumentHandler = {
 
 /** Call once at application startup. */
 export function registerAssetHandlers(): void {
+  // Who may see and add documents on a registration or an asset. Without these the
+  // files module treats the owner type as county-level only, and a department asset
+  // officer could not attach a title deed to their own registration.
+  registerAttachmentOwner('registration', {
+    canView: (ctx, id) => svc.mayViewRegistrationDocs(db, ctx, id),
+    canAttach: (ctx, id) => svc.mayAttachToRegistration(db, ctx, id),
+  });
+  registerAttachmentOwner('asset', {
+    canView: (ctx, id) => svc.mayViewAssetDocs(db, ctx, id),
+    canAttach: (ctx, id) => svc.mayAttachToAsset(db, ctx, id),
+  });
   for (const h of [regHandler, opnHandler, tinHandler, amdHandler, rclHandler, mntHandler, fndHandler, revHandler, movHandler, trfHandler, custodyHandler('ASG', 'Assign asset to custodian'), custodyHandler('HOV', 'Hand over assets on staff exit'), dspHandler, losHandler, capHandler, ownHandler, lseHandler]) {
     registerDocumentType(h);
   }

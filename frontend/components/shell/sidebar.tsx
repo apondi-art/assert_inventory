@@ -4,7 +4,7 @@ import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { NAV_GROUPS, NAV_MAIN, type NavItem } from "@/lib/nav";
+import { isGroup, NAV, type NavEntry, type NavGroup, type NavItem } from "@/lib/nav";
 import { useAuth } from "@/components/providers/providers";
 import { cn } from "@/lib/utils";
 
@@ -37,8 +37,8 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
     if (i.except?.some((e) => matches(pathname, e))) return false;
     return matches(pathname, i.href) || !!i.also?.some((a) => matches(pathname, a));
   };
-  const main = NAV_MAIN.filter(visible);
-  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length);
+  // Keep the order of NAV; drop what the person may not see, and groups left empty.
+  const entries: NavEntry[] = NAV.map((e) => (isGroup(e) ? { ...e, items: e.items.filter(visible) } : e)).filter((e) => (isGroup(e) ? e.items.length > 0 : visible(e)));
   const [manual, setManual] = useState<Record<string, boolean>>({});
 
   return (
@@ -51,12 +51,10 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         </span>
       </Link>
       <nav aria-label="Main" className="flex-1 overflow-y-auto overscroll-contain px-3 py-4">
-        <ul className="grid gap-0.5">
-          {main.map((i) => <li key={i.href}><NavLink item={i} active={isActive(i)} onNavigate={onNavigate} /></li>)}
-        </ul>
-        <div className="my-4 h-px bg-sidebar-border" />
         <ul className="grid gap-1">
-          {groups.map((g) => {
+          {entries.map((e) => {
+            if (!isGroup(e)) return <li key={e.href}><NavLink item={e} active={isActive(e)} onNavigate={onNavigate} /></li>;
+            const g: NavGroup = e;
             const hasActive = g.items.some(isActive);
             const open = manual[g.label] ?? hasActive;
             return (
@@ -73,7 +71,14 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                 </button>
                 {open && (
                   <ul className="ml-[22px] mt-0.5 grid gap-0.5 border-l border-sidebar-border pl-2">
-                    {g.items.map((i) => <li key={i.href}><NavLink item={i} active={isActive(i)} onNavigate={onNavigate} /></li>)}
+                    {g.items.map((i, n) => (
+                      <li key={i.href}>
+                        {i.section && i.section !== g.items[n - 1]?.section && (
+                          <div className={cn("px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-sidebar-muted", n > 0 && "pt-3")}>{i.section}</div>
+                        )}
+                        <NavLink item={i} active={isActive(i)} onNavigate={onNavigate} />
+                      </li>
+                    ))}
                   </ul>
                 )}
               </li>

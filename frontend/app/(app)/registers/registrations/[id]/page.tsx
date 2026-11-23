@@ -1,7 +1,7 @@
 "use client";
 
-import { use, useRef, useState } from "react";
-import { ArrowLeft, Send, Undo2, Paperclip, ExternalLink, Info } from "lucide-react";
+import { use, useState } from "react";
+import { ArrowLeft, Send, Undo2, ExternalLink, Info } from "lucide-react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -10,6 +10,8 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ClassFieldsView } from "@/components/assets/class-fields";
+import { DocumentsPanel } from "@/components/assets/documents";
 import { api, errorMessage } from "@/lib/api";
 import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 
@@ -40,16 +42,10 @@ export default function RegistrationDetailPage({ params }: { params: Promise<{ i
   const { id } = use(params);
   const qc = useQueryClient();
   const [dialog, setDialog] = useState<null | "submit" | "withdraw">(null);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const q = useQuery({
     queryKey: ["registration", id],
     queryFn: () => api.get<any>(`/assets/registrations/${id}`),
-  });
-
-  const attachmentsQ = useQuery({
-    queryKey: ["attachments", "registration", id],
-    queryFn: () => api.get<any[]>(`/attachments`, { ownerType: "registration", ownerId: id }),
   });
 
   const submit = useMutation({
@@ -68,23 +64,6 @@ export default function RegistrationDetailPage({ params }: { params: Promise<{ i
       toast.success("Recalled to draft");
       qc.invalidateQueries({ queryKey: ["registration", id] });
       qc.invalidateQueries({ queryKey: ["registrations"] });
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-
-  const uploadAttachment = useMutation({
-    mutationFn: async (file: File) => {
-      const form = new FormData();
-      form.append("file", file);
-      const uploaded = await api.upload<{ id: string }>("/files", form);
-      await api.post("/attachments", {
-        ownerType: "registration", ownerId: id,
-        docType: "supporting", fileId: uploaded.id,
-      });
-    },
-    onSuccess: () => {
-      toast.success("Document attached");
-      qc.invalidateQueries({ queryKey: ["attachments", "registration", id] });
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -160,10 +139,10 @@ export default function RegistrationDetailPage({ params }: { params: Promise<{ i
           <Row label="Document type" value={r.doc_type} />
           <Row label="Asset class" value={ASSET_CLASS_LABEL[r.class_code] ?? r.class_code} />
           <Row label="Description" value={fmt(r.description)} />
-          <Row label="Serial / reg. no." value={fmt(r.serial_no)} />
-          <Row label="Make" value={fmt(r.make)} />
-          <Row label="Model" value={fmt(r.model)} />
-          <Row label="Year" value={fmt(r.year_of_purchase)} />
+          {r.serial_no && <Row label="Serial no." value={r.serial_no} />}
+          {r.make && <Row label="Make" value={r.make} />}
+          {r.model && <Row label="Model" value={r.model} />}
+          {r.year_of_purchase && <Row label="Year of purchase" value={String(r.year_of_purchase)} />}
         </div>
 
         <div className="rounded-xl border bg-card p-5">
@@ -175,60 +154,9 @@ export default function RegistrationDetailPage({ params }: { params: Promise<{ i
         </div>
       </div>
 
-      {/* Attachments */}
-      <div className="mt-6 rounded-xl border bg-card p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-semibold">Supporting documents</h3>
-          {isEditable && (
-            <>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,.xlsx,.docx"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) uploadAttachment.mutate(file);
-                  e.target.value = "";
-                }}
-              />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => fileRef.current?.click()}
-                disabled={uploadAttachment.isPending}
-              >
-                <Paperclip className="size-3.5" />
-                {uploadAttachment.isPending ? "Uploading…" : "Attach document"}
-              </Button>
-            </>
-          )}
-        </div>
+      <ClassFieldsView classCode={r.class_code} attrs={r.attrs} className="mt-6 rounded-xl border bg-card p-5" />
 
-        {attachmentsQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-        {!attachmentsQ.isLoading && (!attachmentsQ.data || attachmentsQ.data.length === 0) && (
-          <p className="text-sm text-muted-foreground">
-            {isEditable ? "No documents attached. Attach LPO, invoice, or other supporting documents before submitting." : "No documents attached."}
-          </p>
-        )}
-        {attachmentsQ.data && attachmentsQ.data.length > 0 && (
-          <ul className="divide-y text-sm">
-            {attachmentsQ.data.map((att: any) => (
-              <li key={att.id} className="flex items-center justify-between py-2">
-                <span className="text-muted-foreground">{att.file_name ?? att.doc_type}</span>
-                <a
-                  href={`/api/v1/files/${att.file_id}/download`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-primary hover:underline"
-                >
-                  Download
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <DocumentsPanel ownerType="registration" ownerId={id} classCode={r.class_code} canAttach={isEditable} className="mt-6 rounded-xl border bg-card p-5" />
 
       {r.workflow_instance_id && !isPending && (
         <div className="mt-4">

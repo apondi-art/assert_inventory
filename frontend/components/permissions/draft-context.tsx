@@ -61,7 +61,7 @@ export function PermissionDraftProvider({ children }: { children: React.ReactNod
   return (
     <DraftContext.Provider value={value}>
       {children}
-      <FormDialog wide open={review} onOpenChange={setReview} title={`Send ${pending.length} change${pending.length === 1 ? "" : "s"} for review`} description="A different Head of AMU or AMU Officer must approve before anything changes." submitLabel="Send for review" disabled={reason.trim().length < 5 || pending.length === 0} onSubmit={() => propose.mutateAsync()}>
+      <FormDialog open={review} onOpenChange={setReview} title={`Send ${pending.length} change${pending.length === 1 ? "" : "s"} for review`} description="A different Head of AMU or AMU Officer must approve before anything changes." submitLabel="Send for review" disabled={reason.trim().length < 5 || pending.length === 0} onSubmit={() => propose.mutateAsync()}>
         <ul className="grid max-h-56 gap-1.5 overflow-y-auto text-sm">
           {pending.map((c) => (
             <li key={c.role + c.permissionKey} className={cn("rounded-md px-2.5 py-1.5", c.grant ? "bg-success-soft text-success-soft-foreground" : "bg-danger-soft text-danger-soft-foreground")}>

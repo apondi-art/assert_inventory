@@ -90,7 +90,7 @@ export default function ImportBatchPage() {
       {b.status === "validated" && totals.error > 0 && <p className="mt-3 text-sm text-muted-foreground">{totals.error} row(s) have errors. Download the error report, fix the rows in the file and upload it again — or fix the mapping and re-run the check.</p>}
       {b.status === "committed" && <p className="mt-3 text-sm text-success">Saved. The records are drafts and now follow their normal approval route.</p>}
 
-      <FormDialog wide open={!!mapSheet} onOpenChange={(o) => !o && setMapSheet(null)} title={`Map “${mapSheet?.name.trim()}”`} description="Match each column of the file to a field. Unmatched columns are ignored." submitLabel="Save mapping"
+      <FormDialog open={!!mapSheet} onOpenChange={(o) => !o && setMapSheet(null)} title={`Map “${mapSheet?.name.trim()}”`} description="Match each column of the file to a field. Unmatched columns are ignored." submitLabel="Save mapping"
         onSubmit={async () => { await api.patch(`/imports/${id}/sheets/${mapSheet!.id}`, { registerCode: reg || null, mapping, skipped: skip }); toast.success("Mapping saved — run the check again"); refresh(); }}>
         <div className="grid items-end gap-4 sm:grid-cols-[1fr_auto]">
           <div className="grid gap-1.5"><span className="text-sm font-medium">Register</span><SimpleSelect value={reg} onChange={async (v) => { setReg(v); const r = regs.data?.find((x) => x.register === v); const auto: Record<string, string | null> = {}; mapSheet?.headers.forEach((h) => { const n = h.toLowerCase().replace(/[^a-z0-9]/g, ""); auto[h] = r?.columns.find((c: any) => c.label.toLowerCase().replace(/[^a-z0-9]/g, "") === n || c.key.replace(/_/g, "") === n)?.key ?? null; }); setMapping(auto); }} options={regOpts} placeholder="Which register is this?" /></div>
@@ -105,7 +105,7 @@ export default function ImportBatchPage() {
           </div>
         )}
       </FormDialog>
-      <FormDialog wide open={!!issuesFor} onOpenChange={(o) => !o && setIssuesFor(null)} title={`Problems in “${issuesFor?.name.trim()}”`} submitLabel="Close" onSubmit={async () => undefined}>
+      <FormDialog open={!!issuesFor} onOpenChange={(o) => !o && setIssuesFor(null)} title={`Problems in “${issuesFor?.name.trim()}”`} submitLabel="Close" onSubmit={async () => undefined}>
         <ul className="grid max-h-96 gap-1.5 overflow-y-auto text-sm">
           {issues.data?.data.map((i: any, k: number) => <li key={k} className="rounded-md bg-muted/50 px-3 py-1.5"><span className="font-medium">Row {i.row || "—"}{i.column ? `, ${i.column}` : ""}:</span> {i.message}</li>)}
           {issues.data?.total > 100 && <li className="px-3 text-muted-foreground">…and {issues.data.total - 100} more. Download the Excel error report for the full list.</li>}

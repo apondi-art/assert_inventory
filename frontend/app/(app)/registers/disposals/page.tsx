@@ -8,9 +8,13 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { RecordDialog } from "@/components/patterns/record-dialog";
+import { RecordFooter } from "@/components/assets/record-footer";
+import { SubmitDraftButton } from "@/components/assets/submit-draft";
 import { formatDate } from "@/lib/format";
 
 export default function DisposalsPage() {
+  const [sel, setSel] = useState<any>(null);
   const [state, setState] = useState("");
   const [page, setPage] = useState(1);
 
@@ -36,13 +40,15 @@ export default function DisposalsPage() {
         rowKey={(r: any) => r.id}
         columns={[
           { key: "doc_no", label: "Doc no.", render: (r: any) => r.doc_no ?? "DRAFT" },
-          { key: "asset_id", label: "Asset ID", render: (r: any) => <span className="font-mono text-xs">{r.asset_id}</span> },
+          { key: "asset_no", label: "Asset", render: (r: any) => `${r.asset_no ?? "—"} — ${r.asset_description ?? ""}` },
           { key: "expected_proceeds", label: "Expected proceeds (KES)", align: "right", render: (r: any) => r.expected_proceeds ? Number(r.expected_proceeds).toLocaleString("en-KE", { minimumFractionDigits: 2 }) : "—" },
           { key: "actual_proceeds", label: "Actual proceeds (KES)", align: "right", render: (r: any) => r.actual_proceeds ? Number(r.actual_proceeds).toLocaleString("en-KE", { minimumFractionDigits: 2 }) : "—" },
           { key: "gain_loss", label: "Gain / (loss)", align: "right", render: (r: any) => r.gain_loss != null ? <span className={Number(r.gain_loss) < 0 ? "text-destructive" : "text-green-600"}>{Number(r.gain_loss).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</span> : "—" },
           { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },
           { key: "created_at", label: "Created", render: (r: any) => formatDate(r.created_at) },
         ]}
+        onRowClick={setSel}
+        actions={(r: any) => ["draft", "returned"].includes(r.state) ? <SubmitDraftButton type="DSP" id={r.id} queryKey={["disposals"]} /> : null}
         empty="No disposal requests. Disposal requests are created from an asset's detail page."
       />
 
@@ -55,6 +61,20 @@ export default function DisposalsPage() {
           </div>
         </div>
       )}
+
+      <RecordDialog
+        open={!!sel} onOpenChange={(o) => !o && setSel(null)}
+        title={sel?.doc_no ?? "Disposal"} status={sel && <StatusBadge status={sel.state} />}
+        description="Request to dispose of an asset."
+        fields={sel ? [
+          { label: "Asset", value: `${sel.asset_no ?? "—"} — ${sel.asset_description ?? ""}`, wide: true },
+          { label: "Condition assessment", value: sel.condition_assessment, wide: true },
+          { label: "Expected proceeds (KES)", value: ((v: unknown) => (v != null && v !== "" ? Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 }) : null))(sel.expected_proceeds) }, { label: "Actual proceeds (KES)", value: ((v: unknown) => (v != null && v !== "" ? Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 }) : null))(sel.actual_proceeds) },
+          { label: "Gain / (loss) (KES)", value: ((v: unknown) => (v != null && v !== "" ? Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 }) : null))(sel.gain_loss) }, { label: "Planned disposal date", value: ((v?: string | null) => (v ? formatDate(v) : null))(sel.disposal_date) },
+          { label: "Notes", value: sel.notes, wide: true }, { label: "Created", value: formatDate(sel.created_at) },
+        ] : []}
+        footer={sel && <RecordFooter assetId={sel.asset_id} workflowInstanceId={sel.workflow_instance_id} submit={{ type: "DSP", id: sel.id, queryKey: ["disposals"], draft: ["draft", "returned"].includes(sel.state), onDone: () => setSel(null) }} />}
+      />
     </>
   );
 }
