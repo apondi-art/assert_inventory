@@ -174,6 +174,10 @@ export async function seedReference(db: Db): Promise<void> {
     await db('workflow.document_type').insert({ code: d.code, name: d.name, module: d.module, permission_prefix: d.prefix, ...proc }).onConflict('code').merge({ name: d.name, module: d.module, permission_prefix: d.prefix, ...proc });
     const has = await db('workflow.route').where({ document_type: d.code }).first('id');
     if (!has && d.steps.length) await saveRoute(db, null, { documentType: d.code, name: `${d.name} — default`, steps: d.steps });
+    for (const v of d.variants ?? []) {
+      const name = `${d.name} — ${v.name}`;
+      if (!(await db('workflow.route').where({ document_type: d.code, name }).first('id'))) await saveRoute(db, null, { documentType: d.code, name, conditions: v.conditions, steps: v.steps });
+    }
   }
 
   // abbreviations — seed once, never overwrite manual edits

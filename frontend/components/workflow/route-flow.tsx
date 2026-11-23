@@ -20,6 +20,7 @@ const SCOPE: Record<string, string> = {
   initiator_department: "from the department that started it",
   receiving_department: "from the receiving department",
   county: "county level",
+  role_only: "wherever they work",
   named_user: "a named officer",
 };
 
