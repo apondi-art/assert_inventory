@@ -24,7 +24,7 @@ w.get('/submissions', {
 w.get('/instances/:id', {
   summary: 'An approval with its steps and timeline', permission: 'workflow.queue.view', params: idParam,
   handler: async ({ ctx, params }) => {
-    const i = await engine.getInstance(db, params.id);
+    const i = await engine.getInstance(db, params.id, { withDocument: true });
     const involved = i.initiatorId === ctx.user.id || i.timeline.some((t) => t.userId === ctx.user.id) || i.steps.some((s) => s.eligible.some((e) => e.id === ctx.user.id));
     if (!involved && !can(ctx.user, 'workflow.route.view') && !can(ctx.user, 'audit.event.view_all')) throw forbidden();
     return i;

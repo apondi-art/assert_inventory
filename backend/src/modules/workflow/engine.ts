@@ -284,7 +284,8 @@ async function postInstance(db: Db, ctx: Ctx, inst: Record<string, any>, lastPen
     return;
   }
   // The module usually assigns the real number while posting: keep the approval record in step with it.
-  const described = await h?.describe?.(db as never, inst.document_id).catch(() => null);
+  // in a savepoint: a database error inside describe() must not abort the approval transaction
+  const described = h?.describe ? await (db as any).transaction((sp: Db) => h.describe!(sp as never, inst.document_id)).catch(() => null) : null;
   if (described?.documentNo && described.documentNo !== inst.document_no) {
     await db('workflow.instance').where({ id: inst.id }).update({ document_no: described.documentNo });
     inst = { ...inst, document_no: described.documentNo };
@@ -347,7 +348,8 @@ export async function resolveException(db: Db, ctx: Ctx, instanceId: string, use
 }
 
 // ── reads ───────────────────────────────────────────────────────────────────
-export async function getInstance(db: Db, id: string) {
+/** `withDocument`: also build the document summary and type name (the approval detail screen); lists and action results skip that cost. */
+export async function getInstance(db: Db, id: string, opts: { withDocument?: boolean } = {}) {
   const inst = await db('workflow.instance as i').join('workflow.route as r', 'r.id', 'i.route_id').join('iam.users as u', 'u.id', 'i.initiator_id')
     .where('i.id', id).first('i.*', 'r.name as route_name', 'u.full_name as initiator_name');
   if (!inst) throw notFound('Approval');
@@ -358,10 +360,12 @@ export async function getInstance(db: Db, id: string) {
   const eligibleIds = [...new Set(pending.flatMap((p) => p.eligible_user_ids as string[]))];
   const eligible = eligibleIds.length ? await db('iam.users').whereIn('id', eligibleIds).select('id', 'full_name') : [];
   const nameById = new Map(eligible.map((e) => [e.id as string, e.full_name as string]));
-  const document = (await getHandler(inst.document_type)?.describe?.(db as never, inst.document_id).catch(() => null)) ?? null;
+  const describe = opts.withDocument ? getHandler(inst.document_type)?.describe : undefined;
+  // a savepoint, so a failing describe() cannot abort the caller's transaction
+  const document = describe ? ((await (db as any).transaction((sp: Db) => describe(sp as never, inst.document_id)).catch(() => null)) ?? null) : null;
   return {
     id: inst.id, documentType: inst.document_type, documentId: inst.document_id, documentNo: document?.documentNo ?? inst.document_no, title: inst.title, state: inst.state,
-    documentTypeName: await typeName(db, inst.document_type),
+    documentTypeName: opts.withDocument ? await typeName(db, inst.document_type) : undefined,
     document: document ? { details: document.details ?? [], lines: document.lines ?? null } : null,
     routeName: inst.route_name, routeVersion: inst.route_version, currentSeq: inst.current_seq, initiatorId: inst.initiator_id, initiatorName: inst.initiator_name,
     departmentId: inst.department_id, amount: inst.amount, postError: inst.post_error, startedAt: inst.started_at, finishedAt: inst.finished_at, slaPaused: !!inst.sla_paused_at,

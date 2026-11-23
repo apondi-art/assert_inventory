@@ -1,4 +1,5 @@
 import type { Trx } from '../../platform/db.js';
+import { dayOf } from '../../utils/conventions.js';
 import { invalidState } from '../../platform/errors.js';
 import type { DocumentHandler } from '../workflow/registry.js';
 import { registerDocumentType } from '../workflow/registry.js';
@@ -41,8 +42,8 @@ const wopHandler: DocumentHandler = {
         { label: 'Project', value: p.name }, { label: 'Type', value: p.project_type ?? '—' }, { label: 'Department', value: p.dept ?? '—' },
         { label: 'Contractor', value: p.contractor_name ?? '—' }, { label: 'Contract reference', value: p.contract_ref ?? '—' },
         { label: 'Contract amount (KES)', value: Number(p.contract_amount ?? 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
-        { label: 'Start', value: p.start_date ? new Date(p.start_date).toISOString().slice(0, 10) : '—' },
-        { label: 'Expected completion', value: p.expected_completion_date ? new Date(p.expected_completion_date).toISOString().slice(0, 10) : '—' },
+        { label: 'Start', value: dayOf(p.start_date) },
+        { label: 'Expected completion', value: dayOf(p.expected_completion_date) },
       ],
     };
   },
