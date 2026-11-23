@@ -12,6 +12,7 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 
 const money = (v: unknown) =>
   v == null ? "—" : Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 });
@@ -91,7 +92,7 @@ export default function LeasesPage() {
           { key: "asset_id", label: "Asset ID", render: (r: any) => r.asset_id ? <span className="font-mono text-xs">{r.asset_id}</span> : "—" },
           { key: "lessor_name", label: "Lessor", render: (r: any) => r.lessor_name ?? "—" },
           { key: "lessee_name", label: "Lessee", render: (r: any) => r.lessee_name ?? "—" },
-          { key: "start_date", label: "Start" },
+          { key: "start_date", label: "Start", render: (r: any) => formatDate(r.start_date) },
           { key: "end_date", label: "End", render: (r: any) => r.end_date ?? "—" },
           { key: "annual_rent", label: "Annual rent (KES)", align: "right", render: (r: any) => money(r.annual_rent) },
           { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },

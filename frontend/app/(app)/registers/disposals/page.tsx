@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 
 export default function DisposalsPage() {
   const [state, setState] = useState("");
@@ -40,7 +41,7 @@ export default function DisposalsPage() {
           { key: "actual_proceeds", label: "Actual proceeds (KES)", align: "right", render: (r: any) => r.actual_proceeds ? Number(r.actual_proceeds).toLocaleString("en-KE", { minimumFractionDigits: 2 }) : "—" },
           { key: "gain_loss", label: "Gain / (loss)", align: "right", render: (r: any) => r.gain_loss != null ? <span className={Number(r.gain_loss) < 0 ? "text-destructive" : "text-green-600"}>{Number(r.gain_loss).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</span> : "—" },
           { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },
-          { key: "created_at", label: "Created", render: (r: any) => r.created_at?.slice(0, 10) },
+          { key: "created_at", label: "Created", render: (r: any) => formatDate(r.created_at) },
         ]}
         empty="No disposal requests. Disposal requests are created from an asset's detail page."
       />

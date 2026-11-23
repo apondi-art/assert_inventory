@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 
 export default function TransfersPage() {
   const [state, setState] = useState("");
@@ -37,9 +38,9 @@ export default function TransfersPage() {
           { key: "doc_no", label: "Doc no.", render: (r: any) => r.doc_no ?? "DRAFT" },
           { key: "from_dept_id", label: "From", render: (r: any) => <span className="font-mono text-xs">{r.from_dept_id}</span> },
           { key: "to_dept_id", label: "To", render: (r: any) => <span className="font-mono text-xs">{r.to_dept_id}</span> },
-          { key: "transferred_on", label: "Transfer date" },
+          { key: "transferred_on", label: "Transfer date", render: (r: any) => formatDate(r.transferred_on) },
           { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },
-          { key: "created_at", label: "Created", render: (r: any) => r.created_at?.slice(0, 10) },
+          { key: "created_at", label: "Created", render: (r: any) => formatDate(r.created_at) },
         ]}
         empty="No transfers. Transfers are created from the asset register."
       />

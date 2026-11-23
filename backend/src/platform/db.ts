@@ -1,9 +1,17 @@
 import knex, { Knex } from 'knex';
+import pg from 'pg';
 import { config } from './config.js';
 import { logger } from './logger.js';
 
 export type Trx = Knex.Transaction;
 export type Db = Knex | Knex.Transaction;
+
+/**
+ * Return Postgres `date` (OID 1082) as the plain 'YYYY-MM-DD' string. By default node-pg builds a JS Date
+ * at local midnight, which JSON then serialises in UTC: on a host in EAT, 5 Dec becomes
+ * "2026-12-04T21:00:00.000Z". A calendar date has no time zone, so it stays a string end to end.
+ */
+pg.types.setTypeParser(pg.types.builtins.DATE, (v: string) => v);
 
 export function makeKnex(connectionString = config().DATABASE_URL): Knex {
   return knex({

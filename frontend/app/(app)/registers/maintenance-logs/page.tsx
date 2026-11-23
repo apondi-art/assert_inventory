@@ -10,6 +10,7 @@ import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 
 const money = (v: unknown) =>
   v == null ? "—" : Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 });
@@ -45,12 +46,12 @@ export default function MaintenanceLogsPage() {
         rows={q.data?.data ?? []}
         rowKey={(r: any) => r.id}
         columns={[
-          { key: "maintenance_date", label: "Date" },
+          { key: "maintenance_date", label: "Date", render: (r: any) => formatDate(r.maintenance_date) },
           { key: "asset_id", label: "Asset ID", render: (r: any) => <span className="font-mono text-xs">{r.asset_id}</span> },
           { key: "description", label: "Description" },
           { key: "contractor", label: "Contractor", render: (r: any) => r.contractor ?? "—" },
           { key: "cost", label: "Cost (KES)", align: "right", render: (r: any) => money(r.cost) },
-          { key: "created_at", label: "Logged", render: (r: any) => r.created_at?.slice(0, 10) },
+          { key: "created_at", label: "Logged", render: (r: any) => formatDate(r.created_at) },
         ]}
         empty="No maintenance log entries."
       />

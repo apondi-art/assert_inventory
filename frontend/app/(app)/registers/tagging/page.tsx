@@ -13,6 +13,7 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 import { useAuth } from "@/components/providers/providers";
 import { cn } from "@/lib/utils";
 
@@ -101,7 +102,7 @@ export default function TaggingPage() {
             { key: "asset_no", label: "Asset no." },
             { key: "description", label: "Description" },
             { key: "class_code", label: "Class" },
-            { key: "issued_at", label: "Issued", render: (r: any) => r.issued_at?.slice(0, 10) },
+            { key: "issued_at", label: "Issued", render: (r: any) => formatDate(r.issued_at) },
           ]}
           empty="No active tags. Tags are issued after AMU approves a tag request."
         />
@@ -112,7 +113,7 @@ export default function TaggingPage() {
           rows={verQ.data ?? []}
           rowKey={(r: any) => r.id}
           columns={[
-            { key: "verified_at", label: "Date", render: (r: any) => r.verified_at?.slice(0, 10) },
+            { key: "verified_at", label: "Date", render: (r: any) => formatDate(r.verified_at) },
             { key: "asset_no", label: "Asset no." },
             { key: "description", label: "Description" },
             { key: "result", label: "Result", render: (r: any) => <StatusBadge status={r.result} /> },
@@ -147,7 +148,7 @@ export default function TaggingPage() {
             { key: "description", label: "Description" },
             { key: "is_replacement", label: "Replacement?", render: (r: any) => r.is_replacement ? "Yes" : "No" },
             { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },
-            { key: "created_at", label: "Created", render: (r: any) => r.created_at?.slice(0, 10) },
+            { key: "created_at", label: "Created", render: (r: any) => formatDate(r.created_at) },
             {
               key: "submit", label: "Submit",
               render: (r: any) => r.state === "draft" ? (
