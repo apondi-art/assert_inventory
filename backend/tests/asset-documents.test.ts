@@ -45,4 +45,53 @@ describe('asset documents', () => {
     expect(viewer.status).toBe(200);
     expect(viewer.body).toHaveLength(1);
   });
+
+  it("keeps another department's documents hidden: 403/404 on list, download, attach and void", async () => {
+    const health = await loginAs(DEMO.dasoHealth);
+    const water = await loginAs(DEMO.dasoWater);
+    const reg = await health.post('/api/v1/assets/registrations').send({
+      docType: 'REG', ownerUnitId: healthId, classCode: 'LAND', description: 'Health plot off-scope for Water',
+      acquisitionCost: '2000000.00', attrs: { title_no: 'LR/9', ownership_document: 'Title deed' },
+    });
+    expect(reg.status).toBe(201);
+
+    const up = await health.post('/api/v1/files').attach('file', PNG, 'title.png');
+    expect(up.status).toBe(201);
+    const att = await health.post('/api/v1/attachments').set('Idempotency-Key', 'doc-scope-1').send({ ownerType: 'registration', ownerId: reg.body.id, docType: 'title_deed', fileId: up.body.id });
+    expect(att.status).toBe(201);
+
+    // Water's officer sees neither the list nor the file, and can change nothing.
+    expect((await water.get('/api/v1/attachments').query({ ownerType: 'registration', ownerId: reg.body.id })).status).toBe(403);
+    expect((await water.get(`/api/v1/files/${up.body.id}/download`)).status).toBe(404);
+    const own = await water.post('/api/v1/files').attach('file', PNG, 'water.png');
+    expect(own.status).toBe(201);
+    expect((await water.post('/api/v1/attachments').set('Idempotency-Key', 'doc-scope-2').send({ ownerType: 'registration', ownerId: reg.body.id, docType: 'title_deed', fileId: own.body.id })).status).toBe(403);
+    expect((await water.post(`/api/v1/attachments/${att.body.id}/void`).send({ reason: 'scope probe' })).status).toBe(403);
+
+    // Post the registration; the asset and its documents stay hidden from Water.
+    const ctx = await ctxFor(DEMO.amuo);
+    const row = await db('assets.registration').where({ id: reg.body.id }).first();
+    const assetId = await db.transaction((trx) => postRegistration(trx, { ...row, state: 'approved' }, ctx));
+    await db('assets.registration').where({ id: reg.body.id }).update({ state: 'posted' }); // what the workflow engine mirrors on posting
+    expect((await water.get(`/api/v1/assets/assets/${assetId}`)).status).toBe(404);
+    expect((await water.get('/api/v1/attachments').query({ ownerType: 'asset', ownerId: assetId })).status).toBe(403);
+
+    // The copy is on the audit trail.
+    const audits = await db('audit.audit_event').where({ object_type: 'asset', object_id: assetId });
+    const copy = audits.find((e: any) => {
+      const after = typeof e.after === 'string' ? JSON.parse(e.after) : e.after;
+      return Array.isArray(after?.copiedAttachments) && after.copiedAttachments.length === 1;
+    });
+    expect(copy).toBeTruthy();
+
+    // Attaching to the posted registration is closed, even for its owner.
+    const late = await health.post('/api/v1/files').attach('file', PNG, 'late.png');
+    expect((await health.post('/api/v1/attachments').set('Idempotency-Key', 'doc-scope-3').send({ ownerType: 'registration', ownerId: reg.body.id, docType: 'supporting', fileId: late.body.id })).status).toBe(403);
+
+    // On the posted asset the owner may add supporting documents, but not swap the title deed.
+    const supp = await health.post('/api/v1/files').attach('file', PNG, 'photo.png');
+    expect((await health.post('/api/v1/attachments').set('Idempotency-Key', 'doc-scope-4').send({ ownerType: 'asset', ownerId: assetId, docType: 'supporting', fileId: supp.body.id })).status).toBe(201);
+    const swap = await health.post('/api/v1/files').attach('file', PNG, 'title-v2.png');
+    expect((await health.post('/api/v1/attachments').set('Idempotency-Key', 'doc-scope-5').send({ ownerType: 'asset', ownerId: assetId, docType: 'title_deed', fileId: swap.body.id })).status).toBe(403);
+  });
 });

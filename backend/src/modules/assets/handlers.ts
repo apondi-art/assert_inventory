@@ -3,11 +3,14 @@
  * Each handler is registered with the workflow engine via registerDocumentType().
  */
 import { invalidState } from '../../platform/errors.js';
+import { db } from '../../platform/db.js';
+import type { Ctx } from '../../platform/context.js';
 import type { DocumentHandler, DocumentSnapshot } from '../workflow/registry.js';
 import { registerDocumentType } from '../workflow/registry.js';
 import * as svc from './assets.service.js';
 import { registerAttachmentOwner } from '../files/files.service.js';
-import { can } from '../iam/permissions.js';
+import { scopeFor } from '../iam/permissions.js';
+import { descendantIds } from '../core/core.service.js';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 function regSnapshot(r: { id: string; doc_no?: string | null; owner_unit_id: string; description: string; acquisition_cost?: string | number | null; class_code: string; created_by?: string | null }, docType: string): DocumentSnapshot {
@@ -382,18 +385,52 @@ const lseHandler: DocumentHandler = {
   },
 };
 
+// ── attachment scope ─────────────────────────────────────────────────────────
+/** Org unit ids visible to the caller under `perm` (null = county-wide, sees everything). */
+async function scopeUnitIds(ctx: Ctx, perm: string): Promise<string[] | null> {
+  const s = scopeFor(ctx.user, perm);
+  if (s.countyWide) return null;
+  const units = new Set<string>();
+  for (const d of s.departmentIds) for (const u of await descendantIds(db, d)) units.add(u);
+  return [...units];
+}
+
+/** The registration, if it sits in the caller's department scope for `perm`. */
+async function regInScope(ctx: Ctx, id: string, perm: string) {
+  const r = await db('assets.registration').where({ id }).first('owner_unit_id', 'state');
+  if (!r) return null;
+  const units = await scopeUnitIds(ctx, perm);
+  return units === null || units.includes(r.owner_unit_id) ? r : null;
+}
+
+/** The asset, if it sits in the caller's department scope for `perm`. */
+async function assetInScope(ctx: Ctx, id: string, perm: string) {
+  const a = await db('assets.asset').where({ id }).first('owner_unit_id');
+  if (!a) return null;
+  const units = await scopeUnitIds(ctx, perm);
+  return units === null || units.includes(a.owner_unit_id) ? a : null;
+}
+
 /** Call once at application startup. */
 export function registerAssetHandlers(): void {
-  // Who may see and add documents on a registration or an asset. Without these the
-  // files module treats the owner type as county-level only, and a department asset
-  // officer could not attach a title deed to their own registration.
   registerAttachmentOwner('registration', {
-    canView: (ctx) => can(ctx.user, 'assets.asset.view') || can(ctx.user, 'assets.registration.create'),
-    canAttach: (ctx) => can(ctx.user, 'assets.registration.create'),
+    canView: async (ctx, id) => !!(await regInScope(ctx, id, 'assets.asset.view')) || !!(await regInScope(ctx, id, 'assets.registration.create')),
+    // Documents are part of the draft: once submitted, the approver looks at a frozen set,
+    // and anything attached afterwards would never reach the posted asset.
+    canAttach: async (ctx, id) => {
+      const r = await regInScope(ctx, id, 'assets.registration.create');
+      return !!r && ['draft', 'returned'].includes(r.state);
+    },
   });
   registerAttachmentOwner('asset', {
-    canView: (ctx) => can(ctx.user, 'assets.asset.view'),
-    canAttach: (ctx) => can(ctx.user, 'assets.registration.create'),
+    canView: async (ctx, id) => !!(await assetInScope(ctx, id, 'assets.asset.view')),
+    canAttach: async (ctx, id, docType) => {
+      // Swapping the title deed or log book on a posted asset changes the record with no
+      // approval, so department officers may only add supporting documents; county-wide
+      // officers keep full rights and replacements otherwise go through an amendment.
+      if (!scopeFor(ctx.user, 'assets.registration.create').countyWide && docType !== 'supporting') return false;
+      return !!(await assetInScope(ctx, id, 'assets.registration.create'));
+    },
   });
   for (const h of [regHandler, opnHandler, tinHandler, amdHandler, rclHandler, mntHandler, fndHandler, revHandler, movHandler, trfHandler, custodyHandler('ASG', 'Assign asset to custodian'), custodyHandler('HOV', 'Hand over assets on staff exit'), dspHandler, losHandler, capHandler, ownHandler, lseHandler]) {
     registerDocumentType(h);

@@ -61,7 +61,8 @@ export async function uploadFile(db: Db, ctx: Ctx, file: { buffer: Buffer; origi
 /** Owner modules say who may see or attach files for their records. Unregistered owner types are county-level only. */
 export interface AttachmentOwner {
   canView(ctx: Ctx, ownerId: string): Promise<boolean> | boolean;
-  canAttach(ctx: Ctx, ownerId: string): Promise<boolean> | boolean;
+  /** docType is the slot being attached, replaced or voided; owners may restrict which slots a caller may touch. */
+  canAttach(ctx: Ctx, ownerId: string, docType?: string): Promise<boolean> | boolean;
 }
 const owners = new Map<string, AttachmentOwner>();
 export const registerAttachmentOwner = (type: string, o: AttachmentOwner): void => void owners.set(type, o);
@@ -74,7 +75,7 @@ async function mayView(ctx: Ctx, ownerType: string, ownerId: string) {
 
 export async function attach(db: Db, ctx: Ctx, input: { ownerType: string; ownerId: string; docType: string; fileId: string; docNumber?: string; issuedOn?: string; expiresOn?: string }) {
   const o = owners.get(input.ownerType);
-  const ok = o ? await o.canAttach(ctx, input.ownerId) : countyAdmin(ctx);
+  const ok = o ? await o.canAttach(ctx, input.ownerId, input.docType) : countyAdmin(ctx);
   if (!ok) throw forbidden('You cannot attach files to this record');
   const file = await db('platform.file').where({ id: input.fileId }).first();
   if (!file) throw notFound('File');
@@ -99,7 +100,7 @@ export async function voidAttachment(db: Db, ctx: Ctx, id: string, reason: strin
   const a = await db('platform.attachment').where({ id }).first();
   if (!a) throw notFound('Attachment');
   const o = owners.get(a.owner_type);
-  if (!(o ? await o.canAttach(ctx, a.owner_id) : countyAdmin(ctx))) throw forbidden();
+  if (!(o ? await o.canAttach(ctx, a.owner_id, a.doc_type) : countyAdmin(ctx))) throw forbidden();
   await db('platform.attachment').where({ id }).update({ voided_at: db.fn.now(), void_reason: reason });
   await audit(db, ctx, { action: 'update', objectType: 'attachment', objectId: id, reason: `voided: ${reason}` });
 }
