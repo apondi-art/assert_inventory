@@ -152,3 +152,46 @@ export function StoreItemPicker({ storeId, value, onChange, placeholder, ...rest
     />
   );
 }
+
+type BorrowerRow = { id: string; full_name: string; job_title?: string | null; department_name?: string | null };
+const borrowerLabel = (b: BorrowerRow) =>
+  `${b.full_name}${b.job_title ? `, ${b.job_title}` : ""}${b.department_name ? ` (${b.department_name})` : ""}`;
+
+/**
+ * Pick a person to sign an asset out to. Uses the sign-out people search, so it
+ * works for anyone who can create sign-outs and lists only people in their scope.
+ */
+export function BorrowerPicker({ value, onChange, placeholder = "Search by name or personal number", ...rest }: PickerProps) {
+  const [text, setText] = useState("");
+  const q = useDebounced(text.trim());
+  const [picked, setPicked] = useState<Option | null>(null);
+
+  const list = useQuery({
+    queryKey: ["borrower-picker", q],
+    queryFn: () => api.get<BorrowerRow[]>("/assets/signouts/borrowers", { q: q || undefined, limit: 20 }),
+    staleTime: 30_000,
+  });
+  const current = useQuery({
+    queryKey: ["borrower", value],
+    queryFn: () => api.get<BorrowerRow>(`/assets/signouts/borrowers/${value}`),
+    enabled: !!value && picked?.value !== value,
+    staleTime: 300_000,
+  });
+
+  const options: Option[] = (list.data ?? []).map((b) => ({ value: b.id, label: borrowerLabel(b) }));
+  const selected = picked?.value === value ? picked : current.data ? { value, label: borrowerLabel(current.data) } : null;
+  if (selected && !options.some((o) => o.value === selected.value)) options.unshift(selected);
+
+  return (
+    <SearchableSelect
+      {...rest}
+      value={value || null}
+      onChange={(v) => { setPicked(options.find((o) => o.value === v) ?? null); onChange(v); }}
+      options={options}
+      placeholder={placeholder}
+      onSearchChange={setText}
+      loading={list.isFetching && !list.data}
+      emptyText="No people found."
+    />
+  );
+}
