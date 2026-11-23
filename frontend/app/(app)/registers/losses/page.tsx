@@ -25,7 +25,7 @@ export default function LossesPage() {
 
   return (
     <>
-      <PageHeader title="Loss reports" description={`${expand("LOS")} documents: assets lost, stolen, damaged or destroyed and written off.`} />
+      <PageHeader title="Loss reports" description="Assets lost, stolen, damaged or destroyed, and written off the register." />
       <div className="mb-4">
         <SimpleSelect value={state} onChange={(v) => { setState(v); setPage(1); }}
           options={[{ value: "", label: "All states" }, ...["draft","submitted","in_approval","posted"].map((s) => ({ value: s, label: s }))]}
