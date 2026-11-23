@@ -200,16 +200,18 @@ export async function generatePaymentSchedule(db: Db, leaseId: string, userId: s
   // delete existing pending payments
   await db('legal.lease_payment').where({ lease_id: leaseId, state: 'pending' }).delete();
 
+  // `date` columns arrive as 'YYYY-MM-DD', which Date parses as UTC midnight. Stay in UTC throughout:
+  // local-time month arithmetic shifts every due date back a day on a host east of UTC (EAT).
   const start = new Date(lease.start_date);
   const end = new Date(lease.end_date);
 
   let paymentNo = 1;
   const rows = [];
-  let current = new Date(start.getFullYear(), start.getMonth(), 1);
+  let current = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
 
   while (current <= end) {
     // due date is last day of the month
-    const dueDate = new Date(current.getFullYear(), current.getMonth() + 1, 0);
+    const dueDate = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + 1, 0));
     const dueDateStr = dueDate.toISOString().slice(0, 10);
 
     rows.push({
@@ -222,7 +224,7 @@ export async function generatePaymentSchedule(db: Db, leaseId: string, userId: s
       created_by: userId,
     });
 
-    current = new Date(current.getFullYear(), current.getMonth() + 1, 1);
+    current = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + 1, 1));
   }
 
   if (rows.length > 0) {

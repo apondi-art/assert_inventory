@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createSignOut, getSignOut, listSignOuts } from '../src/modules/assets/assets.service.js';
 import { currentOpenPeriod } from '../src/modules/core/core.service.js';
+import { generatePaymentSchedule } from '../src/modules/legal_registers/legal.service.js';
 import { eatStamp } from '../src/utils/conventions.js';
 import { ctxFor, db, DEMO, prepare } from './helpers.js';
 
@@ -40,6 +41,16 @@ describe('Postgres date columns', () => {
       expect(list.data.map((r: { expected_return_date: string }) => r.expected_return_date)).toEqual(['2026-12-05']);
       expect(JSON.parse(JSON.stringify(so)).expected_return_date).toBe('2026-12-05');
     });
+  });
+});
+
+describe('lease payment schedule', () => {
+  it('falls due on the last day of each month, whatever the process time zone', async () => {
+    const ctx = await ctxFor(DEMO.facc);
+    const [lease] = await db('assets.lease').insert({ lease_type: 'in', lessor_name: 'Acme', description: 'Schedule dates', start_date: '2026-01-15', end_date: '2026-04-10', annual_rent: 12000 }).returning('id');
+    await generatePaymentSchedule(db, lease.id, ctx.user.id);
+    const rows = await db('legal.lease_payment').where({ lease_id: lease.id }).orderBy('payment_no');
+    expect(rows.map((r: { due_date: string }) => r.due_date)).toEqual(['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30']);
   });
 });
 
