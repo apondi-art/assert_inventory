@@ -183,6 +183,31 @@ export const CLASS_STANDARD_FIELDS: Record<string, StandardFieldUse> = {
   WIP: {},
 };
 
+/**
+ * Documents each class is expected to carry (title deed for land, log book for
+ * vehicles…). All are optional so a draft can be saved first; the register
+ * shows what is still missing. Every class can also take any number of
+ * `supporting` documents (LPO, invoice, delivery note, photos).
+ */
+export interface ClassDocument { docType: string; label: string; hint?: string }
+
+export const SUPPORTING_DOCUMENT: ClassDocument = { docType: 'supporting', label: 'Other supporting documents', hint: 'LPO, invoice, delivery note, photos' };
+
+export const CLASS_DOCUMENTS: Record<string, ClassDocument[]> = {
+  LAND: [
+    { docType: 'title_deed', label: 'Title deed / certificate / allotment letter', hint: 'The document of ownership' },
+    { docType: 'survey_plan', label: 'Survey map or plan' },
+  ],
+  BLDG: [
+    { docType: 'ownership_document', label: 'Title or ownership document' },
+    { docType: 'building_plans', label: 'Approved building plans / completion certificate' },
+  ],
+  MV: [{ docType: 'log_book', label: 'Log book' }],
+  INTG: [{ docType: 'ownership_document', label: 'Document of ownership' }],
+  RAIL: [{ docType: 'land_registry_document', label: 'Land registry document' }],
+  ROAD: [{ docType: 'land_registry_document', label: 'Land registry document' }],
+};
+
 /** Keys other modules write into `attrs` themselves. Always allowed, never validated. */
 const SYSTEM_KEYS = new Set(['source', 'assetClass']);
 

@@ -18,6 +18,7 @@ import { useCodes, useOwners } from "@/lib/hooks";
 import { useAuth } from "@/components/providers/providers";
 import { ASSET_CLASS_OPTIONS, ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 import { expand } from "@/lib/abbreviations";
+import { attachFiles, DocumentSlotsInput, type PendingFiles } from "@/components/assets/documents";
 import { ClassFieldInputs, classFieldsComplete, useClassFields, type ClassValues, type StandardFieldUse } from "@/components/assets/class-fields";
 
 const ASSET_CLASSES = [...ASSET_CLASS_OPTIONS];
@@ -33,6 +34,7 @@ export default function AssetRegisterPage() {
 
   const classFields = useClassFields();
   const [attrs, setAttrs] = useState<ClassValues>({});
+  const [files, setFiles] = useState<PendingFiles>({});
   const [filter, setFilter] = useState({ classCode: "", ownerId: "", lifecycleStatus: "", q: "" });
   const [page, setPage] = useState(1);
   const [openNew, setOpenNew] = useState(false);
@@ -123,7 +125,10 @@ export default function AssetRegisterPage() {
             conditionId: form.conditionId || null, notes: form.notes || null,
             attrs: Object.fromEntries(Object.entries(attrs).filter(([, v]) => v.trim() !== "")),
           });
-          toast.success("Registration draft saved — attach any supporting documents before submitting.");
+          const failed = await attachFiles("registration", id, files);
+          setFiles({});
+          if (failed.length) toast.warning(`Draft saved, but ${failed.length === 1 ? failed[0] : `${failed.length} documents`} could not be uploaded. Attach again from the registration page.`);
+          else toast.success(Object.values(files).some((l) => l.length) ? "Registration draft saved with its documents." : "Registration draft saved. Attach documents before submitting.");
           qc.invalidateQueries({ queryKey: ["assets"] });
           router.push(`/registers/registrations/${id}`);
         }}>
@@ -144,6 +149,7 @@ export default function AssetRegisterPage() {
                   ...(!u.condition && { conditionId: "" }),
                 });
                 setAttrs({});
+                setFiles({});
               }}
               options={ASSET_CLASSES} placeholder="Choose…" />
           </Field>
@@ -208,6 +214,7 @@ export default function AssetRegisterPage() {
             </Field>
           )}
           <ClassFieldInputs fields={fieldsForClass} values={attrs} onChange={(k, v) => setAttrs((cur) => ({ ...cur, [k]: v }))} />
+          {form.classCode && <DocumentSlotsInput slots={classFields.data?.[form.classCode]?.documents ?? []} files={files} onChange={setFiles} />}
         </div>
         <Field label="Notes" htmlFor="a-notes">
           <Input id="a-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />

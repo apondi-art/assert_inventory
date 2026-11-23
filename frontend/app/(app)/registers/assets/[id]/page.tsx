@@ -14,6 +14,8 @@ import { Field } from "@/components/patterns/field";
 import { api } from "@/lib/api";
 import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 import { ClassFieldsView } from "@/components/assets/class-fields";
+import { DocumentsPanel } from "@/components/assets/documents";
+import { useAuth } from "@/components/providers/providers";
 
 const fmt = (v: unknown) => v == null ? "—" : String(v);
 const money = (v: unknown) => v == null ? "—" : Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 });
@@ -21,6 +23,7 @@ const money = (v: unknown) => v == null ? "—" : Number(v).toLocaleString("en-K
 export default function AssetDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const qc = useQueryClient();
+  const { can } = useAuth();
   const q = useQuery({
     queryKey: ["asset", id],
     queryFn: () => api.get<any>(`/assets/assets/${id}`),
@@ -101,6 +104,8 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
       </div>
 
       <ClassFieldsView classCode={a.class_code} attrs={a.attrs} className="mt-6 rounded-lg border bg-card p-4" />
+
+      <DocumentsPanel ownerType="asset" ownerId={id} classCode={a.class_code} canAttach={can("assets.registration.create")} className="mt-6 rounded-lg border bg-card p-4" />
 
       {/* Ledger */}
       {a.ledger?.length > 0 && (

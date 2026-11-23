@@ -3,7 +3,7 @@ import { db } from '../../platform/db.js';
 import { api } from '../../platform/http.js';
 import { idParam, pageQuery, moneyStr, dateStr } from '../../platform/schemas.js';
 import * as svc from './assets.service.js';
-import { CLASS_FIELDS, CLASS_STANDARD_FIELDS } from './class-fields.js';
+import { CLASS_DOCUMENTS, CLASS_FIELDS, CLASS_STANDARD_FIELDS, SUPPORTING_DOCUMENT } from './class-fields.js';
 
 const a = api('/assets');
 export const assetsRouter = a.router;
@@ -30,7 +30,7 @@ a.get('/assets/:id', {
 // Class-specific registration fields, so the form and the server share one list.
 a.get('/class-fields', {
   summary: 'Extra registration fields for each asset class', permission: 'assets.asset.view',
-  handler: () => Object.fromEntries(Object.keys(CLASS_FIELDS).map((c) => [c, { fields: CLASS_FIELDS[c], standard: CLASS_STANDARD_FIELDS[c] }])),
+  handler: () => Object.fromEntries(Object.keys(CLASS_FIELDS).map((c) => [c, { fields: CLASS_FIELDS[c], standard: CLASS_STANDARD_FIELDS[c], documents: [...(CLASS_DOCUMENTS[c] ?? []), SUPPORTING_DOCUMENT] }])),
 });
 
 // ── registration documents ────────────────────────────────────────────────────

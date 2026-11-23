@@ -329,6 +329,13 @@ export async function postRegistration(trx: Trx, reg: {
     posted_at: trx.raw('now()'), posted_by: ctx.user.id,
   });
   await trx('assets.registration').where({ id: reg.id }).update({ asset_id: asset.id });
+  // Documents attached to the registration (title deed, log book…) follow the asset.
+  await trx.raw(
+    `INSERT INTO platform.attachment (owner_type, owner_id, doc_type, doc_number, issued_on, expires_on, file_id, version, uploaded_by)
+     SELECT 'asset', ?, doc_type, doc_number, issued_on, expires_on, file_id, version, uploaded_by
+       FROM platform.attachment WHERE owner_type = 'registration' AND owner_id = ? AND voided_at IS NULL`,
+    [asset.id, reg.id],
+  );
   // Auto-create draft TAG request
   await trx('tagging.tag_request').insert({ asset_id: asset.id, is_replacement: false, state: 'draft', created_by: ctx.user.id });
   return asset.id;

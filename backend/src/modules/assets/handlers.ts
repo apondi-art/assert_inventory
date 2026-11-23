@@ -6,6 +6,8 @@ import { invalidState } from '../../platform/errors.js';
 import type { DocumentHandler, DocumentSnapshot } from '../workflow/registry.js';
 import { registerDocumentType } from '../workflow/registry.js';
 import * as svc from './assets.service.js';
+import { registerAttachmentOwner } from '../files/files.service.js';
+import { can } from '../iam/permissions.js';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 function regSnapshot(r: { id: string; doc_no?: string | null; owner_unit_id: string; description: string; acquisition_cost?: string | number | null; class_code: string; created_by?: string | null }, docType: string): DocumentSnapshot {
@@ -382,6 +384,17 @@ const lseHandler: DocumentHandler = {
 
 /** Call once at application startup. */
 export function registerAssetHandlers(): void {
+  // Who may see and add documents on a registration or an asset. Without these the
+  // files module treats the owner type as county-level only, and a department asset
+  // officer could not attach a title deed to their own registration.
+  registerAttachmentOwner('registration', {
+    canView: (ctx) => can(ctx.user, 'assets.asset.view') || can(ctx.user, 'assets.registration.create'),
+    canAttach: (ctx) => can(ctx.user, 'assets.registration.create'),
+  });
+  registerAttachmentOwner('asset', {
+    canView: (ctx) => can(ctx.user, 'assets.asset.view'),
+    canAttach: (ctx) => can(ctx.user, 'assets.registration.create'),
+  });
   for (const h of [regHandler, opnHandler, tinHandler, amdHandler, rclHandler, mntHandler, fndHandler, revHandler, movHandler, trfHandler, custodyHandler('ASG', 'Assign asset to custodian'), custodyHandler('HOV', 'Hand over assets on staff exit'), dspHandler, losHandler, capHandler, ownHandler, lseHandler]) {
     registerDocumentType(h);
   }
