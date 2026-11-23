@@ -166,7 +166,7 @@ function WorkflowsPage() {
         </TabsContent>
       </Tabs>
 
-      <FormDialog wide open={dlg} onOpenChange={setDlg} title="Approval steps" description="Saving creates a new version. Requests already in approval are not affected." disabled={name.trim().length < 2 || steps.some((s) => s.name.trim().length < 2)}
+      <FormDialog open={dlg} onOpenChange={setDlg} title="Approval steps" description="Saving creates a new version. Requests already in approval are not affected." disabled={name.trim().length < 2 || steps.some((s) => s.name.trim().length < 2)}
         onSubmit={async () => {
           const conditions: Record<string, unknown> = { ...extra };
           if (amount) conditions.amount_gte = amount;
