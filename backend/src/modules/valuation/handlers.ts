@@ -11,8 +11,10 @@ const kes = (v: unknown) => `KES ${Number(v ?? 0).toLocaleString('en-KE', { mini
 async function describeRevaluation(trx: Trx, id: string) {
   const r = await trx('valuation.revaluation').where({ id }).first();
   if (!r) return null;
+  // Value now is the asset's live NBV: postRevaluation computes the surplus from it,
+  // so the approver must see the same number (a depreciation run may land in between).
   const lines = await trx('valuation.revaluation_line as l').join('assets.asset as a', 'a.id', 'l.asset_id').where('l.revaluation_id', id)
-    .select('a.asset_no', 'a.description', 'l.current_nbv', 'l.new_value');
+    .select('a.asset_no', 'a.description', 'a.nbv as live_nbv', 'l.current_nbv', 'l.new_value');
   return {
     documentNo: r.doc_no ?? undefined,
     details: [
@@ -20,12 +22,14 @@ async function describeRevaluation(trx: Trx, id: string) {
       { label: 'Valuer', value: r.valuer_name ?? '—' },
       { label: 'Basis', value: r.valuation_basis ?? '—' },
       ...lines.flatMap((l) => {
-        const diff = Number(l.new_value) - Number(l.current_nbv);
+        const now = l.live_nbv ?? l.current_nbv;
+        const diff = Number(l.new_value) - Number(now);
+        const label = r.doc_type === 'IMP' && diff < 0 ? 'Impairment loss' : diff >= 0 ? 'Surplus' : 'Deficit';
         return [
           { label: 'Asset', value: `${l.asset_no ?? ''} ${l.description ?? ''}`.trim() },
-          { label: 'Value now', value: kes(l.current_nbv) },
+          { label: 'Value now', value: kes(now) },
           { label: 'Proposed value', value: kes(l.new_value) },
-          { label: diff >= 0 ? 'Surplus' : 'Deficit', value: kes(Math.abs(diff)) },
+          { label, value: kes(Math.abs(diff)) },
         ];
       }),
       { label: 'Notes', value: r.notes ?? '—' },
@@ -90,6 +94,7 @@ const rvlHandler: DocumentHandler = {
   async load(trx, id) {
     const r = await trx('valuation.revaluation').where({ id }).first();
     if (!r) throw invalidState('Revaluation not found');
+    if (!['draft', 'returned'].includes(r.state)) throw invalidState('Only draft or returned revaluations can be submitted');
     return {
       documentNo: r.doc_no ?? 'RVL-DRAFT',
       title: `Revaluation: ${await assetLabel(trx, r)}`,
@@ -103,7 +108,7 @@ const rvlHandler: DocumentHandler = {
     await svc.postRevaluation(trx, snapshot.id, p.ctx);
   },
   async onState(trx, id, state) {
-    if (['in_approval', 'returned', 'rejected', 'cancelled'].includes(state)) await trx('valuation.revaluation').where({ id }).update({ state });
+    if (['in_approval', 'returned', 'rejected', 'cancelled', 'reversed'].includes(state)) await trx('valuation.revaluation').where({ id }).update({ state });
     if (state === 'posted') await trx('valuation.revaluation').where({ id }).update({ state: 'posted', post_error: null });
   },
 };
@@ -114,6 +119,7 @@ const impHandler: DocumentHandler = {
   async load(trx, id) {
     const r = await trx('valuation.revaluation').where({ id }).first();
     if (!r) throw invalidState('Impairment not found');
+    if (!['draft', 'returned'].includes(r.state)) throw invalidState('Only draft or returned impairments can be submitted');
     return {
       documentNo: r.doc_no ?? 'IMP-DRAFT',
       title: `Impairment: ${await assetLabel(trx, r)}`,
@@ -127,7 +133,7 @@ const impHandler: DocumentHandler = {
     await svc.postRevaluation(trx, snapshot.id, p.ctx);
   },
   async onState(trx, id, state) {
-    if (['in_approval', 'returned', 'rejected', 'cancelled'].includes(state)) await trx('valuation.revaluation').where({ id }).update({ state });
+    if (['in_approval', 'returned', 'rejected', 'cancelled', 'reversed'].includes(state)) await trx('valuation.revaluation').where({ id }).update({ state });
     if (state === 'posted') await trx('valuation.revaluation').where({ id }).update({ state: 'posted', post_error: null });
   },
 };

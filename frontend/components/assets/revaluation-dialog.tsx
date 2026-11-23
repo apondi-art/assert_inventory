@@ -27,14 +27,17 @@ export function RevaluationDialog({ open, onOpenChange, assetId, onCreated }: {
   const qc = useQueryClient();
   const [form, setForm] = useState({ docType: "RVL", assetId: "", newValue: "", valuationDate: todayEat(), valuerName: "", valuationBasis: "", notes: "" });
   const chosen = assetId ?? form.assetId;
-  const asset = useQuery({ queryKey: ["asset", chosen], queryFn: () => api.get<any>(`/assets/assets/${chosen}`), enabled: !!chosen });
+  const asset = useQuery({ queryKey: ["asset", chosen], queryFn: () => api.get<any>(`/assets/assets/${chosen}`), enabled: open && !!chosen });
   const current = asset.data ? Number(asset.data.nbv) : null;
   const diff = current != null && form.newValue !== "" ? Number(form.newValue) - current : null;
+  // An impairment must lower the value; the backend rejects anything else.
+  const impInvalid = form.docType === "IMP" && diff != null && diff >= 0;
+  const diffLabel = form.docType === "IMP" ? "impairment loss" : diff != null && diff >= 0 ? "surplus" : "deficit";
 
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title="Revalue or impair an asset"
       description="Record a new value from a valuation report. It goes to the AMU for review, then to the Head of AMU to post."
-      submitLabel="Save draft" disabled={!chosen || form.newValue === "" || Number(form.newValue) < 0 || !form.valuationDate}
+      submitLabel="Save draft" disabled={!chosen || form.newValue === "" || Number(form.newValue) < 0 || impInvalid || !form.valuationDate}
       onSubmit={async () => {
         await api.post("/valuation/revaluations", {
           docType: form.docType, assetId: chosen, valuationDate: form.valuationDate, valuerName: form.valuerName || null,
@@ -60,7 +63,7 @@ export function RevaluationDialog({ open, onOpenChange, assetId, onCreated }: {
           </Field>
         )}
         <Field label="New value (KES)" htmlFor="rv-val" required
-          hint={current != null ? `Value now: KES ${kes(current)}${diff != null ? ` · ${diff >= 0 ? "surplus" : "deficit"} of KES ${kes(Math.abs(diff))}` : ""}` : undefined}>
+          hint={current != null ? `Value now: KES ${kes(current)}${diff != null ? ` · ${impInvalid ? "must be below the value now" : `${diffLabel} of KES ${kes(Math.abs(diff))}`}` : ""}` : undefined}>
           <Input id="rv-val" type="number" inputMode="decimal" min="0" step="0.01" value={form.newValue} onChange={(e) => setForm({ ...form, newValue: e.target.value })} />
         </Field>
         <Field label="Valuer" htmlFor="rv-valuer">

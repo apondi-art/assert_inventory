@@ -35,16 +35,18 @@ const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
 export async function getAssetHistory(db: Db, ctx: Ctx, assetId: string): Promise<HistoryEvent[]> {
   await getAsset(db, ctx, assetId); // access and scope check; throws if the asset is not visible
 
-  const [regs, owners, disposals, losses, caps, revals] = await Promise.all([
+  const [regs, owners, disposals, losses, caps, revalHeaders, revalLines] = await Promise.all([
     db('assets.registration').where({ asset_id: assetId }).pluck('id'),
     db('assets.owner_change').where({ asset_id: assetId }).pluck('id'),
     db('assets.disposal').where({ asset_id: assetId }).pluck('id'),
     db('assets.loss').where({ asset_id: assetId }).pluck('id'),
     db('assets.capitalisation_line').where({ asset_id: assetId }).pluck('capitalisation_id'),
     db('valuation.revaluation').where({ asset_id: assetId }).pluck('id'),
+    // Class-level or bulk documents leave the header asset_id empty; the asset appears on the line.
+    db('valuation.revaluation_line').where({ asset_id: assetId }).pluck('revaluation_id'),
   ]);
   const tagIds: string[] = await db('tagging.asset_tag').where({ asset_id: assetId }).pluck('id');
-  const docIds: string[] = [...regs, ...owners, ...disposals, ...losses, ...caps, ...revals];
+  const docIds: string[] = [...new Set([...regs, ...owners, ...disposals, ...losses, ...caps, ...revalHeaders, ...revalLines])];
   const ownerIds = [assetId, ...docIds, ...tagIds];
 
   const [audit, actions, ledger, maint, signouts, verifs, tags, files] = await Promise.all([

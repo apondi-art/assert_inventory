@@ -87,7 +87,9 @@ export function AssetActions({ asset }: { asset: any }) {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <RevaluationDialog open={dlg === "revalue"} onOpenChange={(o) => !o && setDlg(null)} assetId={id} onCreated={() => router.push("/registers/valuation/revaluations")} />
+      {dlg === "revalue" && (
+        <RevaluationDialog open onOpenChange={(o) => !o && setDlg(null)} assetId={id} onCreated={() => router.push("/registers/valuation/revaluations")} />
+      )}
 
       <FormDialog open={dlg === "signout"} onOpenChange={(o) => !o && setDlg(null)} title="Sign out this asset" description="Record the asset going out to a borrower."
         submitLabel="Sign out" disabled={!signout.borrowerId || !signout.purpose.trim() || !signout.expectedReturnDate}
