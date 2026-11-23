@@ -3,9 +3,9 @@ import { ctxFor, db, DEMO, deptId, prepare } from './helpers.js';
 import { submit, act } from '../src/modules/workflow/engine.js';
 import { registerAssetHandlers } from '../src/modules/assets/handlers.js';
 import { registerAssetDatasets } from '../src/modules/assets/datasets.js';
-import { createTransfer } from '../src/modules/assets/assets.service.js';
+import { createTransfer, createLease, listLeases as listAssetLeases, getLease as getAssetLease } from '../src/modules/assets/assets.service.js';
 import { linkCapitalisation } from '../src/modules/projects/projects.service.js';
-import { recordLeasePayment } from '../src/modules/legal_registers/legal.service.js';
+import { recordLeasePayment, listLeases, getLease, generatePaymentSchedule } from '../src/modules/legal_registers/legal.service.js';
 import { generateTreasuryExport, narrowToDepartment } from '../src/modules/reporting/treasury.service.js';
 import type { Ctx } from '../src/platform/context.js';
 
@@ -110,10 +110,92 @@ describe('lease payment', () => {
     const ctx = await ctxFor(DEMO.facc);
     const [lease] = await db('assets.lease').insert({ lease_type: 'in', lessor_name: 'Acme', description: 'Office space', start_date: '2026-01-01', end_date: '2027-01-01' }).returning('*');
     const [pay] = await db('legal.lease_payment').insert({ lease_id: lease.id, payment_no: 1, due_date: '2026-02-01', amount: 1000 }).returning('*');
-    await db.transaction((trx) => recordLeasePayment(trx, ctx, pay.id, { paidOn: '2026-02-01', paymentRef: 'EFT-1' }));
+    await db.transaction((trx) => recordLeasePayment(trx, ctx, lease.id, pay.id, { paidOn: '2026-02-01', paymentRef: 'EFT-1' }));
     expect((await db('legal.lease_payment').where({ id: pay.id }).first()).state).toBe('paid');
     const ev = await db('audit.audit_event').where({ object_type: 'lease_payment', object_id: pay.id }).first();
     expect(ev.user_id).toBe(ctx.user.id);
+  });
+});
+
+describe('leases are scoped by department', () => {
+  let waterLease: { id: string };
+  let healthLease: { id: string };
+  let orphanLease: { id: string };
+  const lease = async (ownerUnitId: string | null, extra: Record<string, unknown> = {}) => (await db('assets.lease').insert({
+    lease_type: 'in', lessor_name: 'Acme', description: `Scoped lease ${++seq}`, start_date: '2026-01-01', end_date: '2026-06-30',
+    annual_rent: 120000, owner_unit_id: ownerUnitId, ...extra,
+  }).returning('*'))[0];
+  // FACC holds registers.legal.create county-wide; narrow it to Health to test refusals.
+  const healthOnly = (ctx: Ctx): Ctx => ({ ...ctx, user: { ...ctx.user, grants: [{ role: 'FACC' as const, scopeType: 'department' as const, scopeIds: [health] }], extraGrants: [] } });
+
+  beforeAll(async () => {
+    waterLease = await lease(water);
+    healthLease = await lease(health);
+    orphanLease = await lease(null);
+  });
+
+  it('legal register: a Health DACO sees Health leases only', async () => {
+    const daco = await ctxFor(DEMO.dacoHealth);
+    const ids = (await listLeases(db, daco)).map((l) => l.id);
+    expect(ids).toContain(healthLease.id);
+    expect(ids).not.toContain(waterLease.id);
+    expect(ids).not.toContain(orphanLease.id);
+    await expect(getLease(db, daco, waterLease.id)).rejects.toThrow(/permission|forbidden/i);
+    await expect(getLease(db, daco, orphanLease.id)).rejects.toThrow(/permission|forbidden/i);
+    expect((await getLease(db, daco, healthLease.id)).id).toBe(healthLease.id);
+  });
+
+  it('legal register: county-wide roles see every lease, including ones with no department', async () => {
+    const facc = await ctxFor(DEMO.facc);
+    const ids = (await listLeases(db, facc)).map((l) => l.id);
+    expect(ids).toEqual(expect.arrayContaining([healthLease.id, waterLease.id, orphanLease.id]));
+  });
+
+  it('a department grant covers leases owned by its sub-units', async () => {
+    const [station] = await db('core.org_unit').insert({ code: `HST${Date.now()}`, name: 'Health sub-unit', kind: 'station', parent_id: health }).returning('*');
+    const sub = await lease(station.id);
+    const daco = await ctxFor(DEMO.dacoHealth);
+    expect((await listLeases(db, daco)).map((l) => l.id)).toContain(sub.id);
+  });
+
+  it('assets module: a Health DASO lists and opens Health leases only', async () => {
+    const daso = await ctxFor(DEMO.dasoHealth);
+    const ids = (await listAssetLeases(db, daso, { pageSize: 200 })).data.map((l: { id: string }) => l.id);
+    expect(ids).toContain(healthLease.id);
+    expect(ids).not.toContain(waterLease.id);
+    await expect(getAssetLease(db, daso, waterLease.id)).rejects.toThrow(/permission|forbidden/i);
+  });
+
+  it('assets module: new leases need a department in the caller\'s scope', async () => {
+    const daso = await ctxFor(DEMO.dasoHealth);
+    const base = { leaseType: 'in' as const, startDate: '2026-01-01', description: 'New office' };
+    await expect(createLease(db, daso, base)).rejects.toThrow(/department/i);
+    await expect(createLease(db, daso, { ...base, ownerUnitId: water })).rejects.toThrow(/permission|forbidden/i);
+    const ok = await createLease(db, daso, { ...base, ownerUnitId: health });
+    expect(ok.owner_unit_id).toBe(health);
+
+    const asset = await newAsset();
+    const out = await createLease(db, daso, { ...base, leaseType: 'out', assetId: asset.id });
+    expect(out.owner_unit_id).toBe(health);
+    await expect(createLease(db, daso, { ...base, leaseType: 'out', assetId: asset.id, ownerUnitId: water })).rejects.toThrow(/owns the asset/);
+  });
+
+  it('refuses payment schedules and payments on leases outside the caller\'s scope', async () => {
+    const narrowed = healthOnly(await ctxFor(DEMO.facc));
+    await expect(generatePaymentSchedule(db, narrowed, waterLease.id)).rejects.toThrow(/permission|forbidden/i);
+    await generatePaymentSchedule(db, narrowed, healthLease.id);
+    expect((await db('legal.lease_payment').where({ lease_id: healthLease.id })).length).toBe(6);
+
+    const [pay] = await db('legal.lease_payment').insert({ lease_id: waterLease.id, payment_no: 1, due_date: '2026-01-31', amount: 10000 }).returning('*');
+    await expect(db.transaction((trx) => recordLeasePayment(trx, narrowed, waterLease.id, pay.id, { paidOn: '2026-01-31' }))).rejects.toThrow(/permission|forbidden/i);
+    expect((await db('legal.lease_payment').where({ id: pay.id }).first()).state).toBe('pending');
+  });
+
+  it('refuses to record a payment against a lease it does not belong to', async () => {
+    const facc = await ctxFor(DEMO.facc);
+    const [pay] = await db('legal.lease_payment').insert({ lease_id: waterLease.id, payment_no: 2, due_date: '2026-02-28', amount: 10000 }).returning('*');
+    await expect(db.transaction((trx) => recordLeasePayment(trx, facc, healthLease.id, pay.id, { paidOn: '2026-02-28' }))).rejects.toThrow(/Lease payment/);
+    expect((await db('legal.lease_payment').where({ id: pay.id }).first()).state).toBe('pending');
   });
 });
 

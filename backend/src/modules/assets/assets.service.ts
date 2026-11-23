@@ -1,6 +1,7 @@
+import type { Knex } from 'knex';
 import type { Db, Trx } from '../../platform/db.js';
 import type { Ctx } from '../../platform/context.js';
-import { AppError, ErrorCode, badRequest, conflict, invalidState, notFound } from '../../platform/errors.js';
+import { AppError, ErrorCode, badRequest, conflict, forbidden, invalidState, notFound } from '../../platform/errors.js';
 import { audit } from '../audit/audit.service.js';
 import { currentOpenPeriod, nextNumber, descendantIds } from '../core/core.service.js';
 import { scopeFor } from '../iam/permissions.js';
@@ -19,15 +20,33 @@ async function requireOpenPeriod(db: Db): Promise<{ id: string }> {
   return p;
 }
 
-/** Org unit ids a user may see for assets (expanded to all descendant units). */
-async function assetScope(db: Db, ctx: Ctx): Promise<{ countyWide: boolean; unitIds: string[] }> {
-  const s = scopeFor(ctx.user, 'assets.asset.view');
+/** Org unit ids a user holds a permission for (expanded to all descendant units). */
+export async function unitScope(db: Db, ctx: Ctx, permission: string): Promise<{ countyWide: boolean; unitIds: string[] }> {
+  const s = scopeFor(ctx.user, permission);
   if (s.countyWide) return { countyWide: true, unitIds: [] };
   const expanded = new Set<string>();
   for (const id of s.departmentIds) {
     for (const did of await descendantIds(db, id)) expanded.add(did);
   }
   return { countyWide: false, unitIds: [...expanded] };
+}
+
+const assetScope = (db: Db, ctx: Ctx) => unitScope(db, ctx, 'assets.asset.view');
+
+/**
+ * Leases belong to the department in owner_unit_id. County-wide roles see all
+ * of them, including old leases with no department; everyone else sees only
+ * leases owned by a unit in their scope.
+ */
+export async function scopeLeases(db: Db, ctx: Ctx, permission: string, q: Knex.QueryBuilder, col: string): Promise<void> {
+  const s = await unitScope(db, ctx, permission);
+  if (!s.countyWide) q.whereIn(col, s.unitIds);
+}
+
+export async function checkLeaseAccess(db: Db, ctx: Ctx, permission: string, ownerUnitId: string | null | undefined): Promise<void> {
+  const s = await unitScope(db, ctx, permission);
+  if (s.countyWide) return;
+  if (!ownerUnitId || !s.unitIds.includes(ownerUnitId)) throw forbidden();
 }
 
 // ── asset list / get ─────────────────────────────────────────────────────────
@@ -840,9 +859,12 @@ export async function getOwnerChange(db: Db, id: string) {
 }
 
 // ── lease (LSE) ────────────────────────────────────────────────────────────────
+const LEASE_PERM = 'assets.registration.create';
+
 export interface LeaseInput {
   leaseType: 'in' | 'out';
   assetId?: string | null;
+  ownerUnitId?: string | null;
   lessorName?: string | null;
   lesseeName?: string | null;
   startDate: string;
@@ -853,8 +875,21 @@ export interface LeaseInput {
 }
 
 export async function createLease(db: Db, ctx: Ctx, input: LeaseInput) {
+  let ownerUnitId = input.ownerUnitId ?? null;
+  if (input.assetId) {
+    const asset = await db('assets.asset').where({ id: input.assetId }).first();
+    if (!asset) throw notFound('Asset');
+    if (ownerUnitId && ownerUnitId !== asset.owner_unit_id) {
+      throw badRequest('The department must be the department that owns the asset');
+    }
+    ownerUnitId = asset.owner_unit_id;
+  }
+  if (!ownerUnitId) throw badRequest('Choose the department that owns this lease');
+  await checkLeaseAccess(db, ctx, LEASE_PERM, ownerUnitId);
+
   const [lease] = await db('assets.lease').insert({
     state: 'draft', lease_type: input.leaseType, asset_id: input.assetId ?? null,
+    owner_unit_id: ownerUnitId,
     lessor_name: input.lessorName ?? null, lessee_name: input.lesseeName ?? null,
     start_date: input.startDate, end_date: input.endDate ?? null,
     annual_rent: input.annualRent ?? null, description: input.description,
@@ -864,21 +899,29 @@ export async function createLease(db: Db, ctx: Ctx, input: LeaseInput) {
   return lease;
 }
 
-export async function listLeases(db: Db, filter: { state?: string; leaseType?: string; page?: number; pageSize?: number } = {}) {
+export async function listLeases(db: Db, ctx: Ctx, filter: { state?: string; leaseType?: string; page?: number; pageSize?: number } = {}) {
   const page = filter.page ?? 1;
   const pageSize = Math.min(filter.pageSize ?? 50, 200);
-  const base = db('assets.lease').modify((q) => {
-    if (filter.state) q.where('state', filter.state);
-    if (filter.leaseType) q.where('lease_type', filter.leaseType);
+  const base = db('assets.lease as l').modify((q) => {
+    if (filter.state) q.where('l.state', filter.state);
+    if (filter.leaseType) q.where('l.lease_type', filter.leaseType);
   });
-  const [{ count }] = await base.clone().count('id as count');
-  const rows = await base.orderBy('created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+  await scopeLeases(db, ctx, LEASE_PERM, base, 'l.owner_unit_id');
+  const [{ count }] = await base.clone().count('l.id as count');
+  const rows = await base
+    .leftJoin('core.org_unit as ou', 'ou.id', 'l.owner_unit_id')
+    .select('l.*', 'ou.name as owner_unit_name')
+    .orderBy('l.created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
   return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
 }
 
-export async function getLease(db: Db, id: string) {
-  const lease = await db('assets.lease').where({ id }).first();
+export async function getLease(db: Db, ctx: Ctx, id: string) {
+  const lease = await db('assets.lease as l')
+    .leftJoin('core.org_unit as ou', 'ou.id', 'l.owner_unit_id')
+    .select('l.*', 'ou.name as owner_unit_name')
+    .where('l.id', id).first();
   if (!lease) throw notFound('Lease');
+  await checkLeaseAccess(db, ctx, LEASE_PERM, lease.owner_unit_id);
   return lease;
 }
 

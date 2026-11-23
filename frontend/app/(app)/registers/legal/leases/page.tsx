@@ -13,6 +13,7 @@ interface LeaseRow {
   doc_no?: string;
   state: string;
   lease_type: string;
+  owner_unit_name?: string | null;
   lessor_name?: string;
   lessee_name?: string;
   start_date: string;
@@ -76,6 +77,7 @@ export default function LeasesListPage() {
             ),
           },
           { key: "description", label: "Description" },
+          { key: "owner_unit_name", label: "Department", render: (r) => r.owner_unit_name ?? "—" },
           { key: "lessor_name", label: "Lessor", render: (r) => r.lessor_name ?? "—" },
           { key: "lessee_name", label: "Lessee", render: (r) => r.lessee_name ?? "—" },
           { key: "start_date", label: "Start", render: (r) => fmtDate(r.start_date) },
