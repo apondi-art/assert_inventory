@@ -6,6 +6,10 @@ import { registerAttachmentOwner } from '../files/files.service.js';
 import { can } from '../iam/permissions.js';
 import * as svc from './inventory.service.js';
 
+const kes = (v: unknown) => Number(v ?? 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const qty = (v: unknown) => Number(v ?? 0).toLocaleString('en-KE', { maximumFractionDigits: 3 });
+const day = (v: unknown) => (v ? new Date(v as string).toISOString().slice(0, 10) : '—');
+
 // ── GRN — Goods Received Note ─────────────────────────────────────────────────
 const grnHandler: DocumentHandler = {
   code: 'GRN',
@@ -37,6 +41,22 @@ const grnHandler: DocumentHandler = {
       initiatorId: grn.created_by ?? '',
       departmentId: grn.department_id ?? null,
       amount: String(totalValue),
+    };
+  },
+
+  async describe(trx: Trx, id: string) {
+    const g = await trx('inventory.grn as g').join('inventory.store as s', 's.id', 'g.store_id').where('g.id', id)
+      .first('g.doc_no', 'g.supplier_name', 'g.lpo_ref', 'g.received_on', 's.name as store_name');
+    if (!g) return null;
+    const lines = await trx('inventory.grn_line as l').join('inventory.item_variant as v', 'v.id', 'l.variant_id').join('inventory.item as i', 'i.id', 'v.item_id')
+      .where('l.grn_id', id).orderBy('i.name').select('i.name as item', 'v.name as variant', 'l.quantity', 'l.unit_cost', 'l.line_total');
+    return {
+      documentNo: g.doc_no ?? undefined,
+      details: [
+        { label: 'Store', value: g.store_name }, { label: 'Supplier', value: g.supplier_name },
+        { label: 'LPO reference', value: g.lpo_ref ?? '—' }, { label: 'Date received', value: day(g.received_on) },
+      ],
+      lines: { columns: ['Item', 'Variant', 'Quantity', 'Unit cost (KES)', 'Total (KES)'], rows: lines.map((l) => [l.item, l.variant, qty(l.quantity), kes(l.unit_cost), kes(l.line_total)]) },
     };
   },
 
@@ -126,6 +146,22 @@ const reqHandler: DocumentHandler = {
     };
   },
 
+  async describe(trx: Trx, id: string) {
+    const r = await trx('inventory.requisition as r').join('inventory.store as s', 's.id', 'r.store_id').leftJoin('core.org_unit as d', 'd.id', 'r.requesting_dept_id')
+      .where('r.id', id).first('r.doc_no', 'r.purpose', 'r.required_by', 's.name as store_name', 'd.name as dept_name');
+    if (!r) return null;
+    const lines = await trx('inventory.requisition_line as l').join('inventory.item_variant as v', 'v.id', 'l.variant_id').join('inventory.item as i', 'i.id', 'v.item_id')
+      .where('l.requisition_id', id).orderBy('i.name').select('i.name as item', 'v.name as variant', 'l.qty_requested', 'l.qty_issued');
+    return {
+      documentNo: r.doc_no ?? undefined,
+      details: [
+        { label: 'Requesting department', value: r.dept_name ?? '—' }, { label: 'Issued from', value: r.store_name },
+        { label: 'Purpose', value: r.purpose ?? '—' }, { label: 'Required by', value: day(r.required_by) },
+      ],
+      lines: { columns: ['Item', 'Variant', 'Requested', 'Issued'], rows: lines.map((l) => [l.item, l.variant, qty(l.qty_requested), qty(l.qty_issued)]) },
+    };
+  },
+
   async post(trx: Trx, snapshot, p) {
     await svc.postRequisition(trx, snapshot.id, p.ctx);
   },
@@ -168,6 +204,19 @@ const stkHandler: DocumentHandler = {
       title: `Stock-take: ${st.store_name} — ${variances.length} variance(s)`,
       initiatorId: st.created_by ?? '',
       departmentId: st.department_id ?? null,
+    };
+  },
+
+  async describe(trx: Trx, id: string) {
+    const t = await trx('inventory.stocktake as t').join('inventory.store as s', 's.id', 't.store_id').where('t.id', id).first('t.doc_no', 't.count_date', 's.name as store_name');
+    if (!t) return null;
+    const lines = await trx('inventory.stocktake_line as l').join('inventory.item_variant as v', 'v.id', 'l.variant_id').join('inventory.item as i', 'i.id', 'v.item_id')
+      .where('l.stocktake_id', id).whereRaw('l.counted_qty <> l.system_qty').orderBy('i.name')
+      .select('i.name as item', 'v.name as variant', 'l.system_qty', 'l.counted_qty', 'l.variance');
+    return {
+      documentNo: t.doc_no ?? undefined,
+      details: [{ label: 'Store', value: t.store_name }, { label: 'Count date', value: day(t.count_date) }],
+      lines: { columns: ['Item', 'Variant', 'System', 'Counted', 'Difference'], rows: lines.map((l) => [l.item, l.variant, qty(l.system_qty), qty(l.counted_qty), qty(l.variance)]) },
     };
   },
 

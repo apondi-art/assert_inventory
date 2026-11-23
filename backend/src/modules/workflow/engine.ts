@@ -278,6 +278,12 @@ async function postInstance(db: Db, ctx: Ctx, inst: Record<string, any>, lastPen
     await notify(db, { userIds: [ctx.user.id], eventType: 'approval_returned', vars: { actor: 'System', docType: await typeName(db, inst.document_type), docNo: inst.document_no, comment: `Posting failed: ${msg}` }, link: `/approvals/${inst.id}` });
     return;
   }
+  // The module usually assigns the real number while posting: keep the approval record in step with it.
+  const described = await h?.describe?.(db as never, inst.document_id).catch(() => null);
+  if (described?.documentNo && described.documentNo !== inst.document_no) {
+    await db('workflow.instance').where({ id: inst.id }).update({ document_no: described.documentNo });
+    inst = { ...inst, document_no: described.documentNo };
+  }
   await db('workflow.instance').where({ id: inst.id }).update({ state: 'posted', finished_at: db.fn.now(), post_error: null, updated_at: db.fn.now() });
   await db('workflow.action').insert({ instance_id: inst.id, user_id: ctx.user.id, action: 'post', ip: ctx.ip });
   await recordAudit(db, actorOf(ctx), { action: 'post', objectType: inst.document_type, objectId: inst.document_id, documentNo: inst.document_no, departmentId: inst.department_id });
@@ -347,8 +353,11 @@ export async function getInstance(db: Db, id: string) {
   const eligibleIds = [...new Set(pending.flatMap((p) => p.eligible_user_ids as string[]))];
   const eligible = eligibleIds.length ? await db('iam.users').whereIn('id', eligibleIds).select('id', 'full_name') : [];
   const nameById = new Map(eligible.map((e) => [e.id as string, e.full_name as string]));
+  const document = (await getHandler(inst.document_type)?.describe?.(db as never, inst.document_id).catch(() => null)) ?? null;
   return {
-    id: inst.id, documentType: inst.document_type, documentId: inst.document_id, documentNo: inst.document_no, title: inst.title, state: inst.state,
+    id: inst.id, documentType: inst.document_type, documentId: inst.document_id, documentNo: document?.documentNo ?? inst.document_no, title: inst.title, state: inst.state,
+    documentTypeName: await typeName(db, inst.document_type),
+    document: document ? { details: document.details ?? [], lines: document.lines ?? null } : null,
     routeName: inst.route_name, routeVersion: inst.route_version, currentSeq: inst.current_seq, initiatorId: inst.initiator_id, initiatorName: inst.initiator_name,
     departmentId: inst.department_id, amount: inst.amount, postError: inst.post_error, startedAt: inst.started_at, finishedAt: inst.finished_at, slaPaused: !!inst.sla_paused_at,
     steps: steps.map((s) => {

@@ -31,6 +31,22 @@ const wopHandler: DocumentHandler = {
     };
   },
 
+  async describe(trx: Trx, id: string) {
+    const p = await trx('projects.wip_project as p').leftJoin('core.org_unit as ou', 'ou.id', 'p.owner_unit_id').where('p.id', id)
+      .first('p.doc_no', 'p.name', 'p.project_type', 'p.contractor_name', 'p.contract_ref', 'p.contract_amount', 'p.start_date', 'p.expected_completion_date', 'ou.name as dept');
+    if (!p) return null;
+    return {
+      documentNo: p.doc_no ?? undefined,
+      details: [
+        { label: 'Project', value: p.name }, { label: 'Type', value: p.project_type ?? '—' }, { label: 'Department', value: p.dept ?? '—' },
+        { label: 'Contractor', value: p.contractor_name ?? '—' }, { label: 'Contract reference', value: p.contract_ref ?? '—' },
+        { label: 'Contract amount (KES)', value: Number(p.contract_amount ?? 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
+        { label: 'Start', value: p.start_date ? new Date(p.start_date).toISOString().slice(0, 10) : '—' },
+        { label: 'Expected completion', value: p.expected_completion_date ? new Date(p.expected_completion_date).toISOString().slice(0, 10) : '—' },
+      ],
+    };
+  },
+
   async post(trx: Trx, snapshot) {
     // Set project state = 'approved' (project is now open and ready to accept costs)
     await trx('projects.wip_project')

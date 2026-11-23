@@ -18,6 +18,15 @@ export interface DocumentSnapshot {
   data?: unknown;
 }
 
+/** What an approver sees about a document: its current number and a readable summary. No state restrictions: works for posted documents too. */
+export interface DocumentDescription {
+  /** The real document number once the module has assigned one (usually at posting). */
+  documentNo?: string;
+  title?: string;
+  details?: { label: string; value: string }[];
+  lines?: { columns: string[]; rows: string[][] };
+}
+
 export type WorkflowState = 'in_approval' | 'approved' | 'posted' | 'returned' | 'rejected' | 'cancelled' | 'reversed' | 'exception';
 
 export interface PostContext {
@@ -37,6 +46,8 @@ export interface DocumentHandler {
   permissionPrefix: string;
   /** Load the document in the caller's transaction. Throw if it is not in a submittable state. */
   load(trx: Trx, id: string): Promise<DocumentSnapshot>;
+  /** Readable summary for the approval screen; also supplies the real document number once posted. */
+  describe?(trx: Trx, id: string): Promise<DocumentDescription | null>;
   /**
    * Run when the final approval lands, INSIDE a savepoint. Lock the rows you touch, write the
    * ledger entries, update projections. Throw to send the document back to the last approver.
