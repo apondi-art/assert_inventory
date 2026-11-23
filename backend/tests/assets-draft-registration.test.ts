@@ -14,7 +14,7 @@ describe('assets: createDraftRegistration (used by inventory capitalisation)', (
   });
 
   const base = () => ({
-    classCode: 'ICT', description: '  HP EliteBook 840 G9 ', cost: 95000, ownerUnitId,
+    classCode: 'ICT', description: '  HP EliteBook 840 G9 ', cost: '95000.00', ownerUnitId,
     acquisitionDate: '2026-11-01', source: { module: 'inventory', doc: 'GRN', grn_id: 'g1', grn_line_id: 'l1' },
   });
 
@@ -35,9 +35,17 @@ describe('assets: createDraftRegistration (used by inventory capitalisation)', (
     await expect(createDraftRegistration(db, ctx, { ...base(), classCode: 'NOPE' })).rejects.toThrow(/Unknown asset class/);
   });
 
-  it('rejects zero or invalid cost', async () => {
-    await expect(createDraftRegistration(db, ctx, { ...base(), cost: 0 })).rejects.toThrow(/greater than zero/);
-    await expect(createDraftRegistration(db, ctx, { ...base(), cost: 'abc' })).rejects.toThrow(/greater than zero/);
+  it('keeps large and fractional costs exact (no float round-trip)', async () => {
+    const big = await createDraftRegistration(db, ctx, { ...base(), cost: '12345678901234.56' });
+    expect((await db('assets.registration').where({ id: big.id }).first()).acquisition_cost).toBe('12345678901234.56');
+    const grnStyle = await createDraftRegistration(db, ctx, { ...base(), cost: '1250.1000' });
+    expect((await db('assets.registration').where({ id: grnStyle.id }).first()).acquisition_cost).toBe('1250.10');
+  });
+
+  it('rejects zero, negative or malformed cost', async () => {
+    for (const cost of ['0', '0.00', '0.004', '-5', 'abc', '1e5', '12.34567', '']) {
+      await expect(createDraftRegistration(db, ctx, { ...base(), cost })).rejects.toThrow(/positive decimal/);
+    }
   });
 
   it('rejects a blank description', async () => {

@@ -416,7 +416,7 @@ export async function postGrn(trx: Trx, grnId: string, ctx: Ctx): Promise<void> 
         const assetReg = await createDraftRegistration(trx, ctx, {
           classCode: line.asset_class_code,
           description: line.variant_name,
-          cost: lineUnitCost,
+          cost: String(line.unit_cost), // numeric string from pg; no float round-trip
           ownerUnitId,
           acquisitionDate: grn.received_on,
           source: { module: 'inventory', doc: 'GRN', grn_id: grnId, grn_line_id: line.id, unit_index: i + 1, of: unitQty },
