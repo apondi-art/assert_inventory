@@ -7,6 +7,13 @@ export interface Option {
   label: string;
 }
 
+// Base UI treats "" as "no value" and shows the placeholder, so options with
+// value "" (e.g. "All states") would render as an unlabelled "Select…".
+// Map "" to an internal sentinel so such options display their label.
+const EMPTY = "__empty__";
+const toInner = (v: string) => (v === "" ? EMPTY : v);
+const toOuter = (v: string) => (v === EMPTY ? "" : v);
+
 /** Thin wrapper over the Base UI select: value + onChange + options. */
 export function SimpleSelect({
   value,
@@ -29,13 +36,16 @@ export function SimpleSelect({
   id?: string;
   "aria-label"?: string;
 }) {
+  const items = options.map((o) => ({ value: toInner(o.value), label: o.label }));
+  const hasEmpty = options.some((o) => o.value === "");
+  const inner = value == null || (value === "" && !hasEmpty) ? null : toInner(value);
   return (
-    <Select items={options} value={value ?? null} onValueChange={(v) => v !== null && onChange(v as string)} disabled={disabled}>
+    <Select items={items} value={inner} onValueChange={(v) => v !== null && onChange(toOuter(v as string))} disabled={disabled}>
       <SelectTrigger id={id} size={size} className={className ?? "w-full"} aria-label={ariaLabel}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
-        {options.map((o) => (
+        {items.map((o) => (
           <SelectItem key={o.value} value={o.value}>
             {o.label}
           </SelectItem>

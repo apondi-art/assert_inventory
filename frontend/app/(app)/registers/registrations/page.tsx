@@ -9,7 +9,8 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { expand } from "@/lib/abbreviations";
+import { plainName } from "@/lib/abbreviations";
+import { humanize } from "@/lib/format";
 import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 
 export default function RegistrationsPage() {
@@ -29,24 +30,27 @@ export default function RegistrationsPage() {
 
   return (
     <>
-      <PageHeader title="Registrations" description={`Asset registration documents: ${expand("REG")}, ${expand("OPN")}, ${expand("TIN")}, ${expand("AMD")}, ${expand("RCL")}, ${expand("MNT")}, ${expand("FND")}.`} />
+      <PageHeader title="Registrations" description="Documents that add assets to the register or change them: new assets, opening balances, transfers in and donations, amendments, reclassifications, major maintenance and found assets." />
       <div className="mb-4 flex gap-2">
-        <SimpleSelect value={state} onChange={(v) => { setState(v); setPage(1); }}
-          options={[{ value: "", label: "All states" }, "draft", "submitted", "in_approval", "approved", "posted", "returned", "rejected"].map((s) => typeof s === "string" ? { value: s, label: s } : s)}
+        <SimpleSelect aria-label="Filter by state" value={state} onChange={(v) => { setState(v); setPage(1); }}
+          options={[
+            { value: "", label: "All states" },
+            ...["draft", "submitted", "in_approval", "approved", "posted", "returned", "rejected"].map((s) => ({ value: s, label: humanize(s) })),
+          ]}
           className="w-40" />
-        <SimpleSelect value={docType} onChange={(v) => { setDocType(v); setPage(1); }}
+        <SimpleSelect aria-label="Filter by document type" value={docType} onChange={(v) => { setDocType(v); setPage(1); }}
           options={[
             { value: "", label: "All types" },
-            ...["REG","OPN","TIN","AMD","RCL","MNT","FND"].map((d) => ({ value: d, label: expand(d) })),
+            ...["REG","OPN","TIN","AMD","RCL","MNT","FND"].map((d) => ({ value: d, label: plainName(d) })),
           ]}
-          className="w-32" />
+          className="w-56" />
       </div>
       <ResponsiveTable
         rows={q.data?.data ?? []}
         rowKey={(r: any) => r.id}
         columns={[
           { key: "doc_no", label: "Doc no.", render: (r: any) => r.doc_no ?? "DRAFT" },
-          { key: "doc_type", label: "Type" },
+          { key: "doc_type", label: "Type", render: (r: any) => plainName(r.doc_type) },
           { key: "description", label: "Description" },
           { key: "class_code", label: "Class", render: (r: any) => ASSET_CLASS_LABEL[r.class_code] ?? r.class_code },
           { key: "acquisition_cost", label: "Cost (KES)", align: "right", render: (r: any) => r.acquisition_cost ? Number(r.acquisition_cost).toLocaleString("en-KE", { minimumFractionDigits: 2 }) : "—" },
