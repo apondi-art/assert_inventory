@@ -1,6 +1,7 @@
 import { registerDataset } from '../reporting/datasets.js';
 import { registerDashboardTile } from '../reporting/reporting.service.js';
 import { scopeFor } from '../iam/permissions.js';
+import { allClassFields } from './class-fields.js';
 
 /** Reporting datasets for the assets module. */
 export function registerAssetDatasets(): void {
@@ -46,6 +47,14 @@ export function registerAssetDatasets(): void {
         enumValues: ['unverified','verified','overdue','missing'], width: 12 },
       { key: 'last_verified_at', label: 'Last verified', type: 'date', sql: 'a.last_verified_at', width: 12 },
       { key: 'created_at', label: 'Registered', type: 'datetime', sql: 'a.created_at', width: 18 },
+      // Class-specific details (title deed no., chassis no., road length…), so reports can filter and group on them.
+      ...allClassFields().map((c) => ({
+        key: `attr_${c.key}`,
+        label: c.unit && c.type === 'number' ? `${c.label} (${c.unit})` : c.label,
+        type: (c.type === 'number' ? 'number' : c.type === 'date' ? 'date' : 'text') as 'number' | 'date' | 'text',
+        sql: c.type === 'number' ? `NULLIF(a.attrs->>'${c.key}', '')::numeric` : c.type === 'date' ? `NULLIF(a.attrs->>'${c.key}', '')::date` : `a.attrs->>'${c.key}'`,
+        width: 18,
+      })),
     ],
     defaultColumns: ['asset_no','description','class_code','acquisition_cost','nbv','owner_dept','lifecycle_status','tag_code'],
     defaultSort: [{ field: 'class_code', dir: 'asc' }, { field: 'asset_no', dir: 'asc' }],

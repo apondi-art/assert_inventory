@@ -18,6 +18,7 @@ import { useCodes, useOwners } from "@/lib/hooks";
 import { useAuth } from "@/components/providers/providers";
 import { ASSET_CLASS_OPTIONS, ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 import { expand } from "@/lib/abbreviations";
+import { ClassFieldInputs, classFieldsComplete, useClassFields, type ClassValues } from "@/components/assets/class-fields";
 
 const ASSET_CLASSES = [...ASSET_CLASS_OPTIONS];
 
@@ -30,6 +31,8 @@ export default function AssetRegisterPage() {
   const modes = useCodes("acquisition_mode");
   const conditions = useCodes("condition");
 
+  const classFields = useClassFields();
+  const [attrs, setAttrs] = useState<ClassValues>({});
   const [filter, setFilter] = useState({ classCode: "", ownerId: "", lifecycleStatus: "", q: "" });
   const [page, setPage] = useState(1);
   const [openNew, setOpenNew] = useState(false);
@@ -46,7 +49,8 @@ export default function AssetRegisterPage() {
   });
 
   const canCreate = can("assets.registration.create");
-  const formOk = form.ownerUnitId && form.classCode && form.description.trim().length >= 2 && Number(form.acquisitionCost) >= 0;
+  const fieldsForClass = classFields.data?.[form.classCode] ?? [];
+  const formOk = form.ownerUnitId && form.classCode && form.description.trim().length >= 2 && Number(form.acquisitionCost) >= 0 && classFieldsComplete(fieldsForClass, attrs);
   const total = q.data?.total ?? 0;
   const pageSize = 50;
 
@@ -113,6 +117,7 @@ export default function AssetRegisterPage() {
             serialNo: form.serialNo || null, make: form.make || null, model: form.model || null,
             sourceOfFundsId: form.sourceOfFundsId || null, modeOfAcquisitionId: form.modeOfAcquisitionId || null,
             conditionId: form.conditionId || null, notes: form.notes || null,
+            attrs: Object.fromEntries(Object.entries(attrs).filter(([, v]) => v.trim() !== "")),
           });
           toast.success("Registration draft saved — attach any supporting documents before submitting.");
           qc.invalidateQueries({ queryKey: ["assets"] });
@@ -124,7 +129,7 @@ export default function AssetRegisterPage() {
               options={owners.data.map((o) => ({ value: o.id, label: o.name }))} placeholder="Choose…" />
           </Field>
           <Field label="Asset class" htmlFor="a-class" required>
-            <SimpleSelect id="a-class" value={form.classCode} onChange={(v) => setForm({ ...form, classCode: v })}
+            <SimpleSelect id="a-class" value={form.classCode} onChange={(v) => { setForm({ ...form, classCode: v }); setAttrs({}); }}
               options={ASSET_CLASSES} placeholder="Choose…" />
           </Field>
           <Field label="Description" htmlFor="a-desc" required className="sm:col-span-2">
@@ -157,6 +162,7 @@ export default function AssetRegisterPage() {
             <SimpleSelect id="a-cond" value={form.conditionId} onChange={(v) => setForm({ ...form, conditionId: v })}
               options={conditions.data?.map((c) => ({ value: c.id, label: c.name })) ?? []} placeholder="Choose…" />
           </Field>
+          <ClassFieldInputs fields={fieldsForClass} values={attrs} onChange={(k, v) => setAttrs((cur) => ({ ...cur, [k]: v }))} />
         </div>
         <Field label="Notes" htmlFor="a-notes">
           <Input id="a-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />

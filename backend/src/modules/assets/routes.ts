@@ -3,6 +3,7 @@ import { db } from '../../platform/db.js';
 import { api } from '../../platform/http.js';
 import { idParam, pageQuery, moneyStr, dateStr } from '../../platform/schemas.js';
 import * as svc from './assets.service.js';
+import { CLASS_FIELDS } from './class-fields.js';
 
 const a = api('/assets');
 export const assetsRouter = a.router;
@@ -24,6 +25,12 @@ a.get('/assets/:id', {
   summary: 'Asset detail with ledger, tag and latest verification',
   permission: 'assets.asset.view', params: idParam,
   handler: ({ ctx, params }) => svc.getAsset(db, ctx, params.id),
+});
+
+// Class-specific registration fields, so the form and the server share one list.
+a.get('/class-fields', {
+  summary: 'Extra registration fields for each asset class', permission: 'assets.asset.view',
+  handler: () => CLASS_FIELDS,
 });
 
 // ── registration documents ────────────────────────────────────────────────────
@@ -57,7 +64,7 @@ a.get('/registrations', {
 a.post('/registrations', {
   summary: 'Start a registration', permission: 'assets.registration.create',
   body: regBody,
-  handler: ({ ctx, body }) => db.transaction((trx) => svc.createRegistration(trx, ctx, body)),
+  handler: ({ ctx, body }) => db.transaction((trx) => svc.createRegistration(trx, ctx, body, { requireClassFields: true })),
 });
 
 a.patch('/registrations/:id', {

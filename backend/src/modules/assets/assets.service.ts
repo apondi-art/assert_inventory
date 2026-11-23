@@ -4,6 +4,7 @@ import { AppError, ErrorCode, badRequest, conflict, invalidState, notFound } fro
 import { audit } from '../audit/audit.service.js';
 import { currentOpenPeriod, nextNumber, descendantIds } from '../core/core.service.js';
 import { scopeFor } from '../iam/permissions.js';
+import { parseClassAttrs } from './class-fields.js';
 
 // ── constants ────────────────────────────────────────────────────────────────
 export const ASSET_CLASSES = ['LAND','BLDG','MV','OFF','ICT','FURN','PM','PTA','INTG','RAIL','ROAD','INFRA','BIO','SUBS','WIP'] as const;
@@ -114,8 +115,9 @@ export interface RegistrationInput {
   notes?: string | null;
 }
 
-export async function createRegistration(db: Db, ctx: Ctx, input: RegistrationInput) {
+export async function createRegistration(db: Db, ctx: Ctx, input: RegistrationInput, opts: { requireClassFields?: boolean } = {}) {
   if (!ASSET_CLASSES.includes(input.classCode as AssetClass)) throw badRequest(`Unknown asset class: ${input.classCode}`);
+  const attrs = parseClassAttrs(input.classCode, input.attrs, opts.requireClassFields ?? false);
   const [reg] = await db('assets.registration').insert({
     doc_type: input.docType, state: 'draft',
     owner_unit_id: input.ownerUnitId, class_code: input.classCode,
@@ -124,7 +126,7 @@ export async function createRegistration(db: Db, ctx: Ctx, input: RegistrationIn
     year_of_purchase: input.yearOfPurchase ?? null, acquisition_date: input.acquisitionDate ?? null,
     commissioned_date: input.commissionedDate ?? null, source_of_funds_id: input.sourceOfFundsId ?? null,
     mode_of_acquisition_id: input.modeOfAcquisitionId ?? null, acquisition_cost: input.acquisitionCost,
-    condition_id: input.conditionId ?? null, attrs: JSON.stringify(input.attrs ?? {}),
+    condition_id: input.conditionId ?? null, attrs: JSON.stringify(attrs),
     remarks: input.remarks ?? null, notes: input.notes ?? null, created_by: ctx.user.id,
   }).returning('*');
   await audit(db, ctx, { action: 'create', objectType: 'registration', objectId: reg.id, after: reg });
@@ -184,6 +186,10 @@ export async function updateRegistration(db: Db, ctx: Ctx, id: string, patch: Pa
   const before = await db('assets.registration').where({ id }).first();
   if (!before) throw notFound('Registration');
   if (!['draft', 'returned'].includes(before.state)) throw invalidState('Only draft or returned registrations can be edited');
+  // Keep what other modules wrote (attrs.source) when the form sends only class fields.
+  const attrs = patch.attrs !== undefined
+    ? { ...(before.attrs?.source ? { source: before.attrs.source } : {}), ...parseClassAttrs(before.class_code, patch.attrs, true) }
+    : undefined;
   const n = await db('assets.registration').where({ id, row_version: patch.rowVersion }).update({
     description: patch.description?.trim() ?? before.description,
     serial_no: patch.serialNo !== undefined ? patch.serialNo : before.serial_no,
@@ -196,7 +202,7 @@ export async function updateRegistration(db: Db, ctx: Ctx, id: string, patch: Pa
     mode_of_acquisition_id: patch.modeOfAcquisitionId !== undefined ? patch.modeOfAcquisitionId : before.mode_of_acquisition_id,
     acquisition_cost: patch.acquisitionCost ?? before.acquisition_cost,
     condition_id: patch.conditionId !== undefined ? patch.conditionId : before.condition_id,
-    attrs: patch.attrs !== undefined ? JSON.stringify(patch.attrs) : before.attrs,
+    attrs: attrs !== undefined ? JSON.stringify(attrs) : before.attrs,
     remarks: patch.remarks !== undefined ? patch.remarks : before.remarks,
     notes: patch.notes !== undefined ? patch.notes : before.notes,
     updated_by: ctx.user.id, row_version: db.raw('row_version + 1'),

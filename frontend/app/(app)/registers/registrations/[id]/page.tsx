@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ClassFieldsView } from "@/components/assets/class-fields";
 import { api, errorMessage } from "@/lib/api";
 import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 
@@ -174,6 +175,8 @@ export default function RegistrationDetailPage({ params }: { params: Promise<{ i
           <Row label="Notes" value={fmt(r.notes)} />
         </div>
       </div>
+
+      <ClassFieldsView classCode={r.class_code} attrs={r.attrs} className="mt-6 rounded-xl border bg-card p-5" />
 
       {/* Attachments */}
       <div className="mt-6 rounded-xl border bg-card p-5">

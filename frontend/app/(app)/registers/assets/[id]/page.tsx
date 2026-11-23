@@ -13,6 +13,7 @@ import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { api } from "@/lib/api";
 import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
+import { ClassFieldsView } from "@/components/assets/class-fields";
 
 const fmt = (v: unknown) => v == null ? "—" : String(v);
 const money = (v: unknown) => v == null ? "—" : Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 });
@@ -98,6 +99,8 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
           <Row label="Last verified" value={fmt(a.last_verified_at)} />
         </Section>
       </div>
+
+      <ClassFieldsView classCode={a.class_code} attrs={a.attrs} className="mt-6 rounded-lg border bg-card p-4" />
 
       {/* Ledger */}
       {a.ledger?.length > 0 && (

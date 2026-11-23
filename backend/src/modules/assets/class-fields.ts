@@ -1,0 +1,203 @@
+import { badRequest } from '../../platform/errors.js';
+import type { FieldError } from '../../platform/errors.js';
+
+/**
+ * Class-specific registration fields, taken from the Kisumu County asset
+ * register workbook (one sheet per class). Values are stored in
+ * `attrs` on the registration and copied to the asset when it is posted.
+ *
+ * Columns the workbook shares with the standard form (make/model, serial no.,
+ * source of funds, mode of acquisition, condition, cost, dates, location) use
+ * the standard fields and are not repeated here. Depreciation and NBV come from
+ * the valuation module.
+ *
+ * The same list drives the form (GET /assets/class-fields), server validation
+ * and the report columns, so adding a field here is the whole change.
+ */
+export type ClassFieldType = 'text' | 'number' | 'date' | 'select';
+
+export interface ClassField {
+  /** Key inside `attrs`. Shared across classes when the meaning is the same. */
+  key: string;
+  label: string;
+  type: ClassFieldType;
+  options?: string[];
+  required?: boolean;
+  hint?: string;
+  unit?: string;
+}
+
+const f = (key: string, label: string, type: ClassFieldType = 'text', extra: Partial<ClassField> = {}): ClassField =>
+  ({ key, label, type, ...extra });
+
+const YES_NO = ['Yes', 'No'];
+const FREE_LEASE = ['Freehold', 'Leasehold'];
+
+const usefulLife = f('useful_life_years', 'Estimated useful life', 'number', { unit: 'years' });
+const pvNumber = f('pv_number', 'PV number', 'text', { hint: 'Payment voucher number' });
+const replacementDate = f('replacement_date', 'Replacement date', 'date', { hint: 'If applicable' });
+const landRegistryId = f('land_registry_id', 'Land registry ID');
+const lengthKm = f('length_km', 'Length', 'number', { unit: 'km' });
+const unitOfMeasure = f('unit_of_measure', 'Unit of measurement', 'text', { hint: 'Pieces, acres, etc.' });
+const quantity = f('quantity', 'Quantity', 'number');
+const rental = f('annual_rental_income', 'Annual rental income', 'number', { unit: 'KES', hint: 'For investment property' });
+
+const EQUIPMENT = [pvNumber, replacementDate];
+
+export const CLASS_FIELDS: Record<string, ClassField[]> = {
+  LAND: [
+    f('land_category', 'Category', 'select', { options: ['Land', 'Investment property'] }),
+    f('title_no', 'L.R. / certificate no.', 'text', { required: true, hint: 'Or other unique identifier' }),
+    f('ownership_document', 'Document of ownership held', 'select', { required: true, options: ['Title deed', 'Certificate of lease', 'Allotment letter', 'Other'] }),
+    f('proprietor', 'Proprietorship details', 'text', { hint: 'As per the document of title' }),
+    f('size_ha', 'Size', 'number', { unit: 'ha' }),
+    f('ownership_status', 'Ownership status', 'select', { options: FREE_LEASE }),
+    f('county', 'County'),
+    f('nearest_town', 'Nearest town / location'),
+    f('gps', 'GPS coordinates'),
+    f('polygon', 'Polygon', 'text', { hint: 'Boundary coordinates, if surveyed' }),
+    f('registration_date', 'Registration date', 'date'),
+    f('dispute_status', 'Disputed / undisputed', 'select', { options: ['Undisputed', 'Disputed'] }),
+    f('encumbrances', 'Encumbrances'),
+    f('planning_status', 'Planned / unplanned', 'select', { options: ['Planned', 'Unplanned'] }),
+    f('land_use', 'Purpose / use of land'),
+    f('survey_status', 'Surveyed / not surveyed', 'select', { options: ['Surveyed', 'Not surveyed'] }),
+    f('fair_value', 'Fair value', 'number', { unit: 'KES', hint: 'Ministry of Lands zonal map or land index' }),
+    rental,
+  ],
+  BLDG: [
+    f('building_category', 'Category', 'select', { options: ['Building', 'Investment property'] }),
+    f('building_ownership', 'Building ownership'),
+    f('building_no', 'Building no.'),
+    f('institution_no', 'Institution no.'),
+    f('nearest_town', 'Nearest town / shopping centre'),
+    f('street', 'Street'),
+    f('county', 'County'),
+    f('title_no', 'L.R. no.'),
+    f('plot_size_ha', 'Size of land', 'number', { unit: 'ha' }),
+    f('ownership_status', 'Ownership status', 'select', { options: FREE_LEASE }),
+    f('building_type', 'Type of building', 'select', { options: ['Permanent', 'Temporary'] }),
+    f('designated_use', 'Designated use'),
+    usefulLife,
+    f('floors', 'No. of floors', 'number'),
+    f('plinth_area_sqm', 'Plinth area', 'number', { unit: 'm²' }),
+    rental,
+  ],
+  MV: [
+    f('registration_no', 'Vehicle registration no.', 'text', { required: true }),
+    f('engine_no', 'Engine no.'),
+    f('chassis_no', 'Chassis no.'),
+    pvNumber,
+    replacementDate,
+    f('log_book', 'Has a log book?', 'select', { options: YES_NO }),
+  ],
+  OFF: EQUIPMENT,
+  ICT: EQUIPMENT,
+  FURN: EQUIPMENT,
+  PM: EQUIPMENT,
+  PTA: EQUIPMENT,
+  INTG: [
+    f('ownership_document', 'Document of ownership', 'text'),
+    f('acquired_from', 'Acquired from'),
+    usefulLife,
+  ],
+  RAIL: [
+    f('railway_id', 'Railway ID'),
+    lengthKm,
+    f('rail_type', 'Type of rail'),
+    f('amenities', 'Amenities available'),
+    landRegistryId,
+    usefulLife,
+  ],
+  ROAD: [
+    f('road_id', 'Road ID'),
+    lengthKm,
+    f('road_surface', 'Type of road', 'select', { options: ['Bitumen', 'Concrete', 'Gravel', 'Earth', 'Other'] }),
+    f('road_class', 'Class of road', 'select', { options: ['A', 'B', 'C', 'D', 'E', 'Other'] }),
+    f('amenities', 'Amenities available'),
+    landRegistryId,
+    usefulLife,
+  ],
+  INFRA: [
+    f('length_km', 'Length (if applicable)', 'number', { unit: 'km' }),
+    f('size_description', 'Size', 'text', { hint: 'Area, production capacity, etc.' }),
+    pvNumber,
+  ],
+  BIO: [
+    f('bio_category', 'Category of asset'),
+    unitOfMeasure,
+    quantity,
+    f('unit_cost', 'Unit cost', 'number', { unit: 'KES' }),
+    f('fair_value', 'Fair value', 'number', { unit: 'KES' }),
+    usefulLife,
+  ],
+  SUBS: [
+    f('mineral_type', 'Mineral type', 'text', { hint: 'Diamond, gold, copper, etc.' }),
+    unitOfMeasure,
+    quantity,
+    usefulLife,
+  ],
+  WIP: [
+    f('wip_category', 'Asset category'),
+    f('start_date', 'Start date', 'date'),
+    f('expected_completion_date', 'Expected completion date', 'date'),
+    f('percent_complete', 'Percentage of completion', 'number', { unit: '%' }),
+    f('commitment_next_year', 'Commitment in next financial year', 'number', { unit: 'KES' }),
+    f('commitment_beyond', 'Commitment beyond next financial year', 'number', { unit: 'KES' }),
+    f('class_transferred_to', 'Class of assets to be transferred to'),
+  ],
+};
+
+/** Keys other modules write into `attrs` themselves. Always allowed, never validated. */
+const SYSTEM_KEYS = new Set(['source', 'assetClass']);
+
+/** Every distinct class field, for report columns. First definition of a key wins. */
+export function allClassFields(): ClassField[] {
+  const seen = new Map<string, ClassField>();
+  for (const fields of Object.values(CLASS_FIELDS)) for (const fl of fields) if (!seen.has(fl.key)) seen.set(fl.key, fl);
+  return [...seen.values()];
+}
+
+/**
+ * Check `attrs` against the class's field list and return it cleaned: values
+ * trimmed, empty values dropped. Unknown keys and badly typed values are
+ * rejected. `requireMandatory` is for registrations typed in by a person;
+ * drafts raised by other modules (e.g. a GRN) are completed by hand later.
+ */
+export function parseClassAttrs(classCode: string, attrs: Record<string, unknown> | undefined, requireMandatory: boolean): Record<string, unknown> {
+  const fields = CLASS_FIELDS[classCode] ?? [];
+  const byKey = new Map(fields.map((x) => [x.key, x]));
+  const out: Record<string, unknown> = {};
+  const errors: FieldError[] = [];
+
+  for (const [key, raw] of Object.entries(attrs ?? {})) {
+    if (SYSTEM_KEYS.has(key)) { out[key] = raw; continue; }
+    const def = byKey.get(key);
+    if (!def) { errors.push({ field: `attrs.${key}`, message: 'Not a field for this asset class' }); continue; }
+    if (raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')) continue;
+
+    if (def.type === 'number') {
+      const n = typeof raw === 'number' ? raw : Number(raw);
+      if (!Number.isFinite(n) || n < 0) errors.push({ field: `attrs.${key}`, message: `${def.label} must be a number, zero or more` });
+      else out[key] = n;
+    } else if (def.type === 'date') {
+      if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(raw))) errors.push({ field: `attrs.${key}`, message: `${def.label} must be a date` });
+      else out[key] = raw;
+    } else if (def.type === 'select') {
+      if (typeof raw !== 'string' || !def.options?.includes(raw)) errors.push({ field: `attrs.${key}`, message: `${def.label} must be one of: ${def.options?.join(', ')}` });
+      else out[key] = raw;
+    } else if (typeof raw !== 'string') {
+      errors.push({ field: `attrs.${key}`, message: `${def.label} must be text` });
+    } else {
+      out[key] = raw.trim();
+    }
+  }
+
+  if (requireMandatory) {
+    for (const def of fields) {
+      if (def.required && out[def.key] === undefined) errors.push({ field: `attrs.${def.key}`, message: `${def.label} is required` });
+    }
+  }
+  if (errors.length) throw badRequest('Some asset details are not valid', errors);
+  return out;
+}
