@@ -8,7 +8,6 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { expand } from "@/lib/abbreviations";
 
 export default function TransfersPage() {
   const [state, setState] = useState("");
@@ -25,7 +24,7 @@ export default function TransfersPage() {
 
   return (
     <>
-      <PageHeader title="Transfers" description={`${expand("TRF")} documents: assets moving from one department to another.`} />
+      <PageHeader title="Transfers" description="Assets moving from one department to another." />
       <div className="mb-4">
         <SimpleSelect value={state} onChange={(v) => { setState(v); setPage(1); }}
           options={[{ value: "", label: "All states" }, ...["draft","submitted","in_approval","posted"].map((s) => ({ value: s, label: s }))]}

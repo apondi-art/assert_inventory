@@ -12,6 +12,7 @@ import type { Option } from "@/components/ui/simple-select";
  */
 export function SearchableSelect({
   value, onChange, options, placeholder = "Search…", className, id, clearable, "aria-label": ariaLabel,
+  onSearchChange, loading, emptyText,
 }: {
   value: string | null | undefined;
   onChange: (v: string) => void;
@@ -22,6 +23,15 @@ export function SearchableSelect({
   /** Show an × to reset to the first option (usually "All …"). */
   clearable?: boolean;
   "aria-label"?: string;
+  /**
+   * Server-side search: called with the typed text. When set, options are
+   * shown as given (the caller filters them) instead of being filtered here.
+   */
+  onSearchChange?: (text: string) => void;
+  /** Show a loading row while the caller fetches options. */
+  loading?: boolean;
+  /** Message when there are no options and nothing has been typed. */
+  emptyText?: string;
   /** kept for backwards compatibility with earlier callers */
   searchPlaceholder?: string;
 }) {
@@ -31,10 +41,12 @@ export function SearchableSelect({
   const [text, setText] = useState("");
   const current = options.find((o) => o.value === value);
   const filtered = useMemo(() => {
+    if (onSearchChange) return options;
     const q = text.trim().toLowerCase();
     return q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
-  }, [options, text]);
-  const pick = (o: Option) => { onChange(o.value); setOpen(false); setText(""); inputRef.current?.blur(); };
+  }, [options, text, onSearchChange]);
+  const setSearch = (t: string) => { setText(t); onSearchChange?.(t); };
+  const pick = (o: Option) => { onChange(o.value); setOpen(false); setSearch(""); inputRef.current?.blur(); };
   const nav = useListNav(filtered, pick, () => { setOpen(false); inputRef.current?.blur(); });
   const showClear = clearable && value && value !== options[0]?.value;
 
@@ -53,9 +65,9 @@ export function SearchableSelect({
         autoComplete="off"
         placeholder={current?.label ?? placeholder}
         value={open ? text : current?.label ?? ""}
-        onFocus={() => { setOpen(true); setText(""); }}
+        onFocus={() => { setOpen(true); setSearch(""); }}
         onBlur={() => setOpen(false)}
-        onChange={(e) => { setText(e.target.value); setOpen(true); }}
+        onChange={(e) => { setSearch(e.target.value); setOpen(true); }}
         onKeyDown={nav.onKeyDown}
         className={cn("h-10 w-full rounded-lg border border-input bg-card pl-9 pr-9 text-sm outline-none transition-colors placeholder:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50", open && "placeholder:text-muted-foreground")}
       />
@@ -66,7 +78,12 @@ export function SearchableSelect({
       )}
       {open && (
         <ul id={listId} role="listbox" className="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg">
-          {filtered.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted-foreground">Nothing matches “{text}”.</li>}
+          {loading && <li className="px-3 py-6 text-center text-sm text-muted-foreground">Searching…</li>}
+          {!loading && filtered.length === 0 && (
+            <li className="px-3 py-6 text-center text-sm text-muted-foreground">
+              {text ? <>Nothing matches “{text}”.</> : emptyText ?? "Nothing to choose from."}
+            </li>
+          )}
           {filtered.map((o, i) => (
             <li
               key={o.value}

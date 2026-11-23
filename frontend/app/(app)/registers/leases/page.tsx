@@ -11,8 +11,8 @@ import { Field } from "@/components/patterns/field";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
+import { AssetPicker } from "@/components/patterns/pickers";
 import { api } from "@/lib/api";
-import { expand } from "@/lib/abbreviations";
 
 const money = (v: unknown) =>
   v == null ? "—" : Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 });
@@ -54,7 +54,7 @@ export default function LeasesPage() {
     <>
       <PageHeader
         title="Leases"
-        description={`${expand("LSE")} — County lease agreements (in and out).`}
+        description="County lease agreements, both leased in and leased out."
         actions={
           <Button onClick={() => setOpen(true)}>New lease</Button>
         }
@@ -149,8 +149,8 @@ export default function LeasesPage() {
           <Input id="lse-desc" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Lease description" />
         </Field>
         {form.leaseType === "out" && (
-          <Field label="Asset ID" htmlFor="lse-asset">
-            <Input id="lse-asset" value={form.assetId} onChange={(e) => setForm({ ...form, assetId: e.target.value })} placeholder="Asset UUID (for lease-out)" />
+          <Field label="Asset being leased out" htmlFor="lse-asset">
+            <AssetPicker id="lse-asset" value={form.assetId} onChange={(v) => setForm({ ...form, assetId: v })} />
           </Field>
         )}
         {form.leaseType === "in" && (
