@@ -1,6 +1,6 @@
 import type { Db, Trx } from '../../platform/db.js';
 import type { Ctx } from '../../platform/context.js';
-import { conflict, notFound, invalidState } from '../../platform/errors.js';
+import { badRequest, conflict, notFound, invalidState } from '../../platform/errors.js';
 import { newId } from '../../utils/conventions.js';
 import { nextNumber } from '../core/core.service.js';
 import { audit } from '../audit/audit.service.js';
@@ -19,6 +19,7 @@ export interface ProjectInput {
   contractAmount?: number;
   nextYearCommitments?: number | null;
   classTransferredTo?: string | null;
+  sourceOfFundsId?: string | null;
   startDate?: string | null;
   expectedCompletionDate?: string | null;
   description?: string | null;
@@ -30,6 +31,7 @@ export interface CostInput {
   costDate?: string;
   amount: number;
   description: string;
+  sourceOfFundsId?: string | null;
   notes?: string | null;
 }
 
@@ -61,12 +63,43 @@ export interface CostRow {
   description: string;
 }
 
+// ── Source of funds ─────────────────────────────────────────────────────────
+
+/** Reject an id that is not an active `source_of_funds` code. */
+async function assertFundingSource(db: Db, id: string | null | undefined): Promise<void> {
+  if (!id) return;
+  const v = await db('core.code_value').where({ id, set_code: 'source_of_funds', active: true }).first('id');
+  if (!v) throw badRequest('Unknown source of funds');
+}
+
+/**
+ * Split of a project's costs by source of funds. A cost line without its own
+ * source counts against the project's source. Cancelled and rejected lines are left out.
+ */
+export async function fundingBreakdown(db: Db, projectId: string) {
+  const rows = await db('projects.wip_cost as wc')
+    .join('projects.wip_project as p', 'p.id', 'wc.project_id')
+    .leftJoin('core.code_value as sf', 'sf.id', db.raw('COALESCE(wc.source_of_funds_id, p.source_of_funds_id)'))
+    .where('wc.project_id', projectId)
+    .whereNotIn('wc.state', ['cancelled', 'rejected'])
+    .groupBy('sf.id', 'sf.name')
+    .select(
+      'sf.id as source_of_funds_id',
+      db.raw(`COALESCE(sf.name, 'Not specified') as source_of_funds_name`),
+      db.raw(`COALESCE(SUM(wc.amount) FILTER (WHERE wc.state = 'posted'), 0)::numeric(18,2)::text as posted`),
+      db.raw(`COALESCE(SUM(wc.amount) FILTER (WHERE wc.state <> 'posted'), 0)::numeric(18,2)::text as pending`),
+    )
+    .orderByRaw('SUM(wc.amount) DESC');
+  return rows as { source_of_funds_id: string | null; source_of_funds_name: string; posted: string; pending: string }[];
+}
+
 // ── Projects ───────────────────────────────────────────────────────────────
 
 export async function listProjects(db: Db, filters?: { ownerUnitId?: string; state?: string }) {
   const q = db('projects.wip_project as p')
     .leftJoin('core.org_unit as ou', 'ou.id', 'p.owner_unit_id')
-    .select('p.*', 'ou.name as owner_unit_name')
+    .leftJoin('core.code_value as sf', 'sf.id', 'p.source_of_funds_id')
+    .select('p.*', 'ou.name as owner_unit_name', 'sf.name as source_of_funds_name')
     .orderBy('p.created_at', 'desc');
   if (filters?.ownerUnitId) q.where('p.owner_unit_id', filters.ownerUnitId);
   if (filters?.state) q.where('p.state', filters.state);
@@ -76,19 +109,25 @@ export async function listProjects(db: Db, filters?: { ownerUnitId?: string; sta
 export async function getProject(db: Db, id: string) {
   const project = await db('projects.wip_project as p')
     .leftJoin('core.org_unit as ou', 'ou.id', 'p.owner_unit_id')
-    .select('p.*', 'ou.name as owner_unit_name')
+    .leftJoin('core.code_value as sf', 'sf.id', 'p.source_of_funds_id')
+    .select('p.*', 'ou.name as owner_unit_name', 'sf.name as source_of_funds_name')
     .where('p.id', id)
     .first();
   if (!project) throw notFound('Project');
 
-  const costs = await db('projects.wip_cost')
-    .where({ project_id: id })
-    .orderBy('cost_date', 'desc');
+  const costs = await db('projects.wip_cost as wc')
+    .leftJoin('core.code_value as sf', 'sf.id', 'wc.source_of_funds_id')
+    .where('wc.project_id', id)
+    .select('wc.*', 'sf.name as source_of_funds_name')
+    .orderBy('wc.cost_date', 'desc');
 
-  return { ...project, costs };
+  const funding = await fundingBreakdown(db, id);
+
+  return { ...project, costs, funding };
 }
 
 export async function createProject(db: Db, input: ProjectInput, userId: string): Promise<{ id: string }> {
+  await assertFundingSource(db, input.sourceOfFundsId);
   const [row] = await db('projects.wip_project')
     .insert({
       id: newId(),
@@ -103,6 +142,7 @@ export async function createProject(db: Db, input: ProjectInput, userId: string)
       contract_amount: input.contractAmount ?? 0,
       next_year_commitments: input.nextYearCommitments ?? null,
       class_transferred_to: input.classTransferredTo ?? null,
+      source_of_funds_id: input.sourceOfFundsId ?? null,
       start_date: input.startDate ?? null,
       expected_completion_date: input.expectedCompletionDate ?? null,
       description: input.description ?? null,
@@ -189,6 +229,7 @@ export async function addCost(db: Db, projectId: string, input: CostInput, userI
   if (!['approved', 'active'].includes(project.state)) {
     throw invalidState('Project must be approved or active before adding costs');
   }
+  await assertFundingSource(db, input.sourceOfFundsId);
 
   const [row] = await db('projects.wip_cost')
     .insert({
@@ -199,6 +240,7 @@ export async function addCost(db: Db, projectId: string, input: CostInput, userI
       cost_date: input.costDate ?? new Date().toISOString().slice(0, 10),
       amount: input.amount,
       description: input.description,
+      source_of_funds_id: input.sourceOfFundsId ?? null,
       notes: input.notes ?? null,
       created_by: userId,
       updated_by: userId,
@@ -211,6 +253,7 @@ export async function updateCost(db: Db, id: string, input: Partial<CostInput>):
   const cost = await db('projects.wip_cost').where({ id }).first('id', 'state');
   if (!cost) throw notFound('Cost');
   if (cost.state !== 'draft') throw invalidState('Cost can only be edited when in draft state');
+  await assertFundingSource(db, input.sourceOfFundsId);
 
   await db('projects.wip_cost')
     .where({ id })
@@ -219,6 +262,7 @@ export async function updateCost(db: Db, id: string, input: Partial<CostInput>):
       ...(input.costDate !== undefined && { cost_date: input.costDate }),
       ...(input.amount !== undefined && { amount: input.amount }),
       ...(input.description !== undefined && { description: input.description }),
+      ...(input.sourceOfFundsId !== undefined && { source_of_funds_id: input.sourceOfFundsId }),
       ...(input.notes !== undefined && { notes: input.notes }),
       updated_at: db.fn.now(),
       row_version: db.raw('row_version + 1'),
@@ -284,7 +328,7 @@ const CAPITALISABLE = ['approved', 'active', 'stalled'];
  */
 export async function linkCapitalisation(db: Db, ctx: Ctx, projectId: string, capitalisationId: string): Promise<void> {
   const project = await db('projects.wip_project').where({ id: projectId }).forUpdate()
-    .first('id', 'state', 'wip_balance', 'capitalisation_id');
+    .first('id', 'state', 'wip_balance', 'capitalisation_id', 'source_of_funds_id');
   if (!project) throw notFound('Project');
   if (!CAPITALISABLE.includes(project.state)) {
     throw invalidState(`A ${project.state} project cannot be capitalised`);
@@ -306,6 +350,14 @@ export async function linkCapitalisation(db: Db, ctx: Ctx, projectId: string, ca
       updated_by: ctx.user.id,
       row_version: db.raw('row_version + 1'),
     });
+  // Assets the capitalisation created inherit the project's source of funds
+  // unless the capitalisation line named one.
+  if (project.source_of_funds_id) {
+    await db('assets.asset')
+      .whereIn('id', db('assets.capitalisation_line').where({ capitalisation_id: capitalisationId }).whereNotNull('asset_id').select('asset_id'))
+      .whereNull('source_of_funds_id')
+      .update({ source_of_funds_id: project.source_of_funds_id });
+  }
   await audit(db, ctx, {
     action: 'update', objectType: 'wip_project', objectId: projectId,
     before: { state: project.state, wip_balance: project.wip_balance, capitalisation_id: project.capitalisation_id },

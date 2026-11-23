@@ -15,6 +15,7 @@ import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api } from "@/lib/api";
 import { expand } from "@/lib/abbreviations";
 import { useAuth } from "@/components/providers/providers";
+import { useCodes } from "@/lib/hooks";
 
 interface DeptOption { id: string; name: string }
 interface ProjectRow {
@@ -23,6 +24,7 @@ interface ProjectRow {
   name: string;
   project_type: string;
   owner_unit_name?: string;
+  source_of_funds_name?: string;
   contractor_name?: string;
   contract_amount: string;
   wip_balance: string;
@@ -69,6 +71,7 @@ export default function ProjectsListPage() {
     contractAmount: "",
     nextYearCommitments: "",
     classTransferredTo: "",
+    sourceOfFundsId: "",
     startDate: "",
     expectedCompletionDate: "",
     description: "",
@@ -87,6 +90,7 @@ export default function ProjectsListPage() {
     staleTime: 300_000,
   });
 
+  const sources = useCodes("source_of_funds");
   const canCreate = can("projects.wip.create");
   const projects = projectsQ.data ?? [];
   const depts = deptsQ.data ?? [];
@@ -112,6 +116,7 @@ export default function ProjectsListPage() {
                   contractAmount: "",
                   nextYearCommitments: "",
                   classTransferredTo: "",
+                  sourceOfFundsId: "",
                   startDate: "",
                   expectedCompletionDate: "",
                   description: "",
@@ -149,6 +154,11 @@ export default function ProjectsListPage() {
             key: "owner_unit_name",
             label: "Department",
             render: (r) => r.owner_unit_name ?? "—",
+          },
+          {
+            key: "source_of_funds_name",
+            label: "Source of funds",
+            render: (r) => r.source_of_funds_name ?? "—",
           },
           {
             key: "contract_amount",
@@ -212,6 +222,7 @@ export default function ProjectsListPage() {
             contractAmount: form.contractAmount ? Number(form.contractAmount) : 0,
             nextYearCommitments: form.nextYearCommitments ? Number(form.nextYearCommitments) : null,
             classTransferredTo: form.classTransferredTo || null,
+            sourceOfFundsId: form.sourceOfFundsId || null,
             startDate: form.startDate || null,
             expectedCompletionDate: form.expectedCompletionDate || null,
             description: form.description || null,
@@ -260,6 +271,16 @@ export default function ProjectsListPage() {
               onChange={(v) => setForm({ ...form, ownerUnitId: v })}
               options={depts.map((d) => ({ value: d.id, label: d.name }))}
               placeholder="Choose department…"
+            />
+          </Field>
+
+          <Field label="Main source of funds" htmlFor="proj-source" hint="Cost lines use this unless you pick another source on the line.">
+            <SimpleSelect
+              id="proj-source"
+              value={form.sourceOfFundsId}
+              onChange={(v) => setForm({ ...form, sourceOfFundsId: v })}
+              options={sources.data?.map((c) => ({ value: c.id, label: c.name })) ?? []}
+              placeholder="Choose source…"
             />
           </Field>
 

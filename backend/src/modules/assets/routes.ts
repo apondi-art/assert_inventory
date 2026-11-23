@@ -267,6 +267,7 @@ const capLine = z.object({
   ownerUnitId: z.string().uuid().optional().nullable(),
   amount: moneyStr,
   acquisitionDate: dateStr.optional().nullable(),
+  sourceOfFundsId: z.string().uuid().optional().nullable(),
 });
 
 a.post('/capitalisations', {

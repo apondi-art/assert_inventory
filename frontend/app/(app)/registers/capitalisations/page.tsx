@@ -14,6 +14,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
 import { humanize } from "@/lib/format";
 import { ASSET_CLASS_OPTIONS } from "@/lib/asset-classes";
+import { useCodes } from "@/lib/hooks";
 
 type DeptOption = { id: string; name: string };
 
@@ -34,7 +35,9 @@ export default function CapitalisationsPage() {
     lineOwnerUnitId: "",
     lineAmount: "",
     lineAcquisitionDate: "",
+    lineSourceOfFundsId: "",
   });
+  const sources = useCodes("source_of_funds");
 
   const q = useQuery({
     queryKey: ["capitalisations", state, page],
@@ -103,7 +106,7 @@ export default function CapitalisationsPage() {
         open={open}
         onOpenChange={(o) => {
           setOpen(o);
-          if (!o) setForm({ projectRef: "", capitalisationDate: "", notes: "", lineDescription: "", lineClassCode: "", lineOwnerUnitId: "", lineAmount: "", lineAcquisitionDate: "" });
+          if (!o) setForm({ projectRef: "", capitalisationDate: "", notes: "", lineDescription: "", lineClassCode: "", lineOwnerUnitId: "", lineAmount: "", lineAcquisitionDate: "", lineSourceOfFundsId: "" });
         }}
         title="New capitalisation"
         description="Move the value of a work-in-progress project into one or more fixed assets."
@@ -121,6 +124,7 @@ export default function CapitalisationsPage() {
               ownerUnitId: form.lineOwnerUnitId || null,
               amount: form.lineAmount,
               acquisitionDate: form.lineAcquisitionDate || null,
+              sourceOfFundsId: form.lineSourceOfFundsId || null,
             }],
           });
           toast.success("Capitalisation created");
@@ -161,6 +165,15 @@ export default function CapitalisationsPage() {
         </Field>
         <Field label="Amount (KES)" htmlFor="cap-lamount" required>
           <Input id="cap-lamount" value={form.lineAmount} onChange={(e) => setForm({ ...form, lineAmount: e.target.value })} placeholder="e.g. 1250000.00" />
+        </Field>
+        <Field label="Source of funds" htmlFor="cap-lsource" hint="Leave empty to take the project's source when the project is closed against this capitalisation.">
+          <SimpleSelect
+            id="cap-lsource"
+            value={form.lineSourceOfFundsId}
+            onChange={(v) => setForm({ ...form, lineSourceOfFundsId: v })}
+            options={sources.data?.map((c) => ({ value: c.id, label: c.name })) ?? []}
+            placeholder="Choose source…"
+          />
         </Field>
         <Field label="Acquisition date" htmlFor="cap-lacqdate">
           <Input id="cap-lacqdate" type="date" value={form.lineAcquisitionDate} onChange={(e) => setForm({ ...form, lineAcquisitionDate: e.target.value })} />
