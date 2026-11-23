@@ -1,6 +1,6 @@
 import {
   Archive, BadgeCheck, Building2, CalendarClock, ClipboardCheck, FileSpreadsheet, GitBranch, HardHat, Hash, KeyRound, LayoutDashboard, type LucideIcon,
-  ScrollText, ShieldCheck, Table2, Tags, Upload, UserCheck, Users, Bell, Settings2, Library, Eye, LogOut, Wrench, Layers, ArrowLeftRight, FileText,
+  ScrollText, ShieldCheck, Table2, Tags, Upload, UserCheck, Users, Bell, Settings2, Library, Eye, ArrowLeftRight, FileText,
   PackageSearch, Store, Banknote, Wallet, Coins, Building, TrendingUp, HandCoins, Landmark, AlertTriangle, Clock, ArrowDownLeft, ArrowUpRight,
   Scale, Shield, Gavel, PackageMinus,
 } from "lucide-react";
@@ -22,6 +22,27 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+/** The asset transaction lists, shown as tabs of one "Transactions" item. */
+export const TRANSACTION_TABS: { label: string; href: string; perm: string[] }[] = [
+  { label: "Registrations", href: "/registers/registrations", perm: ["assets.registration.create"] },
+  { label: "Capitalisations", href: "/registers/capitalisations", perm: ["assets.registration.create"] },
+  { label: "Owner changes", href: "/registers/owner-changes", perm: ["assets.transfer.create"] },
+  { label: "Transfers", href: "/registers/transfers", perm: ["assets.transfer.create"] },
+  { label: "Sign-outs", href: "/registers/signouts", perm: ["assets.signout.create"] },
+  { label: "Maintenance", href: "/registers/maintenance-logs", perm: ["assets.registration.create"] },
+  { label: "Disposals", href: "/registers/disposals", perm: ["assets.disposal.create"] },
+  { label: "Losses", href: "/registers/losses", perm: ["assets.loss.create"] },
+];
+const TRANSACTION_PATHS = TRANSACTION_TABS.map((t) => t.href).slice(1);
+
+/** Depreciation rates, runs and revaluations are tabs of one "Valuation" item. */
+export const VALUATION_TABS: { label: string; href: string; perm: string[] }[] = [
+  { label: "Depreciation runs", href: "/registers/valuation/dep-runs", perm: ["valuation.depreciation.review"] },
+  { label: "Depreciation rates", href: "/registers/valuation/rates", perm: ["valuation.rate.create"] },
+  { label: "Revaluations", href: "/registers/valuation/revaluations", perm: ["valuation.revaluation.create"] },
+];
+const VALUATION_PATHS = VALUATION_TABS.map((t) => t.href).slice(1);
+
 /** Always visible: the few places people use every day. */
 export const NAV_MAIN: NavItem[] = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard, perm: ["reporting.dashboard.view"] },
@@ -36,27 +57,29 @@ export const NAV_MAIN: NavItem[] = [
  */
 export const NAV_GROUPS: NavGroup[] = [
   {
-    label: "Registers", icon: Library, items: [
+    label: "Assets", icon: Library, items: [
       { label: "Asset register", href: "/registers/assets", icon: Library, perm: ["assets.asset.view"] },
-      { label: "Registrations", href: "/registers/registrations", icon: FileSpreadsheet, perm: ["assets.registration.create"] },
-      { label: "Transfers", href: "/registers/transfers", icon: GitBranch, perm: ["assets.transfer.create"] },
-      { label: "Disposals", href: "/registers/disposals", icon: ScrollText, perm: ["assets.disposal.create"] },
-      { label: "Losses", href: "/registers/losses", icon: ScrollText, perm: ["assets.loss.create"] },
-      { label: "Sign-outs", href: "/registers/signouts", icon: LogOut, perm: ["assets.signout.create"] },
-      { label: "Maintenance log", href: "/registers/maintenance-logs", icon: Wrench, perm: ["assets.registration.create"] },
-      { label: "Capitalisations", href: "/registers/capitalisations", icon: Layers, perm: ["assets.registration.create"] },
-      { label: "Owner changes", href: "/registers/owner-changes", icon: ArrowLeftRight, perm: ["assets.transfer.create"] },
+      {
+        label: "Transactions", href: "/registers/registrations", icon: ArrowLeftRight,
+        perm: ["assets.registration.create", "assets.transfer.create", "assets.disposal.create", "assets.loss.create", "assets.signout.create"],
+        also: TRANSACTION_PATHS,
+      },
+      { label: "Work in progress", href: "/registers/projects", icon: HardHat, perm: ["projects.wip.view"] },
       { label: "Tags & verification", href: "/registers/tagging", icon: Tags, perm: ["assets.tag.create", "assets.verification.create"] },
-      { label: "Depreciation rates", href: "/registers/valuation/rates", icon: CalendarClock, perm: ["valuation.rate.create"] },
-      { label: "Depreciation runs", href: "/registers/valuation/dep-runs", icon: CalendarClock, perm: ["valuation.depreciation.review"] },
-      { label: "Revaluations", href: "/registers/valuation/revaluations", icon: Table2, perm: ["valuation.revaluation.create"] },
+      {
+        label: "Valuation", href: "/registers/valuation/dep-runs", icon: CalendarClock,
+        perm: ["valuation.rate.create", "valuation.depreciation.review", "valuation.revaluation.create"], also: VALUATION_PATHS,
+      },
+    ],
+  },
+  {
+    label: "Stock and stores", icon: PackageSearch, items: [
       { label: "Stock items", href: "/registers/inventory/items", icon: PackageSearch, perm: ["inventory.item.view"] },
       { label: "Stores", href: "/registers/inventory/stores", icon: Store, perm: ["inventory.store.view"] },
       { label: "Goods Received Notes", href: "/registers/inventory/grn", icon: ClipboardCheck, perm: ["inventory.grn.view"] },
       { label: "Requisitions & Issues", href: "/registers/inventory/requisitions", icon: ArrowLeftRight, perm: ["inventory.requisition.view"] },
       { label: "Store transfers", href: "/registers/inventory/transfers", icon: GitBranch, perm: ["inventory.store.view"] },
       { label: "Stock-take", href: "/registers/inventory/stocktakes", icon: ClipboardCheck, perm: ["inventory.stocktake.view"] },
-      { label: "WIP Projects", href: "/registers/projects", icon: HardHat, perm: ["projects.wip.view"] },
     ],
   },
   {

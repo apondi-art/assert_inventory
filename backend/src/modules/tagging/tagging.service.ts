@@ -99,7 +99,7 @@ export async function recordVerification(db: Db, ctx: Ctx, input: VerificationIn
     notes: input.notes ?? null,
     gps_lat: input.gpsLat ?? null,
     gps_lng: input.gpsLng ?? null,
-    photo_file_ids: JSON.stringify(input.photoFileIds ?? []),
+    photo_file_ids: db.raw('?::uuid[]', [input.photoFileIds ?? []]),
   }).returning('*');
 
   // Update asset verification status

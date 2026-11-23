@@ -3,6 +3,7 @@ import { db } from '../../platform/db.js';
 import { api } from '../../platform/http.js';
 import { idParam, pageQuery, moneyStr, dateStr } from '../../platform/schemas.js';
 import * as svc from './assets.service.js';
+import { getAssetHistory } from './history.js';
 import { CLASS_DOCUMENTS, CLASS_FIELDS, CLASS_STANDARD_FIELDS, SUPPORTING_DOCUMENT } from './class-fields.js';
 
 const a = api('/assets');
@@ -31,6 +32,12 @@ a.get('/assets/:id', {
 a.get('/class-fields', {
   summary: 'Extra registration fields for each asset class', permission: 'assets.asset.view',
   handler: () => Object.fromEntries(Object.keys(CLASS_FIELDS).map((c) => [c, { fields: CLASS_FIELDS[c], standard: CLASS_STANDARD_FIELDS[c], documents: [...(CLASS_DOCUMENTS[c] ?? []), SUPPORTING_DOCUMENT] }])),
+});
+
+a.get('/assets/:id/history', {
+  summary: 'Everything that has happened to an asset, newest first',
+  permission: 'assets.asset.view', params: idParam,
+  handler: ({ ctx, params }) => getAssetHistory(db, ctx, params.id),
 });
 
 // ── registration documents ────────────────────────────────────────────────────
