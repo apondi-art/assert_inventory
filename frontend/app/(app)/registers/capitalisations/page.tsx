@@ -111,7 +111,6 @@ export default function CapitalisationsPage() {
         title="New capitalisation"
         description="Move the value of a work-in-progress project into one or more fixed assets."
         submitLabel="Create"
-        wide
         disabled={!form.capitalisationDate || !form.lineDescription || !form.lineClassCode || !form.lineAmount}
         onSubmit={async () => {
           await api.post("/assets/capitalisations", {
