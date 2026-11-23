@@ -43,6 +43,11 @@ export async function scopeLeases(db: Db, ctx: Ctx, permission: string, q: Knex.
   if (!s.countyWide) q.whereIn(col, s.unitIds);
 }
 
+/** A lease belongs to the department that owns its asset; keep it in step when the asset changes hands. */
+async function moveAssetLeases(trx: Trx, assetId: string, ownerUnitId: string): Promise<void> {
+  await trx('assets.lease').where({ asset_id: assetId }).update({ owner_unit_id: ownerUnitId });
+}
+
 export async function checkLeaseAccess(db: Db, ctx: Ctx, permission: string, ownerUnitId: string | null | undefined): Promise<void> {
   const s = await unitScope(db, ctx, permission);
   if (s.countyWide) return;
@@ -452,6 +457,7 @@ export async function postTransfer(trx: Trx, trnId: string, ctx: Ctx): Promise<v
       custodian_id: line.to_custodian_id ?? null,
       lifecycle_status: 'active', updated_by: ctx.user.id, row_version: trx.raw('row_version + 1'),
     });
+    await moveAssetLeases(trx, asset.id, trn.to_dept_id);
     await trx('assets.asset_ledger').insert({
       asset_id: asset.id, event: 'owner_change', tx_type: 'TRF', tx_id: trnId,
       period_id: period.id, field_name: 'owner_unit_id',
@@ -832,6 +838,7 @@ export async function postOwnerChange(trx: Trx, id: string, ctx: Ctx): Promise<v
   await trx('assets.asset').where({ id: asset.id }).update({
     owner_unit_id: oc.to_unit_id, updated_by: ctx.user.id, row_version: trx.raw('row_version + 1'),
   });
+  await moveAssetLeases(trx, asset.id, oc.to_unit_id);
   await trx('assets.asset_ledger').insert({
     asset_id: asset.id, event: 'owner_change', tx_type: 'OWN', tx_id: id,
     period_id: period.id, field_name: 'owner_unit_id',

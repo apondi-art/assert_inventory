@@ -3,7 +3,7 @@ import { ctxFor, db, DEMO, deptId, prepare } from './helpers.js';
 import { submit, act } from '../src/modules/workflow/engine.js';
 import { registerAssetHandlers } from '../src/modules/assets/handlers.js';
 import { registerAssetDatasets } from '../src/modules/assets/datasets.js';
-import { createTransfer, createLease, listLeases as listAssetLeases, getLease as getAssetLease } from '../src/modules/assets/assets.service.js';
+import { createTransfer, createOwnerChange, postOwnerChange, createLease, listLeases as listAssetLeases, getLease as getAssetLease } from '../src/modules/assets/assets.service.js';
 import { linkCapitalisation } from '../src/modules/projects/projects.service.js';
 import { recordLeasePayment, listLeases, getLease, generatePaymentSchedule } from '../src/modules/legal_registers/legal.service.js';
 import { generateTreasuryExport, narrowToDepartment } from '../src/modules/reporting/treasury.service.js';
@@ -189,6 +189,33 @@ describe('leases are scoped by department', () => {
     const [pay] = await db('legal.lease_payment').insert({ lease_id: waterLease.id, payment_no: 1, due_date: '2026-01-31', amount: 10000 }).returning('*');
     await expect(db.transaction((trx) => recordLeasePayment(trx, narrowed, waterLease.id, pay.id, { paidOn: '2026-01-31' }))).rejects.toThrow(/permission|forbidden/i);
     expect((await db('legal.lease_payment').where({ id: pay.id }).first()).state).toBe('pending');
+  });
+
+  it('sends the lease department to the workflow', async () => {
+    const daso = await ctxFor(DEMO.dasoHealth);
+    const l = await createLease(db, daso, { leaseType: 'in', startDate: '2026-01-01', description: 'Clinic annex', ownerUnitId: health });
+    const inst = await db.transaction((trx) => submit(trx, daso, 'LSE', l.id));
+    expect((await db('workflow.instance').where({ id: inst.id }).first()).department_id).toBe(health);
+  });
+
+  it('moves the asset\'s leases when the asset changes department (OWN and TRF)', async () => {
+    const amuo = await ctxFor(DEMO.amuo);
+    const viaOwn = await newAsset();
+    const ownLease = await lease(health, { asset_id: viaOwn.id, lease_type: 'out' });
+    const oc = await createOwnerChange(db, amuo, { assetId: viaOwn.id, toUnitId: water, reason: 'Reorganisation' });
+    await db.transaction((trx) => postOwnerChange(trx, oc.id, amuo));
+    expect((await db('assets.lease').where({ id: ownLease.id }).first()).owner_unit_id).toBe(water);
+
+    const daso = await ctxFor(DEMO.dasoHealth);
+    const viaTrf = await newAsset();
+    const trfLease = await lease(health, { asset_id: viaTrf.id, lease_type: 'out' });
+    const trn = await createTransfer(db, daso, { fromDeptId: health, toDeptId: water, lines: [{ assetId: viaTrf.id }] });
+    const inst = await db.transaction((trx) => submit(trx, daso, 'TRF', trn.id));
+    for (const who of [DEMO.dacoHealth, DEMO.dacoWater, DEMO.hamu]) {
+      const ctx = await ctxFor(who);
+      await db.transaction((trx) => act(trx, ctx, inst.id, { action: 'approve' }));
+    }
+    expect((await db('assets.lease').where({ id: trfLease.id }).first()).owner_unit_id).toBe(water);
   });
 
   it('refuses to record a payment against a lease it does not belong to', async () => {
