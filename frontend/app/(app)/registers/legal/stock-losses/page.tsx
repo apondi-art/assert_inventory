@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SimpleSelect } from "@/components/ui/simple-select";
 import { PageHeader } from "@/components/patterns/page-header";
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
@@ -56,6 +57,13 @@ export default function StockLossesListPage() {
     storeId: "", variantId: "", lossDate: "", lossType: "damage",
     quantity: "", policeRef: "", ownerUnitId: "", notes: "",
   });
+
+  const deptsQ = useQuery<{ id: string; name: string }[]>({
+    queryKey: ["core-depts"],
+    queryFn: () => api.get("/core/org?kind=department"),
+    staleTime: 60_000,
+  });
+  const depts = deptsQ.data ?? [];
 
   const q = useQuery<StockLossRow[]>({
     queryKey: ["legal-stock-losses"],
@@ -164,8 +172,14 @@ export default function StockLossesListPage() {
           <Field label="Police ref (theft)" htmlFor="sl-police">
             <Input id="sl-police" value={form.policeRef} onChange={(e) => setForm({ ...form, policeRef: e.target.value })} placeholder="e.g. OB/2026/001" />
           </Field>
-          <Field label="Owner unit ID" htmlFor="sl-unit">
-            <Input id="sl-unit" value={form.ownerUnitId} onChange={(e) => setForm({ ...form, ownerUnitId: e.target.value })} placeholder="UUID (optional)" />
+          <Field label="Department" htmlFor="sl-unit">
+            <SimpleSelect
+              id="sl-unit"
+              value={form.ownerUnitId}
+              onChange={(v) => setForm({ ...form, ownerUnitId: v })}
+              options={depts.map((d) => ({ value: d.id, label: d.name }))}
+              placeholder="Choose department…"
+            />
           </Field>
         </div>
         <Field label="Notes" htmlFor="sl-notes">

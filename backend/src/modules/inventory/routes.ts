@@ -5,6 +5,18 @@ import { idParam } from '../../platform/schemas.js';
 import * as svc from './inventory.service.js';
 import { registerDataset } from '../reporting/datasets.js';
 import { scopeFor } from '../iam/permissions.js';
+import { audit } from '../audit/audit.service.js';
+import type { Ctx } from '../../platform/context.js';
+import type { Db } from '../../platform/db.js';
+
+/** Run a master-data write and its audit event in one transaction. */
+async function audited<T extends { id?: string }>(ctx: Ctx, objectType: string, after: unknown, fn: (trx: Db) => Promise<T>): Promise<T> {
+  return db.transaction(async (trx) => {
+    const out = await fn(trx);
+    await audit(trx, ctx, { action: 'create', objectType, objectId: out?.id, after });
+    return out;
+  });
+}
 
 const a = api('/inventory');
 export const inventoryRouter = a.router;
@@ -25,7 +37,7 @@ a.post('/categories', {
     name: z.string().trim().min(2),
     description: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, body }) => svc.createCategory(db, body, ctx.user.id),
+  handler: ({ ctx, body }) => audited(ctx, 'item_category', body, (trx) => svc.createCategory(trx, body, ctx.user.id)),
 });
 
 // ── Items ──────────────────────────────────────────────────────────────────
@@ -54,7 +66,7 @@ a.post('/items', {
     unitOfMeasure: z.string().trim().min(1),
     description: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, body }) => svc.createItem(db, body, ctx.user.id),
+  handler: ({ ctx, body }) => audited(ctx, 'stock_item', body, (trx) => svc.createItem(trx, body, ctx.user.id)),
 });
 
 // ── Variants ───────────────────────────────────────────────────────────────
@@ -82,7 +94,7 @@ a.post('/items/:id/variants', {
     assetClassCode: z.string().optional().nullable(),
   }),
   handler: ({ ctx, params, body }) =>
-    svc.createVariant(db, { ...body, itemId: params.id }, ctx.user.id),
+    audited(ctx, 'item_variant', body, (trx) => svc.createVariant(trx, { ...body, itemId: params.id }, ctx.user.id)),
 });
 
 // ── Stores ─────────────────────────────────────────────────────────────────
@@ -104,7 +116,7 @@ a.post('/stores', {
     location: z.string().trim().optional().nullable(),
     keeperId: z.string().uuid().optional().nullable(),
   }),
-  handler: ({ ctx, body }) => svc.createStore(db, body, ctx.user.id),
+  handler: ({ ctx, body }) => audited(ctx, 'store', body, (trx) => svc.createStore(trx, body, ctx.user.id)),
 });
 
 // ── Stock balances ──────────────────────────────────────────────────────────

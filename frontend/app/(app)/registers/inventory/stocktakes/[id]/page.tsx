@@ -57,7 +57,7 @@ export default function StocktakeDetailPage({ params }: { params: Promise<{ id: 
 
   const submit = useMutation({
     mutationFn: () => api.post(`/workflow/documents/STK/${id}/submit`, {}, { idempotent: true }),
-    onSuccess: () => { toast.success("Submitted to DACO for variance approval"); qc.invalidateQueries({ queryKey: ["inventory-stocktake", id] }); },
+    onSuccess: () => { toast.success("Submitted to Departmental Accounting Officer for variance approval"); qc.invalidateQueries({ queryKey: ["inventory-stocktake", id] }); },
     onError: (e) => toast.error(errorMessage(e)),
   });
 
@@ -134,7 +134,7 @@ export default function StocktakeDetailPage({ params }: { params: Promise<{ id: 
       {isEditable && hasVariances && (
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-50 px-4 py-3 text-sm text-amber-700">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-          {variances.length} variance(s) found. Review them below then submit for DACO approval.
+          {variances.length} variance(s) found. Review them below then submit for Departmental Accounting Officer approval.
         </div>
       )}
 
@@ -218,7 +218,7 @@ export default function StocktakeDetailPage({ params }: { params: Promise<{ id: 
         open={dialog === "submit"}
         onOpenChange={(o) => !o && setDialog(null)}
         title="Submit stock-take for approval"
-        description={`${variances.length} variance(s) will be sent to DACO for review. Only lines with a difference will be adjusted when approved.`}
+        description={`${variances.length} variance(s) will be sent to Departmental Accounting Officer for review. Only lines with a difference will be adjusted when approved.`}
         confirmLabel="Submit"
         onConfirm={() => { submit.mutate(); setDialog(null); return Promise.resolve(); }}
       />

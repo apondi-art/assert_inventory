@@ -590,30 +590,37 @@ export async function recordReceipt(
   db: Db,
   receivableId: string,
   input: { amount: number; receiptDate?: string; receiptRef?: string | null; notes?: string | null },
-  userId: string,
+  ctx: Ctx,
 ): Promise<void> {
-  const row = await db('finance.receivable').where({ id: receivableId }).first();
-  if (!row) throw notFound('Receivable');
-  if (['received', 'cancelled'].includes(row.state)) throw invalidState('Cannot add receipt to a received or cancelled receivable');
+  await db.transaction(async (trx) => {
+    const row = await trx('finance.receivable').where({ id: receivableId }).forUpdate().first();
+    if (!row) throw notFound('Receivable');
+    if (['received', 'cancelled'].includes(row.state)) throw invalidState('Cannot add receipt to a received or cancelled receivable');
 
-  await db('finance.receivable_receipt').insert({
-    id: newId(),
-    receivable_id: receivableId,
-    receipt_date: input.receiptDate ?? undefined,
-    amount: input.amount,
-    receipt_ref: input.receiptRef ?? null,
-    notes: input.notes ?? null,
-    created_by: userId,
-  });
+    const outstanding = Number(row.amount) - Number(row.amount_received);
+    if (input.amount > outstanding) {
+      throw badRequest(`Receipt amount (${input.amount}) exceeds outstanding balance (${outstanding.toFixed(2)})`);
+    }
 
-  const newAmountReceived = Number(row.amount_received) + Number(input.amount);
-  const newState = newAmountReceived >= Number(row.amount) ? 'received' : 'partial';
+    const receipt = {
+      id: newId(),
+      receivable_id: receivableId,
+      receipt_date: input.receiptDate ?? undefined,
+      amount: input.amount,
+      receipt_ref: input.receiptRef ?? null,
+      notes: input.notes ?? null,
+      created_by: ctx.user.id,
+    };
+    await trx('finance.receivable_receipt').insert(receipt);
+    await audit(trx, ctx, { action: 'create', objectType: 'receivable_receipt', objectId: receipt.id, after: receipt });
 
-  await db('finance.receivable').where({ id: receivableId }).update({
-    amount_received: newAmountReceived,
-    state: newState,
-    updated_by: userId,
-    row_version: db.raw('row_version + 1'),
+    const newAmountReceived = Number(row.amount_received) + Number(input.amount);
+    await trx('finance.receivable').where({ id: receivableId }).update({
+      amount_received: newAmountReceived,
+      state: newAmountReceived >= Number(row.amount) ? 'received' : 'partial',
+      updated_by: ctx.user.id,
+      row_version: trx.raw('row_version + 1'),
+    });
   });
 }
 
@@ -665,25 +672,34 @@ export async function addCashPayment(
   db: Db,
   floatId: string,
   input: { payee: string; amount: number; purpose: string; paymentDate?: string; receiptRef?: string | null; notes?: string | null },
-  userId: string,
+  ctx: Ctx,
 ): Promise<{ id: string }> {
-  const row = await db('finance.cash_float').where({ id: floatId }).first();
-  if (!row) throw notFound('Cash float');
-  if (row.state === 'closed') throw invalidState('Cannot add payment to a closed float');
+  return db.transaction(async (trx) => {
+    const row = await trx('finance.cash_float').where({ id: floatId }).forUpdate().first();
+    if (!row) throw notFound('Cash float');
+    if (row.state === 'closed') throw invalidState('Cannot add payment to a closed float');
 
-  const id = newId();
-  await db('finance.cash_payment').insert({
-    id,
-    float_id: floatId,
-    payment_date: input.paymentDate ?? undefined,
-    payee: input.payee,
-    amount: input.amount,
-    purpose: input.purpose,
-    receipt_ref: input.receiptRef ?? null,
-    notes: input.notes ?? null,
-    created_by: userId,
+    const paid = await trx('finance.cash_payment').where({ float_id: floatId }).sum({ total: 'amount' }).first();
+    const balance = Number(row.float_amount) - Number(paid?.total ?? 0);
+    if (input.amount > balance) {
+      throw badRequest(`Payment amount (${input.amount}) exceeds the float balance (${balance.toFixed(2)})`);
+    }
+
+    const payment = {
+      id: newId(),
+      float_id: floatId,
+      payment_date: input.paymentDate ?? undefined,
+      payee: input.payee,
+      amount: input.amount,
+      purpose: input.purpose,
+      receipt_ref: input.receiptRef ?? null,
+      notes: input.notes ?? null,
+      created_by: ctx.user.id,
+    };
+    await trx('finance.cash_payment').insert(payment);
+    await audit(trx, ctx, { action: 'create', objectType: 'cash_payment', objectId: payment.id, after: payment });
+    return { id: payment.id };
   });
-  return { id };
 }
 
 export async function recordCount(
@@ -895,30 +911,37 @@ export async function recordRepaymentReceivable(
   db: Db,
   loanId: string,
   input: { amount: number; repaymentDate?: string; receiptRef?: string | null; notes?: string | null },
-  userId: string,
+  ctx: Ctx,
 ): Promise<void> {
-  const row = await db('finance.loan_receivable').where({ id: loanId }).first();
-  if (!row) throw notFound('Loan receivable');
-  if (['fully_repaid', 'written_off'].includes(row.state)) throw invalidState('Cannot record repayment on this loan');
+  await db.transaction(async (trx) => {
+    const row = await trx('finance.loan_receivable').where({ id: loanId }).forUpdate().first();
+    if (!row) throw notFound('Loan receivable');
+    if (['fully_repaid', 'written_off'].includes(row.state)) throw invalidState('Cannot record repayment on this loan');
 
-  await db('finance.loan_receivable_repayment').insert({
-    id: newId(),
-    loan_id: loanId,
-    repayment_date: input.repaymentDate ?? undefined,
-    amount: input.amount,
-    receipt_ref: input.receiptRef ?? null,
-    notes: input.notes ?? null,
-    created_by: userId,
-  });
+    const outstanding = Number(row.amount) - Number(row.total_repaid);
+    if (input.amount > outstanding) {
+      throw badRequest(`Repayment amount (${input.amount}) exceeds outstanding balance (${outstanding.toFixed(2)})`);
+    }
 
-  const newTotalRepaid = Number(row.total_repaid) + Number(input.amount);
-  const newState = newTotalRepaid >= Number(row.amount) ? 'fully_repaid' : row.state;
+    const repayment = {
+      id: newId(),
+      loan_id: loanId,
+      repayment_date: input.repaymentDate ?? undefined,
+      amount: input.amount,
+      receipt_ref: input.receiptRef ?? null,
+      notes: input.notes ?? null,
+      created_by: ctx.user.id,
+    };
+    await trx('finance.loan_receivable_repayment').insert(repayment);
+    await audit(trx, ctx, { action: 'create', objectType: 'loan_receivable_repayment', objectId: repayment.id, after: repayment });
 
-  await db('finance.loan_receivable').where({ id: loanId }).update({
-    total_repaid: newTotalRepaid,
-    state: newState,
-    updated_by: userId,
-    row_version: db.raw('row_version + 1'),
+    const newTotalRepaid = Number(row.total_repaid) + Number(input.amount);
+    await trx('finance.loan_receivable').where({ id: loanId }).update({
+      total_repaid: newTotalRepaid,
+      state: newTotalRepaid >= Number(row.amount) ? 'fully_repaid' : row.state,
+      updated_by: ctx.user.id,
+      row_version: trx.raw('row_version + 1'),
+    });
   });
 }
 
@@ -967,30 +990,37 @@ export async function recordRepaymentPayable(
   db: Db,
   loanId: string,
   input: { amount: number; repaymentDate?: string; paymentRef?: string | null; notes?: string | null },
-  userId: string,
+  ctx: Ctx,
 ): Promise<void> {
-  const row = await db('finance.loan_payable').where({ id: loanId }).first();
-  if (!row) throw notFound('Loan payable');
-  if (['fully_repaid', 'defaulted'].includes(row.state)) throw invalidState('Cannot record repayment on this loan');
+  await db.transaction(async (trx) => {
+    const row = await trx('finance.loan_payable').where({ id: loanId }).forUpdate().first();
+    if (!row) throw notFound('Loan payable');
+    if (['fully_repaid', 'defaulted'].includes(row.state)) throw invalidState('Cannot record repayment on this loan');
 
-  await db('finance.loan_payable_repayment').insert({
-    id: newId(),
-    loan_id: loanId,
-    repayment_date: input.repaymentDate ?? undefined,
-    amount: input.amount,
-    payment_ref: input.paymentRef ?? null,
-    notes: input.notes ?? null,
-    created_by: userId,
-  });
+    const outstanding = Number(row.amount) - Number(row.total_repaid);
+    if (input.amount > outstanding) {
+      throw badRequest(`Repayment amount (${input.amount}) exceeds outstanding balance (${outstanding.toFixed(2)})`);
+    }
 
-  const newTotalRepaid = Number(row.total_repaid) + Number(input.amount);
-  const newState = newTotalRepaid >= Number(row.amount) ? 'fully_repaid' : row.state;
+    const repayment = {
+      id: newId(),
+      loan_id: loanId,
+      repayment_date: input.repaymentDate ?? undefined,
+      amount: input.amount,
+      payment_ref: input.paymentRef ?? null,
+      notes: input.notes ?? null,
+      created_by: ctx.user.id,
+    };
+    await trx('finance.loan_payable_repayment').insert(repayment);
+    await audit(trx, ctx, { action: 'create', objectType: 'loan_payable_repayment', objectId: repayment.id, after: repayment });
 
-  await db('finance.loan_payable').where({ id: loanId }).update({
-    total_repaid: newTotalRepaid,
-    state: newState,
-    updated_by: userId,
-    row_version: db.raw('row_version + 1'),
+    const newTotalRepaid = Number(row.total_repaid) + Number(input.amount);
+    await trx('finance.loan_payable').where({ id: loanId }).update({
+      total_repaid: newTotalRepaid,
+      state: newTotalRepaid >= Number(row.amount) ? 'fully_repaid' : row.state,
+      updated_by: ctx.user.id,
+      row_version: trx.raw('row_version + 1'),
+    });
   });
 }
 
@@ -1037,28 +1067,36 @@ export async function recordPensionPayment(
   db: Db,
   pensionId: string,
   input: { amount: number; paymentDate?: string; periodMonth?: string | null; paymentRef?: string | null; notes?: string | null },
-  userId: string,
+  ctx: Ctx,
 ): Promise<void> {
-  const row = await db('finance.pension').where({ id: pensionId }).first();
-  if (!row) throw notFound('Pension');
-  if (['deceased', 'closed'].includes(row.state)) throw invalidState('Cannot record payment for a closed pension');
+  await db.transaction(async (trx) => {
+    const row = await trx('finance.pension').where({ id: pensionId }).forUpdate().first();
+    if (!row) throw notFound('Pension');
+    if (['deceased', 'closed'].includes(row.state)) throw invalidState('Cannot record payment for a closed pension');
 
-  await db('finance.pension_payment').insert({
-    id: newId(),
-    pension_id: pensionId,
-    payment_date: input.paymentDate ?? undefined,
-    amount: input.amount,
-    period_month: input.periodMonth ?? null,
-    payment_ref: input.paymentRef ?? null,
-    notes: input.notes ?? null,
-    created_by: userId,
-  });
+    // One payment covers one month: it cannot be more than the monthly pension.
+    if (input.amount > Number(row.monthly_pension)) {
+      throw badRequest(`Payment amount (${input.amount}) exceeds the monthly pension (${Number(row.monthly_pension).toFixed(2)})`);
+    }
 
-  const newTotalPaid = Number(row.total_paid) + Number(input.amount);
-  await db('finance.pension').where({ id: pensionId }).update({
-    total_paid: newTotalPaid,
-    updated_by: userId,
-    row_version: db.raw('row_version + 1'),
+    const payment = {
+      id: newId(),
+      pension_id: pensionId,
+      payment_date: input.paymentDate ?? undefined,
+      amount: input.amount,
+      period_month: input.periodMonth ?? null,
+      payment_ref: input.paymentRef ?? null,
+      notes: input.notes ?? null,
+      created_by: ctx.user.id,
+    };
+    await trx('finance.pension_payment').insert(payment);
+    await audit(trx, ctx, { action: 'create', objectType: 'pension_payment', objectId: payment.id, after: payment });
+
+    await trx('finance.pension').where({ id: pensionId }).update({
+      total_paid: Number(row.total_paid) + Number(input.amount),
+      updated_by: ctx.user.id,
+      row_version: trx.raw('row_version + 1'),
+    });
   });
 }
 
@@ -1190,33 +1228,28 @@ export async function recordUtilisation(
   db: Db,
   id: string,
   input: { amount: number; notes?: string | null },
-  userId: string,
+  ctx: Ctx,
 ): Promise<void> {
-  const row = await db('finance.accrual').where({ id }).first();
-  if (!row) throw notFound('Accrual');
-  if (['utilised', 'cancelled'].includes(row.state)) throw invalidState('Cannot record utilisation on this accrual');
+  await db.transaction(async (trx) => {
+    const row = await trx('finance.accrual').where({ id }).forUpdate().first();
+    if (!row) throw notFound('Accrual');
+    if (['utilised', 'cancelled'].includes(row.state)) throw invalidState('Cannot record utilisation on this accrual');
 
-  const newUtilised = Number(row.utilised_amount) + Number(input.amount);
-  const totalAmount = Number(row.amount);
-  if (newUtilised > totalAmount) {
-    throw badRequest(`Utilisation of ${newUtilised} would exceed the accrual amount of ${totalAmount}`);
-  }
+    const newUtilised = Number(row.utilised_amount) + Number(input.amount);
+    const totalAmount = Number(row.amount);
+    if (newUtilised > totalAmount) {
+      throw badRequest(`Utilisation of ${newUtilised} would exceed the accrual amount of ${totalAmount}`);
+    }
 
-  let newState: string;
-  if (newUtilised >= totalAmount) {
-    newState = 'utilised';
-  } else if (newUtilised > 0) {
-    newState = 'partial';
-  } else {
-    newState = 'open';
-  }
-
-  await db('finance.accrual').where({ id }).update({
-    utilised_amount: newUtilised,
-    state: newState,
-    ...(input.notes !== undefined && { notes: input.notes ?? row.notes }),
-    updated_by: userId,
-    row_version: db.raw('row_version + 1'),
+    const after = {
+      utilised_amount: newUtilised,
+      state: newUtilised >= totalAmount ? 'utilised' : newUtilised > 0 ? 'partial' : 'open',
+      ...(input.notes !== undefined && { notes: input.notes ?? row.notes }),
+      updated_by: ctx.user.id,
+      row_version: trx.raw('row_version + 1'),
+    };
+    await trx('finance.accrual').where({ id }).update(after);
+    await audit(trx, ctx, { action: 'update', objectType: 'accrual', objectId: id, before: row, after });
   });
 }
 

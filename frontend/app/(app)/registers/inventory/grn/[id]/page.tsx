@@ -107,7 +107,7 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
 
   const submit = useMutation({
     mutationFn: () => api.post(`/workflow/documents/GRN/${id}/submit`, {}, { idempotent: true }),
-    onSuccess: () => { toast.success("Submitted for DACO approval"); qc.invalidateQueries({ queryKey: ["inventory-grn", id] }); },
+    onSuccess: () => { toast.success("Submitted for Departmental Accounting Officer approval"); qc.invalidateQueries({ queryKey: ["inventory-grn", id] }); },
     onError: (e) => toast.error(errorMessage(e)),
   });
 
@@ -298,7 +298,7 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
         </div>
 
         <p className="mb-3 text-xs text-muted-foreground">
-          Attach the supplier&apos;s delivery note and invoice as scanned PDFs or images. DACO will review these before approving.
+          Attach the supplier&apos;s delivery note and invoice as scanned PDFs or images. Departmental Accounting Officer will review these before approving.
         </p>
 
         {attachmentsQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
@@ -331,7 +331,7 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
         open={dialog === "submit"}
         onOpenChange={(o) => !o && setDialog(null)}
         title="Submit GRN for approval"
-        description="This will send the GRN to DACO for inspection and acceptance. Make sure you have attached the supplier's delivery note and invoice."
+        description="This will send the GRN to Departmental Accounting Officer for inspection and acceptance. Make sure you have attached the supplier's delivery note and invoice."
         confirmLabel="Submit"
         onConfirm={() => { submit.mutate(); setDialog(null); return Promise.resolve(); }}
       />

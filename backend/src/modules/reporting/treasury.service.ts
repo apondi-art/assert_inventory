@@ -225,7 +225,9 @@ export async function processPack(
     }
 
     // Collect all datasets the user can see
-    const datasets = listDatasets().filter((d) => can(packCtx.user, d.viewPermission));
+    // The audit trail and approvals queue are internal records, not Treasury registers.
+    const NOT_FOR_TREASURY = new Set(['audit', 'approvals']);
+    const datasets = listDatasets().filter((d) => !NOT_FOR_TREASURY.has(d.key) && can(packCtx.user, d.viewPermission));
 
     const zip = new JSZip();
     const failures: string[] = [];

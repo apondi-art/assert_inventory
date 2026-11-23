@@ -83,7 +83,7 @@ c.post('/abbreviations', {
   summary: 'Add an abbreviation', permission: 'core.code_table.configure',
   body: z.object({ code: z.string().trim().min(1).max(20).toUpperCase(), meaning: z.string().trim().min(2) }),
   handler: async ({ ctx, body }) => {
-    await db('core.abbreviation').insert({ code: body.code, meaning: body.meaning, created_by: ctx.userId });
+    await db('core.abbreviation').insert({ code: body.code, meaning: body.meaning, created_by: ctx.user.id });
     return { code: body.code, meaning: body.meaning };
   },
 });
@@ -92,7 +92,7 @@ c.put('/abbreviations/:code', {
   params: z.object({ code: z.string() }),
   body: z.object({ meaning: z.string().trim().min(2) }),
   handler: async ({ ctx, params, body }) => {
-    await db('core.abbreviation').where({ code: params.code }).update({ meaning: body.meaning, updated_by: ctx.userId });
+    await db('core.abbreviation').where({ code: params.code }).update({ meaning: body.meaning, updated_by: ctx.user.id });
   },
 });
 c.delete('/abbreviations/:code', {

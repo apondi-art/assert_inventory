@@ -152,7 +152,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           <Info className="mt-0.5 size-4 shrink-0" />
           <span>
             {project.state === "submitted"
-              ? "Submitted — waiting for DACO approval."
+              ? "Submitted — waiting for Departmental Accounting Officer approval."
               : "In approval — being reviewed before the project can accept costs."}
             {project.workflow_instance_id && (
               <>
@@ -387,7 +387,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         open={dialog === "submit"}
         onOpenChange={(o) => !o && setDialog(null)}
         title="Submit project for approval"
-        description="This will send the project to DACO for approval. Once approved, the project will be active and can accept cost postings."
+        description="This will send the project to Departmental Accounting Officer for approval. Once approved, the project will be active and can accept cost postings."
         confirmLabel="Submit"
         onConfirm={() => {
           submit.mutate();
@@ -412,7 +412,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             description: costForm.description,
             notes: costForm.notes || null,
           });
-          toast.success("Cost added. Submit it for DACO / Finance approval.");
+          toast.success("Cost added. Submit it for Departmental Accounting Officer / Finance approval.");
           qc.invalidateQueries({ queryKey: ["project", id] });
         }}
       >
@@ -468,7 +468,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
         <div className="flex items-start gap-2 rounded-md bg-blue-50 px-3 py-2 text-xs text-blue-700">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          After adding, submit the cost for DACO and Finance approval. The WIP balance updates when the cost is posted.
+          After adding, submit the cost for Departmental Accounting Officer and Finance approval. The WIP balance updates when the cost is posted.
         </div>
       </FormDialog>
     </>

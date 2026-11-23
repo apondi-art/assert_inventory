@@ -107,7 +107,7 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
 
   const submit = useMutation({
     mutationFn: () => api.post(`/workflow/documents/REQ/${id}/submit`, {}, { idempotent: true }),
-    onSuccess: () => { toast.success("Submitted to MSK for review"); qc.invalidateQueries({ queryKey: ["inventory-requisition", id] }); },
+    onSuccess: () => { toast.success("Submitted to Main County Storekeeper for review"); qc.invalidateQueries({ queryKey: ["inventory-requisition", id] }); },
     onError: (e) => toast.error(errorMessage(e)),
   });
 
@@ -188,7 +188,7 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-blue-500/30 bg-blue-50 px-4 py-3 text-sm text-blue-700">
           <Info className="mt-0.5 size-4 shrink-0" />
           <span>
-            {req.state === "submitted" ? "Submitted — waiting for MSK to review and approve." : "Being reviewed by MSK."}
+            {req.state === "submitted" ? "Submitted — waiting for Main County Storekeeper to review and approve." : "Being reviewed by Main County Storekeeper."}
             {req.workflow_instance_id && (
               <> <Link href={`/approvals/${req.workflow_instance_id}`} className="underline underline-offset-2">Track approval →</Link></>
             )}
@@ -206,7 +206,7 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
       {/* Partial banner */}
       {req.state === "partial" && (
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-50 px-4 py-3 text-sm text-amber-700">
-          <Info className="mt-0.5 size-4 shrink-0" /> Partially fulfilled — some items are still outstanding. MSK can issue the remainder when stock is available.
+          <Info className="mt-0.5 size-4 shrink-0" /> Partially fulfilled — some items are still outstanding. Main County Storekeeper can issue the remainder when stock is available.
         </div>
       )}
 
@@ -323,7 +323,7 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
         open={dialog === "submit"}
         onOpenChange={(o) => !o && setDialog(null)}
         title="Submit requisition"
-        description="This sends the requisition to MSK for review. Make sure all items and quantities are correct."
+        description="This sends the requisition to Main County Storekeeper for review. Make sure all items and quantities are correct."
         confirmLabel="Submit"
         onConfirm={() => { submit.mutate(); setDialog(null); return Promise.resolve(); }}
       />

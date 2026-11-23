@@ -1,3 +1,4 @@
+import { ROLES } from "./roles";
 /**
  * Central abbreviation registry.
  *
@@ -70,6 +71,9 @@ export const ABBR: Record<string, string> = {
  * expand("UNKNOWN")    // → "UNKNOWN"
  */
 export function expand(abbr: string): string {
+  // Role codes are never shown to users: show the role's name instead.
+  const role = (ROLES as Record<string, { name: string }>)[abbr];
+  if (role) return role.name;
   const meaning = ABBR[abbr];
   return meaning ? `${abbr} (${meaning})` : abbr;
 }

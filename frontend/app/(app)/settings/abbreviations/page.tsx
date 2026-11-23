@@ -53,7 +53,7 @@ export default function AbbreviationsPage() {
 
   async function deleteRow(code: string) {
     if (!confirm(`Delete "${code}"? Pages using expand("${code}") will fall back to showing just "${code}".`)) return;
-    await api.delete(`/core/abbreviations/${code}`);
+    await api.del(`/core/abbreviations/${code}`);
     toast.success(`${code} removed`);
     qc.invalidateQueries({ queryKey: ["abbreviations"] });
   }

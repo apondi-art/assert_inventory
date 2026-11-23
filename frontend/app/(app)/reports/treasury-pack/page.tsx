@@ -10,7 +10,6 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Field } from "@/components/patterns/field";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { api, downloadFrom, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";

@@ -139,7 +139,7 @@ export const GRANTS: Record<string, R[]> = {
   'inventory.store.configure': [HAMU],
   'inventory.grn.view': [HAMU, AMUO, DACO, DASO, MSK, DSK, PROC, FACC, IA],
   'inventory.grn.create': [HAMU, AMUO, MSK, DSK],
-  'inventory.grn.approve': [DACO],
+  'inventory.grn.approve': [DACO, PROC], // PROC accepts Main County Store receipts (no department)
   'inventory.grn.validate_post': [HAMU, AMUO, MSK],
   'inventory.dept_grn.validate_post': [HAMU, AMUO, MSK, DSK],
   'inventory.requisition.view': [HAMU, AMUO, DACO, DASO, MSK, DSK, PROC, FACC, IA],
@@ -153,7 +153,7 @@ export const GRANTS: Record<string, R[]> = {
   'inventory.adjustment.approve': [HAMU, AMUO, DACO],
   'inventory.stocktake.view': [HAMU, AMUO, DACO, DASO, MSK, DSK, FACC, IA],
   'inventory.stocktake.create': [HAMU, AMUO, MSK, DSK],
-  'inventory.stocktake.approve': [HAMU, AMUO, FACC],
+  'inventory.stocktake.approve': [HAMU, AMUO, DACO, FACC],
   'inventory.writeoff.create': [HAMU, AMUO, FACC],
 };
 

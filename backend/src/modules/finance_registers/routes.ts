@@ -4,6 +4,21 @@ import { db } from '../../platform/db.js';
 import { idParam } from '../../platform/schemas.js';
 import * as svc from './finance.service.js';
 import { registerDataset, deptScope } from '../reporting/datasets.js';
+import { audit } from '../audit/audit.service.js';
+import type { Ctx } from '../../platform/context.js';
+import type { Db } from '../../platform/db.js';
+
+/** Run a register write and its audit event in one transaction, so a change is never recorded without its audit trail. */
+async function audited<T>(
+  ctx: Ctx, objectType: string, action: 'create' | 'update', objectId: string | null, after: unknown, fn: (trx: Db) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (trx) => {
+    const out = await fn(trx);
+    const id = objectId ?? (out as { id?: string } | undefined)?.id ?? null;
+    await audit(trx, ctx, { action, objectType, objectId: id ?? undefined, after });
+    return out;
+  });
+}
 
 const a = api('/finance');
 export const financeRouter = a.router;
@@ -40,7 +55,7 @@ a.post('/imprest', {
     currency: z.string().trim().optional(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, body }) => svc.createImprest(db, body, ctx.user.id),
+  handler: ({ ctx, body }) => audited(ctx, 'imprest', 'create', null, body, (trx) => svc.createImprest(trx, body, ctx.user.id)),
 });
 
 a.post('/imprest/:id/surrender', {
@@ -82,7 +97,7 @@ a.post('/payables', {
     ownerUnitId: z.string().uuid().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, body }) => svc.createPayable(db, body, ctx.user.id),
+  handler: ({ ctx, body }) => audited(ctx, 'payable', 'create', null, body, (trx) => svc.createPayable(trx, body, ctx.user.id)),
 });
 
 a.post('/payables/:id/payments', {
@@ -125,7 +140,7 @@ a.post('/receivables', {
     ownerUnitId: z.string().uuid().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, body }) => svc.createReceivable(db, body, ctx.user.id),
+  handler: ({ ctx, body }) => audited(ctx, 'receivable', 'create', null, body, (trx) => svc.createReceivable(trx, body, ctx.user.id)),
 });
 
 a.post('/receivables/:id/receipts', {
@@ -138,7 +153,7 @@ a.post('/receivables/:id/receipts', {
     receiptRef: z.string().trim().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.recordReceipt(db, params.id, body, ctx.user.id),
+  handler: ({ ctx, params, body }) => svc.recordReceipt(db, params.id, body, ctx),
 });
 
 // ── Cash Floats ────────────────────────────────────────────────────────────
@@ -167,7 +182,7 @@ a.post('/cash-floats', {
     ownerUnitId: z.string().uuid().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, body }) => svc.createFloat(db, body, ctx.user.id),
+  handler: ({ ctx, body }) => audited(ctx, 'cash_float', 'create', null, body, (trx) => svc.createFloat(trx, body, ctx.user.id)),
 });
 
 a.post('/cash-floats/:id/payments', {
@@ -182,7 +197,7 @@ a.post('/cash-floats/:id/payments', {
     receiptRef: z.string().trim().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.addCashPayment(db, params.id, body, ctx.user.id),
+  handler: ({ ctx, params, body }) => svc.addCashPayment(db, params.id, body, ctx),
 });
 
 a.post('/cash-floats/:id/counts', {
@@ -193,7 +208,7 @@ a.post('/cash-floats/:id/counts', {
     countedAmount: z.number().min(0),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.recordCount(db, params.id, body, ctx.user.id),
+  handler: ({ ctx, params, body }) => audited(ctx, 'cash_count', 'create', params.id, body, (trx) => svc.recordCount(trx, params.id, body, ctx.user.id)),
 });
 
 // ── Bank Accounts ──────────────────────────────────────────────────────────
@@ -222,7 +237,7 @@ a.post('/bank-accounts', {
     ownerUnitId: z.string().uuid().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, body }) => svc.createBankAccount(db, body, ctx.user.id),
+  handler: ({ ctx, body }) => audited(ctx, 'bank_account', 'create', null, body, (trx) => svc.createBankAccount(trx, body, ctx.user.id)),
 });
 
 a.post('/bank-accounts/:id/statements', {
@@ -234,7 +249,7 @@ a.post('/bank-accounts/:id/statements', {
     statementBalance: z.number(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.addStatement(db, params.id, body, ctx.user.id),
+  handler: ({ ctx, params, body }) => audited(ctx, 'bank_statement', 'create', params.id, body, (trx) => svc.addStatement(trx, params.id, body, ctx.user.id)),
 });
 
 // ── Investments ────────────────────────────────────────────────────────────
@@ -265,7 +280,7 @@ a.post('/investments', {
     ownerUnitId: z.string().uuid().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, body }) => svc.createInvestment(db, body, ctx.user.id),
+  handler: ({ ctx, body }) => audited(ctx, 'investment', 'create', null, body, (trx) => svc.createInvestment(trx, body, ctx.user.id)),
 });
 
 a.post('/investments/:id/mature', {
@@ -276,7 +291,7 @@ a.post('/investments/:id/mature', {
     actualInterest: z.number().min(0),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.matureInvestment(db, params.id, body, ctx.user.id),
+  handler: ({ ctx, params, body }) => audited(ctx, 'investment', 'update', params.id, body, (trx) => svc.matureInvestment(trx, params.id, body, ctx.user.id)),
 });
 
 // ── Loans Receivable ───────────────────────────────────────────────────────
@@ -307,7 +322,7 @@ a.post('/loans-receivable', {
     ownerUnitId: z.string().uuid().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, body }) => svc.createLoanReceivable(db, body, ctx.user.id),
+  handler: ({ ctx, body }) => audited(ctx, 'loan_receivable', 'create', null, body, (trx) => svc.createLoanReceivable(trx, body, ctx.user.id)),
 });
 
 a.post('/loans-receivable/:id/repayments', {
@@ -320,7 +335,7 @@ a.post('/loans-receivable/:id/repayments', {
     receiptRef: z.string().trim().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.recordRepaymentReceivable(db, params.id, body, ctx.user.id),
+  handler: ({ ctx, params, body }) => svc.recordRepaymentReceivable(db, params.id, body, ctx),
 });
 
 // ── Loans Payable ──────────────────────────────────────────────────────────
@@ -351,7 +366,7 @@ a.post('/loans-payable', {
     ownerUnitId: z.string().uuid().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, body }) => svc.createLoanPayable(db, body, ctx.user.id),
+  handler: ({ ctx, body }) => audited(ctx, 'loan_payable', 'create', null, body, (trx) => svc.createLoanPayable(trx, body, ctx.user.id)),
 });
 
 a.post('/loans-payable/:id/repayments', {
@@ -364,7 +379,7 @@ a.post('/loans-payable/:id/repayments', {
     paymentRef: z.string().trim().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.recordRepaymentPayable(db, params.id, body, ctx.user.id),
+  handler: ({ ctx, params, body }) => svc.recordRepaymentPayable(db, params.id, body, ctx),
 });
 
 // ── Pensions ───────────────────────────────────────────────────────────────
@@ -393,7 +408,7 @@ a.post('/pensions', {
     ownerUnitId: z.string().uuid().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, body }) => svc.createPension(db, body, ctx.user.id),
+  handler: ({ ctx, body }) => audited(ctx, 'pension', 'create', null, body, (trx) => svc.createPension(trx, body, ctx.user.id)),
 });
 
 a.post('/pensions/:id/payments', {
@@ -407,7 +422,7 @@ a.post('/pensions/:id/payments', {
     paymentRef: z.string().trim().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.recordPensionPayment(db, params.id, body, ctx.user.id),
+  handler: ({ ctx, params, body }) => svc.recordPensionPayment(db, params.id, body, ctx),
 });
 
 // ── Contingent Liabilities ─────────────────────────────────────────────────
@@ -437,7 +452,7 @@ a.post('/contingent-liabilities', {
     ownerUnitId: z.string().uuid().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, body }) => svc.createContingentLiability(db, body, ctx.user.id),
+  handler: ({ ctx, body }) => audited(ctx, 'contingent_liability', 'create', null, body, (trx) => svc.createContingentLiability(trx, body, ctx.user.id)),
 });
 
 a.patch('/contingent-liabilities/:id', {
@@ -453,14 +468,14 @@ a.patch('/contingent-liabilities/:id', {
     ownerUnitId: z.string().uuid().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.updateContingentLiability(db, params.id, body, ctx.user.id),
+  handler: ({ ctx, params, body }) => audited(ctx, 'contingent_liability', 'update', params.id, body, (trx) => svc.updateContingentLiability(trx, params.id, body, ctx.user.id)),
 });
 
 a.post('/contingent-liabilities/:id/crystallise', {
   summary: 'Crystallise contingent liability',
   permission: 'registers.financial.create',
   params: idParam,
-  handler: ({ ctx, params }) => svc.crystallise(db, params.id, ctx.user.id),
+  handler: ({ ctx, params }) => audited(ctx, 'contingent_liability', 'update', params.id, undefined, (trx) => svc.crystallise(trx, params.id, ctx.user.id)),
 });
 
 // ── Accruals ───────────────────────────────────────────────────────────────
@@ -488,7 +503,7 @@ a.post('/accruals', {
     ownerUnitId: z.string().uuid().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, body }) => svc.createAccrual(db, body, ctx.user.id),
+  handler: ({ ctx, body }) => audited(ctx, 'accrual', 'create', null, body, (trx) => svc.createAccrual(trx, body, ctx.user.id)),
 });
 
 a.post('/accruals/:id/utilise', {
@@ -499,14 +514,14 @@ a.post('/accruals/:id/utilise', {
     amount: z.number().positive(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.recordUtilisation(db, params.id, body, ctx.user.id),
+  handler: ({ ctx, params, body }) => svc.recordUtilisation(db, params.id, body, ctx),
 });
 
 a.post('/accruals/:id/reverse', {
   summary: 'Reverse an accrual',
   permission: 'registers.financial.create',
   params: idParam,
-  handler: ({ ctx, params }) => svc.reverseAccrual(db, params.id, ctx.user.id),
+  handler: ({ ctx, params }) => audited(ctx, 'accrual', 'update', params.id, undefined, (trx) => svc.reverseAccrual(trx, params.id, ctx.user.id)),
 });
 
 // ── Datasets ───────────────────────────────────────────────────────────────

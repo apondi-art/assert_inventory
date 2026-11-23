@@ -15,6 +15,14 @@ import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
 
+/** Codes are generated from the name, never typed: "Printer Paper" -> PRINTERPAPE, then -2, -3 if taken. */
+function makeCode(name: string, taken: string[]): string {
+  const base = name.toUpperCase().replace(/[^A-Z0-9]+/g, "").slice(0, 12) || "ITEM";
+  let code = base;
+  for (let n = 2; taken.includes(code); n++) code = `${base}-${n}`;
+  return code;
+}
+
 interface Category { id: string; code: string; name: string; description?: string }
 interface Item { id: string; code: string; name: string; category_name: string; unit_of_measure: string; active: boolean }
 
@@ -50,8 +58,8 @@ export default function InventoryItemsPage() {
     !filterQ || i.name.toLowerCase().includes(filterQ.toLowerCase()) || i.code.toLowerCase().includes(filterQ.toLowerCase())
   );
 
-  const catFormOk = catForm.code.trim().length >= 2 && catForm.name.trim().length >= 2;
-  const itemFormOk = itemForm.code.trim().length >= 2 && itemForm.name.trim().length >= 2 && !!itemForm.categoryId && itemForm.unitOfMeasure.trim().length >= 1;
+  const catFormOk = catForm.name.trim().length >= 2;
+  const itemFormOk = itemForm.name.trim().length >= 2 && !!itemForm.categoryId && itemForm.unitOfMeasure.trim().length >= 1;
 
   return (
     <>
@@ -102,7 +110,7 @@ export default function InventoryItemsPage() {
               }`}
             >
               <Tag className="size-3" />
-              {c.code} · {c.name}
+              {c.name}
             </button>
           ))}
         </div>
@@ -135,7 +143,7 @@ export default function InventoryItemsPage() {
         disabled={!catFormOk}
         onSubmit={async () => {
           await api.post("/inventory/categories", {
-            code: catForm.code.toUpperCase(),
+            code: makeCode(catForm.name, categories.map((c) => c.code)),
             name: catForm.name,
             description: catForm.description || null,
           });
@@ -144,15 +152,6 @@ export default function InventoryItemsPage() {
         }}
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Code" htmlFor="cat-code" required>
-            <Input
-              id="cat-code"
-              value={catForm.code}
-              onChange={(e) => setCatForm({ ...catForm, code: e.target.value.toUpperCase() })}
-              placeholder="e.g. STAT"
-              maxLength={20}
-            />
-          </Field>
           <Field label="Name" htmlFor="cat-name" required>
             <Input
               id="cat-name"
@@ -182,7 +181,7 @@ export default function InventoryItemsPage() {
         disabled={!itemFormOk}
         onSubmit={async () => {
           const created = await api.post<{ id: string }>("/inventory/items", {
-            code: itemForm.code.toUpperCase(),
+            code: makeCode(itemForm.name, (itemsQ.data ?? []).map((i) => i.code)),
             name: itemForm.name,
             categoryId: itemForm.categoryId,
             unitOfMeasure: itemForm.unitOfMeasure,
@@ -199,7 +198,7 @@ export default function InventoryItemsPage() {
               id="item-cat"
               value={itemForm.categoryId}
               onChange={(v) => setItemForm({ ...itemForm, categoryId: v })}
-              options={categories.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
+              options={categories.map((c) => ({ value: c.id, label: c.name }))}
               placeholder="Choose a category…"
             />
           </Field>
@@ -221,15 +220,6 @@ export default function InventoryItemsPage() {
                 { value: "Rolls", label: "Rolls" },
               ]}
               placeholder="Choose…"
-            />
-          </Field>
-          <Field label="Item code" htmlFor="item-code" required>
-            <Input
-              id="item-code"
-              value={itemForm.code}
-              onChange={(e) => setItemForm({ ...itemForm, code: e.target.value.toUpperCase() })}
-              placeholder="e.g. PEN"
-              maxLength={30}
             />
           </Field>
           <Field label="Item name" htmlFor="item-name" required>
