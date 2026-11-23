@@ -1,6 +1,6 @@
 import type { Db, Trx } from '../../platform/db.js';
 import type { Ctx } from '../../platform/context.js';
-import { AppError, ErrorCode, badRequest, conflict, invalidState, notFound } from '../../platform/errors.js';
+import { AppError, ErrorCode, badRequest, conflict, notFound } from '../../platform/errors.js';
 import { audit } from '../audit/audit.service.js';
 import { currentOpenPeriod } from '../core/core.service.js';
 import { NON_DEPRECIABLE } from '../assets/assets.service.js';

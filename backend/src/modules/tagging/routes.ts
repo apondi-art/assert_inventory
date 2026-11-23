@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { db } from '../../platform/db.js';
 import { api } from '../../platform/http.js';
-import { idParam, dateStr } from '../../platform/schemas.js';
+import { dateStr } from '../../platform/schemas.js';
 import * as svc from './tagging.service.js';
 
 const t = api('/tagging');

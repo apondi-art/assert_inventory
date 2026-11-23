@@ -33,7 +33,10 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { canAny } = useAuth();
   const visible = (i: NavItem) => !i.perm || canAny(...i.perm);
-  const isActive = (i: NavItem) => matches(pathname, i.href) || !!i.also?.some((a) => matches(pathname, a));
+  const isActive = (i: NavItem) => {
+    if (i.except?.some((e) => matches(pathname, e))) return false;
+    return matches(pathname, i.href) || !!i.also?.some((a) => matches(pathname, a));
+  };
   const main = NAV_MAIN.filter(visible);
   const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length);
   const [manual, setManual] = useState<Record<string, boolean>>({});

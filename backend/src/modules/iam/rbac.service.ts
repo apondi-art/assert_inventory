@@ -1,9 +1,10 @@
 import type { Db } from '../../platform/db.js';
+import { logger } from '../../platform/logger.js';
 import { badRequest, forbidden, invalidState, notFound, sodViolation } from '../../platform/errors.js';
 import type { Ctx } from '../../platform/context.js';
-import { ROLE_CODES, RoleInfo } from '../../contracts/roles.js';
-import { SELF_GRANT_FORBIDDEN, describePermission } from '../../contracts/permissions.js';
-import { audit } from '../audit/audit.service.js';
+import { ROLE_CODES } from '../../contracts/roles.js';
+import { GRANTS, SELF_GRANT_FORBIDDEN, describePermission } from '../../contracts/permissions.js';
+import { audit, recordAudit } from '../audit/audit.service.js';
 import { notify, usersWithRoles } from '../notifications/notifications.service.js';
 import { loadMatrix } from './permissions.js';
 
@@ -53,19 +54,25 @@ export interface MatrixChange {
   grant: boolean;
 }
 
+/** Technical permissions an ICT administrator may hold; anything else would be a business permission. */
+const ICT_ALLOWED = new Set(['audit.technical.view', 'iam.user.reset_mfa', 'iam.session.view', 'iam.session.revoke', 'system.health.view', 'system.backup.view', 'system.config.configure', 'core.org.view', 'core.code_table.view', 'iam.user.view', 'iam.role.view']);
+
+/** The rules every matrix change must satisfy, whoever proposes it (a person or a release). Throws when it must not be applied. */
+export function assertChangeAllowed(c: MatrixChange, knownKeys: Set<string>): void {
+  if (!ROLE_CODES.includes(c.role as never)) throw badRequest(`Unknown role ${c.role}`);
+  if (!knownKeys.has(c.permissionKey)) throw badRequest(`Unknown permission ${c.permissionKey}`);
+  if (c.grant && SELF_GRANT_FORBIDDEN.has(c.permissionKey) && c.role === 'HAMU') {
+    throw forbidden(`${c.permissionKey} is a statutory approval and cannot be granted to the Head of AMU role; assign it to a named officer instead`);
+  }
+  if (c.grant && c.role === 'ICT' && !ICT_ALLOWED.has(c.permissionKey)) {
+    throw forbidden('ICT administrators are technical only: they cannot be granted business permissions');
+  }
+}
+
 export async function proposeMatrixChange(db: Db, ctx: Ctx, changes: MatrixChange[], reason: string) {
   if (!changes.length) throw badRequest('No changes proposed');
   const keys = new Set((await db('iam.permissions').select('key')).map((r) => r.key as string));
-  for (const c of changes) {
-    if (!ROLE_CODES.includes(c.role as never)) throw badRequest(`Unknown role ${c.role}`);
-    if (!keys.has(c.permissionKey)) throw badRequest(`Unknown permission ${c.permissionKey}`);
-    if (c.grant && SELF_GRANT_FORBIDDEN.has(c.permissionKey) && c.role === 'HAMU') {
-      throw forbidden(`${c.permissionKey} is a statutory approval and cannot be granted to the Head of AMU role; assign it to a named officer instead`);
-    }
-    if (c.grant && c.role === 'ICT' && !['audit.technical.view', 'iam.user.reset_mfa', 'iam.session.view', 'iam.session.revoke', 'system.health.view', 'system.backup.view', 'system.config.configure', 'core.org.view', 'core.code_table.view', 'iam.user.view', 'iam.role.view'].includes(c.permissionKey)) {
-      throw forbidden('ICT administrators are technical only: they cannot be granted business permissions');
-    }
-  }
+  for (const c of changes) assertChangeAllowed(c, keys);
   const [row] = await db('iam.matrix_changes').insert({ requested_by: ctx.user.id, changes: JSON.stringify(changes), reason }).returning('id');
   await audit(db, ctx, { action: 'configure', objectType: 'matrix_change', objectId: row.id, reason, after: changes });
   const reviewers = (await usersWithRoles(db, ['HAMU', 'AMUO'])).filter((id) => id !== ctx.user.id);
@@ -74,8 +81,67 @@ export async function proposeMatrixChange(db: Db, ctx: Ctx, changes: MatrixChang
 }
 
 export async function listMatrixChanges(db: Db, status?: string) {
-  return db('iam.matrix_changes as m').join('iam.users as u', 'u.id', 'm.requested_by')
-    .modify((q) => status && q.where('m.status', status)).select('m.*', 'u.full_name as requested_by_name').orderBy('m.created_at', 'desc').limit(100);
+  return db('iam.matrix_changes as m').leftJoin('iam.users as u', 'u.id', 'm.requested_by')
+    .modify((q) => status && q.where('m.status', status))
+    .select('m.*', db.raw(`COALESCE(u.full_name, 'Release update') as requested_by_name`)).orderBy('m.created_at', 'desc').limit(100);
+}
+
+/**
+ * The default grants in `contracts/permissions.ts` only reach a NEW database or a NEW permission key. When a release
+ * changes the default for a key that already exists, compare the new default with the one last synced and raise ONE
+ * change request for the Head of AMU and AMU Officer to review: the County's own edits are never overwritten.
+ * A key with no remembered default (an existing database) is simply baselined from the shipped defaults; nothing is proposed.
+ *
+ * It runs as ONE transaction under an advisory lock: the remembered defaults, the request and its audit event are
+ * written together or not at all, and servers starting at the same time cannot raise the same request twice.
+ * Returns the id of the request, or null when nothing needs reviewing.
+ */
+export async function syncDefaultGrants(db: Db): Promise<string | null> {
+  const created = await db.transaction(async (trx) => {
+    await trx.raw('SELECT pg_advisory_xact_lock(?, ?)', [7402, 1]);
+    const known = await trx('iam.permissions').select('key', 'default_roles');
+    const knownKeys = new Set(known.map((p) => p.key as string));
+    const grants = await trx('iam.role_permissions').select('role_code', 'permission_key');
+    const has = new Set(grants.map((g) => `${g.role_code}|${g.permission_key}`));
+
+    // A request still pending from an earlier release may contradict today's defaults (a later release undid it):
+    // drop those changes, and withdraw the request when nothing is left, so approving it can never apply a stale grant.
+    for (const pending of await trx('iam.matrix_changes').where({ source: 'release', status: 'pending' }).forUpdate()) {
+      const kept = (pending.changes as MatrixChange[]).filter((c) => { const d = GRANTS[c.permissionKey]; return d !== undefined && (d as string[]).includes(c.role) === c.grant; });
+      if (kept.length === (pending.changes as MatrixChange[]).length) continue;
+      if (kept.length) await trx('iam.matrix_changes').where({ id: pending.id }).update({ changes: JSON.stringify(kept) });
+      else await trx('iam.matrix_changes').where({ id: pending.id }).update({ status: 'withdrawn', review_comment: 'Superseded: a later release changed these defaults again.' });
+    }
+
+    const changes: MatrixChange[] = [];
+    for (const p of known) {
+      const next = GRANTS[p.key as string];
+      if (!next) continue; // a key this release no longer lists keeps its grants (see SECURITY.md)
+      const prev: string[] | null = p.default_roles;
+      const sorted = [...next].sort();
+      if (prev === null) { await trx('iam.permissions').where({ key: p.key }).update({ default_roles: sorted }); continue; }
+      const proposed: MatrixChange[] = [
+        ...next.filter((r) => !prev.includes(r) && !has.has(`${r}|${p.key}`)).map((role) => ({ role, permissionKey: p.key as string, grant: true })),
+        ...prev.filter((r) => !(next as string[]).includes(r) && has.has(`${r}|${p.key}`)).map((role) => ({ role, permissionKey: p.key as string, grant: false })),
+      ];
+      for (const c of proposed) {
+        // the same rules as a person proposing it: a mistake in GRANTS is dropped, never granted
+        try { assertChangeAllowed(c, knownKeys); changes.push(c); } catch (err) { logger.warn({ change: c, err: (err as Error).message }, 'release default change skipped'); }
+      }
+      if (JSON.stringify([...prev].sort()) !== JSON.stringify(sorted)) await trx('iam.permissions').where({ key: p.key }).update({ default_roles: sorted });
+    }
+    if (!changes.length) return null;
+    const reason = `The default permissions changed in this release (${changes.length} change${changes.length === 1 ? '' : 's'}). Approve to apply them; reject to keep your current setup.`;
+    const [row] = await trx('iam.matrix_changes').insert({ requested_by: null, source: 'release', changes: JSON.stringify(changes), reason }).returning('id');
+    await recordAudit(trx, { userId: null }, { action: 'configure', objectType: 'matrix_change', objectId: row.id, reason, after: changes });
+    return row.id as string;
+  });
+  if (created) {
+    // after the commit: a mail or template problem must not undo the request
+    try { await notify(db, { userIds: await usersWithRoles(db, ['HAMU', 'AMUO']), eventType: 'matrix_change_pending', vars: { actor: 'A new release' }, link: '/admin/permissions' }); }
+    catch (err) { logger.warn({ err: (err as Error).message }, 'release change request raised, notification failed'); }
+  }
+  return created;
 }
 
 /** A second HAMU/AMUO reviews; the requester can never approve their own change. */
@@ -90,6 +156,8 @@ export async function decideMatrixChange(db: Db, ctx: Ctx, id: string, decision:
     return;
   }
   const changes = m.changes as MatrixChange[];
+  const knownKeys = new Set((await db('iam.permissions').select('key')).map((r) => r.key as string));
+  for (const c of changes) assertChangeAllowed(c, knownKeys);
   for (const c of changes) {
     if (c.grant) await db('iam.role_permissions').insert({ role_code: c.role, permission_key: c.permissionKey }).onConflict(['role_code', 'permission_key']).ignore();
     else await db('iam.role_permissions').where({ role_code: c.role, permission_key: c.permissionKey }).del();

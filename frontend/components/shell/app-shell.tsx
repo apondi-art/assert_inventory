@@ -10,10 +10,12 @@ import { NotificationBell } from "./notification-bell";
 import { UserMenu } from "./user-menu";
 import { useAuth } from "@/components/providers/providers";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAbbreviationsSync } from "@/lib/hooks";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const { me, loading } = useAuth();
+  useAbbreviationsSync();
   if (loading || !me || me.pending) {
     return (
       <div className="grid min-h-dvh place-items-center bg-background" aria-busy="true">

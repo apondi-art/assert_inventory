@@ -105,6 +105,9 @@ export interface WorkflowInstance {
   slaPaused: boolean;
   steps: InstanceStep[];
   timeline: TimelineEntry[];
+  documentTypeName?: string;
+  /** What is being approved, supplied by the document's module. */
+  document?: { details: { label: string; value: string }[]; lines: { columns: string[]; rows: string[][] } | null } | null;
 }
 
 export interface DatasetColumn {

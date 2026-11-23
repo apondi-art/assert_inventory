@@ -27,6 +27,17 @@ export type MoneyInput = string | number | Decimal;
 export const D = (v: MoneyInput): Decimal => new Decimal(v);
 
 /** Round to 2 dp (KES) and return as a string for the API / numeric(18,2) column. */
+/**
+ * A DATE column as YYYY-MM-DD. node-pg parses DATE as LOCAL midnight, so format from the local parts:
+ * toISOString() would show the day before in a timezone ahead of UTC (Nairobi, UTC+3).
+ */
+export const dayOf = (v: unknown): string => {
+  if (!v) return '—';
+  if (typeof v === 'string') return v.slice(0, 10);
+  const d = v as Date;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 export const money = (v: MoneyInput): string => D(v).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);
 /** Unit cost / MAC: numeric(18,4). */
 export const unitCost = (v: MoneyInput): string => D(v).toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toFixed(4);
