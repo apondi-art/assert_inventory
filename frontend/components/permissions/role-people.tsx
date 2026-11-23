@@ -68,7 +68,7 @@ export function RolePeople({ role, roleName }: { role: string; roleName: string 
         </>
       )}
       <Dialog open={all} onOpenChange={setAll}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{roleName}</DialogTitle>
             <DialogDescription>{people.length} people hold this role.</DialogDescription>

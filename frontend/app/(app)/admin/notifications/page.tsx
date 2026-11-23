@@ -33,7 +33,7 @@ export default function NotificationTextsPage() {
           </li>
         ))}
       </ul>
-      <FormDialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)} title={edit?.description ?? ""} wide onSubmit={async () => { await api.put(`/notifications/templates/${edit.event_type}`, { titleTpl: f.title, bodyTpl: f.body }); toast.success("Saved"); qc.invalidateQueries({ queryKey: ["templates"] }); }}>
+      <FormDialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)} title={edit?.description ?? ""} onSubmit={async () => { await api.put(`/notifications/templates/${edit.event_type}`, { titleTpl: f.title, bodyTpl: f.body }); toast.success("Saved"); qc.invalidateQueries({ queryKey: ["templates"] }); }}>
         <Field label="Title" htmlFor="t-title"><Input id="t-title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
         <Field label="Message" htmlFor="t-body"><Textarea id="t-body" rows={4} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
       </FormDialog>

@@ -50,7 +50,7 @@ export default function AccountRequestsPage() {
           </li>
         ))}
       </ul>
-      <FormDialog open={open} onOpenChange={setOpen} title="Request an account" description="For a colleague in your department." wide disabled={!f.email.includes("@") || f.fullName.length < 2 || f.justification.length < 5 || roles.some((r) => r.scopeType === "department" && !r.scopeIds.length)}
+      <FormDialog open={open} onOpenChange={setOpen} title="Request an account" description="For a colleague in your department." disabled={!f.email.includes("@") || f.fullName.length < 2 || f.justification.length < 5 || roles.some((r) => r.scopeType === "department" && !r.scopeIds.length)}
         onSubmit={async () => { await api.post("/users/requests", { email: f.email, fullName: f.fullName, jobTitle: f.jobTitle || undefined, requestedRoles: roles, justification: f.justification, unitId: roles[0]?.scopeIds[0] }); toast.success("Request sent"); refresh(); }}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Full name" required><Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
