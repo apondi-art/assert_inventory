@@ -27,8 +27,8 @@ describe('inventory: posting a GRN capitalises units into draft asset registrati
     }, uid);
     const store = await inv.createStore(db, { code: 'CAPT-ST', name: 'Health store', storeType: 'departmental', departmentId: healthId }, uid);
     const grn = await inv.createGrn(db, { storeId: store.id, supplierName: 'Acme', receivedOn: '2026-11-20' }, uid);
-    await inv.addGrnLine(db, grn.id, { variantId: capVariant.id, quantity: 3, unitCost: 95000.5 }, uid);
-    await inv.addGrnLine(db, grn.id, { variantId: cheapVariant.id, quantity: 10, unitCost: 1500 }, uid);
+    await inv.addGrnLine(db, grn.id, { variantId: capVariant.id, quantity: 3, unitCost: 95000.5 });
+    await inv.addGrnLine(db, grn.id, { variantId: cheapVariant.id, quantity: 10, unitCost: 1500 });
 
     await db.transaction((trx) => inv.postGrn(trx, grn.id, ctx));
 

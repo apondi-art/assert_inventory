@@ -126,7 +126,7 @@ a.post('/:id/capitalise', {
   permission: 'projects.wip.create',
   params: idParam,
   body: z.object({ capitalisationId: z.string().uuid() }),
-  handler: ({ params, body }) => svc.linkCapitalisation(db, params.id, body.capitalisationId),
+  handler: ({ ctx, params, body }) => db.transaction((trx) => svc.linkCapitalisation(trx, ctx, params.id, body.capitalisationId)),
 });
 
 // ── Datasets ───────────────────────────────────────────────────────────────

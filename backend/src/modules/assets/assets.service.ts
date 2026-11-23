@@ -398,11 +398,21 @@ export async function createTransfer(db: Db, ctx: Ctx, input: TransferInput) {
   return trn;
 }
 
-export async function setAssetsInTransfer(trx: Trx, trnId: string, ctx: Ctx): Promise<void> {
+/**
+ * Hold a transfer's assets while it is in approval, so they cannot be signed
+ * out, disposed or transferred twice. Reverted if it is returned or rejected.
+ */
+export async function setAssetsInTransfer(trx: Trx, trnId: string, userId: string | null): Promise<void> {
   const lines = await trx('assets.transfer_line').where({ transfer_id: trnId });
   for (const line of lines) {
-    await trx('assets.asset').where({ id: line.asset_id }).update({
-      lifecycle_status: 'in_transfer', updated_by: ctx.user.id, row_version: trx.raw('row_version + 1'),
+    const asset = await trx('assets.asset').where({ id: line.asset_id }).forUpdate().first('id', 'asset_no', 'lifecycle_status');
+    if (!asset) throw notFound('Asset');
+    if (asset.lifecycle_status === 'in_transfer') continue; // resubmitted
+    if (asset.lifecycle_status !== 'active') {
+      throw invalidState(`Asset ${asset.asset_no} is ${asset.lifecycle_status.replace(/_/g, ' ')} and cannot be transferred`);
+    }
+    await trx('assets.asset').where({ id: asset.id }).update({
+      lifecycle_status: 'in_transfer', updated_by: userId, row_version: trx.raw('row_version + 1'),
     });
   }
 }

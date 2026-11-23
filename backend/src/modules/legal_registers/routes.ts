@@ -39,7 +39,7 @@ a.post('/leases/:id/payments/:paymentId/record', {
     paymentRef: z.string().trim().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.recordLeasePayment(db, params.paymentId, body, ctx.user.id),
+  handler: ({ ctx, params, body }) => db.transaction((trx) => svc.recordLeasePayment(trx, ctx, params.paymentId, body)),
 });
 
 // ── Guarantees ─────────────────────────────────────────────────────────────

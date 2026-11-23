@@ -82,6 +82,29 @@ export async function uploadTemplateFile(
     .merge({ file_id: fileId, updated_at: db.fn.now() });
 }
 
+// ── Department narrowing ─────────────────────────────────────────────────────
+
+/** Throw unless the caller's treasury export scope covers this department. */
+function assertDepartmentAccess(ctx: Ctx, departmentId: string, permission: string): void {
+  const s = scopeFor(ctx.user, permission);
+  if (!s.countyWide && !s.departmentIds.includes(departmentId)) {
+    throw forbidden('You do not have access to this department');
+  }
+}
+
+/**
+ * A copy of ctx whose grants only reach one department: county grants become
+ * that department, department grants keep only it. Every dataset's scope rule
+ * then yields that department's rows alone.
+ */
+export function narrowToDepartment(ctx: Ctx, departmentId: string): Ctx {
+  const narrow = <G extends { scopeType: string; scopeIds: string[] }>(g: G): G =>
+    g.scopeType === 'county' ? { ...g, scopeType: 'department', scopeIds: [departmentId] }
+      : g.scopeType === 'department' ? { ...g, scopeIds: g.scopeIds.filter((id) => id === departmentId) }
+        : g;
+  return { ...ctx, user: { ...ctx.user, grants: ctx.user.grants.map(narrow), extraGrants: ctx.user.extraGrants.map(narrow) } };
+}
+
 export async function generateTreasuryExport(
   db: Db,
   ctx: Ctx,
@@ -95,9 +118,19 @@ export async function generateTreasuryExport(
   const ds = getDataset(datasetKey);
   if (!ds) throw notFound('Dataset for register ' + registerCode);
 
+  let queryCtx = ctx;
+  let deptName: string | null = null;
+  if (opts.departmentId) {
+    assertDepartmentAccess(ctx, opts.departmentId, 'reporting.treasury.export');
+    const dept = await db('core.org_unit').where({ id: opts.departmentId }).first('name');
+    if (!dept) throw notFound('Department');
+    deptName = dept.name as string;
+    queryCtx = narrowToDepartment(ctx, opts.departmentId);
+  }
+
   // Run the query
   const queryInput: QueryInput = { dataset: datasetKey, page: 1, page_size: 50, filters: [] };
-  const result = await runQuery(db, ctx, queryInput, { noPaging: true, maxRows: 50000 });
+  const result = await runQuery(db, queryCtx, queryInput, { noPaging: true, maxRows: 50000 });
 
   // Get the template if configured
   const template = await db('reporting.treasury_template').where({ register_code: registerCode }).first();
@@ -129,7 +162,7 @@ export async function generateTreasuryExport(
     title: ds.label,
     reference: `TREASURY/${registerCode}`,
     userName: ctx.user.fullName,
-    filtersText: [],
+    filtersText: deptName ? [`Department: ${deptName}`] : [],
     asAt: stamp,
     generatedAt: new Date(),
   };
@@ -168,6 +201,10 @@ export async function createPack(
   input: { periodLabel: string; financialYear: string; scope?: 'county' | 'department'; departmentId?: string | null },
 ): Promise<{ id: string; packNo: string }> {
   if (!can(ctx.user, 'reporting.treasury.create')) throw forbidden('You do not have permission to generate treasury packs');
+  if (input.scope === 'department') {
+    if (!input.departmentId) throw badRequest('Choose a department for a department pack');
+    assertDepartmentAccess(ctx, input.departmentId, 'reporting.treasury.create');
+  }
 
   const fyYear = input.financialYear.replace('/', '-');
   const packNo = await nextNumber(db, 'TPACK', { YEAR: fyYear });
@@ -201,28 +238,10 @@ export async function processPack(
   try {
     const ctx = await ctxLoader(pack.generated_by as string);
 
-    // For dept-scoped packs: downgrade any county-wide grants to only the pack's department,
-    // so deptScope() on each dataset yields only that department's rows.
-    let packCtx = ctx;
-    if (pack.scope === 'department' && pack.department_id) {
-      const deptId = pack.department_id as string;
-      packCtx = {
-        ...ctx,
-        user: {
-          ...ctx.user,
-          grants: ctx.user.grants.map((g) =>
-            g.scopeType === 'county'
-              ? { ...g, scopeType: 'department' as const, scopeIds: [deptId] }
-              : g
-          ),
-          extraGrants: ctx.user.extraGrants.map((g) =>
-            g.scopeType === 'county'
-              ? { ...g, scopeType: 'department' as const, scopeIds: [deptId] }
-              : g
-          ),
-        },
-      };
-    }
+    // A department pack holds only that department's rows.
+    const packCtx = pack.scope === 'department' && pack.department_id
+      ? narrowToDepartment(ctx, pack.department_id as string)
+      : ctx;
 
     // Collect all datasets the user can see
     // The audit trail and approvals queue are internal records, not Treasury registers.

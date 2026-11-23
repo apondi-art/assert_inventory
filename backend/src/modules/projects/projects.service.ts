@@ -1,8 +1,9 @@
 import type { Db, Trx } from '../../platform/db.js';
 import type { Ctx } from '../../platform/context.js';
-import { notFound, invalidState } from '../../platform/errors.js';
+import { conflict, notFound, invalidState } from '../../platform/errors.js';
 import { newId } from '../../utils/conventions.js';
 import { nextNumber } from '../core/core.service.js';
+import { audit } from '../audit/audit.service.js';
 import { notify } from '../notifications/notifications.service.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -274,16 +275,40 @@ export async function postCost(trx: Trx, costId: string, ctx: Ctx): Promise<void
 
 // ── Capitalisation link ────────────────────────────────────────────────────
 
-export async function linkCapitalisation(db: Db, projectId: string, capitalisationId: string): Promise<void> {
-  const project = await db('projects.wip_project').where({ id: projectId }).first('id', 'state');
+/** Project states that can be closed off by capitalisation. */
+const CAPITALISABLE = ['approved', 'active', 'stalled'];
+
+/**
+ * Close a WIP project against a posted capitalisation (CAP): the project's cost
+ * has moved into the asset register, so its WIP balance is cleared.
+ */
+export async function linkCapitalisation(db: Db, ctx: Ctx, projectId: string, capitalisationId: string): Promise<void> {
+  const project = await db('projects.wip_project').where({ id: projectId }).forUpdate()
+    .first('id', 'state', 'wip_balance', 'capitalisation_id');
   if (!project) throw notFound('Project');
+  if (!CAPITALISABLE.includes(project.state)) {
+    throw invalidState(`A ${project.state} project cannot be capitalised`);
+  }
+
+  const cap = await db('assets.capitalisation').where({ id: capitalisationId }).first('id', 'state', 'doc_no');
+  if (!cap) throw notFound('Capitalisation');
+  if (cap.state !== 'posted') throw invalidState('Only a posted capitalisation can close a project');
+  const other = await db('projects.wip_project').where({ capitalisation_id: capitalisationId }).whereNot({ id: projectId }).first('id');
+  if (other) throw conflict('This capitalisation already closed another project');
 
   await db('projects.wip_project')
     .where({ id: projectId })
     .update({
       state: 'capitalised',
+      capitalisation_id: capitalisationId,
       wip_balance: 0,
       updated_at: db.fn.now(),
+      updated_by: ctx.user.id,
       row_version: db.raw('row_version + 1'),
     });
+  await audit(db, ctx, {
+    action: 'update', objectType: 'wip_project', objectId: projectId,
+    before: { state: project.state, wip_balance: project.wip_balance, capitalisation_id: project.capitalisation_id },
+    after: { state: 'capitalised', wip_balance: 0, capitalisation_id: capitalisationId, capitalisation_doc_no: cap.doc_no },
+  });
 }

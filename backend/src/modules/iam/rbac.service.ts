@@ -2,7 +2,7 @@ import type { Db } from '../../platform/db.js';
 import { logger } from '../../platform/logger.js';
 import { badRequest, forbidden, invalidState, notFound, sodViolation } from '../../platform/errors.js';
 import type { Ctx } from '../../platform/context.js';
-import { ROLE_CODES, RoleInfo } from '../../contracts/roles.js';
+import { ROLE_CODES } from '../../contracts/roles.js';
 import { GRANTS, SELF_GRANT_FORBIDDEN, describePermission } from '../../contracts/permissions.js';
 import { audit, recordAudit } from '../audit/audit.service.js';
 import { notify, usersWithRoles } from '../notifications/notifications.service.js';

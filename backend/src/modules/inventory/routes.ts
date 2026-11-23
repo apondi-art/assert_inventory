@@ -169,7 +169,7 @@ a.post('/grns/:id/lines', {
     unitCost: z.number().min(0),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.addGrnLine(db, params.id, body, ctx.user.id),
+  handler: ({ params, body }) => svc.addGrnLine(db, params.id, body),
 });
 
 a.patch('/grns/:id/lines/:lineId', {
@@ -229,7 +229,7 @@ a.post('/requisitions/:id/lines', {
     qtyRequested: z.number().positive(),
     notes: z.string().trim().optional().nullable(),
   }),
-  handler: ({ ctx, params, body }) => svc.addRequisitionLine(db, params.id, body, ctx.user.id),
+  handler: ({ params, body }) => svc.addRequisitionLine(db, params.id, body),
 });
 
 a.delete('/requisitions/:id/lines/:lineId', {

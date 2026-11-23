@@ -268,7 +268,7 @@ export async function createGrn(db: Db, input: GrnInput, userId: string) {
   return row;
 }
 
-export async function addGrnLine(db: Db, grnId: string, input: GrnLineInput, userId: string) {
+export async function addGrnLine(db: Db, grnId: string, input: GrnLineInput) {
   const grn = await db('inventory.grn').where({ id: grnId }).first();
   if (!grn) throw notFound('GRN');
   if (!['draft', 'returned'].includes(grn.state)) throw invalidState('GRN is not in draft state');
@@ -509,7 +509,7 @@ export async function createRequisition(db: Db, input: RequisitionInput, userId:
   return row;
 }
 
-export async function addRequisitionLine(db: Db, reqId: string, input: RequisitionLineInput, userId: string) {
+export async function addRequisitionLine(db: Db, reqId: string, input: RequisitionLineInput) {
   const req = await db('inventory.requisition').where({ id: reqId }).first();
   if (!req) throw notFound('Requisition');
   if (!['draft', 'returned'].includes(req.state)) throw invalidState('Requisition is not in draft state');
@@ -552,7 +552,6 @@ export async function postRequisition(trx: Trx, reqId: string, ctx: Ctx): Promis
   if (lines.length === 0) throw invalidState('Requisition has no lines');
 
   // assign doc number
-  const store = await trx('inventory.store').where({ id: req.store_id }).first();
   const deptCode = req.requesting_dept_id
     ? ((await trx('core.org_unit').where({ id: req.requesting_dept_id }).first('code'))?.code ?? 'COUNTY')
     : 'COUNTY';

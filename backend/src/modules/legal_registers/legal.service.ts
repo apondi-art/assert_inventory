@@ -3,6 +3,7 @@ import type { Ctx } from '../../platform/context.js';
 import { notFound, invalidState, badRequest, forbidden } from '../../platform/errors.js';
 import { newId } from '../../utils/conventions.js';
 import { scopeFor } from '../iam/permissions.js';
+import { audit } from '../audit/audit.service.js';
 
 // ── Dept-scope helpers (registers.legal.view is a dept-scoped permission) ──
 
@@ -231,19 +232,25 @@ export async function generatePaymentSchedule(db: Db, leaseId: string, userId: s
 
 export async function recordLeasePayment(
   db: Db,
+  ctx: Ctx,
   paymentId: string,
   input: { paidOn: string; paymentRef?: string | null; notes?: string | null },
-  userId: string,
 ): Promise<void> {
   const payment = await db('legal.lease_payment').where({ id: paymentId }).first();
   if (!payment) throw notFound('Lease payment');
   if (payment.state === 'paid') throw invalidState('Payment has already been recorded as paid');
 
-  await db('legal.lease_payment').where({ id: paymentId }).update({
+  const after = {
     state: 'paid',
     paid_on: input.paidOn,
     payment_ref: input.paymentRef ?? null,
     notes: input.notes ?? payment.notes,
+  };
+  await db('legal.lease_payment').where({ id: paymentId }).update(after);
+  await audit(db, ctx, {
+    action: 'update', objectType: 'lease_payment', objectId: paymentId,
+    before: { state: payment.state, paid_on: payment.paid_on, payment_ref: payment.payment_ref, notes: payment.notes },
+    after,
   });
 }
 

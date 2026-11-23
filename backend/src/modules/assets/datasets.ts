@@ -1,7 +1,6 @@
 import { registerDataset } from '../reporting/datasets.js';
 import { registerDashboardTile } from '../reporting/reporting.service.js';
 import { scopeFor } from '../iam/permissions.js';
-import { descendantIds } from '../core/core.service.js';
 
 /** Reporting datasets for the assets module. */
 export function registerAssetDatasets(): void {
@@ -54,8 +53,6 @@ export function registerAssetDatasets(): void {
     scope: async (qb, ctx) => {
       const s = scopeFor(ctx.user, 'assets.asset.view');
       if (s.countyWide) return;
-      const expanded = new Set<string>();
-      // descendantIds is async; we do it synchronously via raw subquery instead
       if (s.departmentIds.length) {
         // Use recursive CTE to include descendants inline
         qb.whereRaw(
