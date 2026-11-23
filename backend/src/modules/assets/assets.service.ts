@@ -2,7 +2,7 @@ import type { Db, Trx } from '../../platform/db.js';
 import type { Ctx } from '../../platform/context.js';
 import { AppError, ErrorCode, badRequest, conflict, invalidState, notFound } from '../../platform/errors.js';
 import { audit } from '../audit/audit.service.js';
-import { currentOpenPeriod, nextNumber, descendantIds } from '../core/core.service.js';
+import { currentOpenPeriod, nextNumber, descendantIds, owningDepartment } from '../core/core.service.js';
 import { scopeFor } from '../iam/permissions.js';
 
 // ── constants ────────────────────────────────────────────────────────────────
@@ -587,7 +587,71 @@ export interface SignOutInput {
   notes?: string | null;
 }
 
+/**
+ * Departments whose people the caller may sign assets out to. Store-scoped
+ * grants (departmental storekeepers) resolve to the store's owning department.
+ */
+async function borrowerScope(db: Db, ctx: Ctx): Promise<{ countyWide: boolean; unitIds: string[] }> {
+  const s = scopeFor(ctx.user, 'assets.signout.create');
+  if (s.countyWide) return { countyWide: true, unitIds: [] };
+  const depts = new Set(s.departmentIds);
+  for (const storeId of s.storeIds) {
+    const d = await owningDepartment(db, storeId);
+    if (d) depts.add(d);
+  }
+  const expanded = new Set<string>();
+  for (const id of depts) for (const did of await descendantIds(db, id)) expanded.add(did);
+  return { countyWide: false, unitIds: [...expanded] };
+}
+
+/** Active users the caller may pick as a borrower, limited to their scope. */
+function borrowerQuery(db: Db, ctx: Ctx, scope: { countyWide: boolean; unitIds: string[] }) {
+  return db('iam.users as u')
+    .leftJoin('core.org_unit as ou', 'ou.id', 'u.home_unit_id')
+    .where('u.status', 'active')
+    .modify((qb) => {
+      if (scope.countyWide) return;
+      qb.where((w) => {
+        w.where('u.id', ctx.user.id);
+        if (scope.unitIds.length) {
+          w.orWhereIn('u.home_unit_id', scope.unitIds).orWhereExists(
+            db('iam.user_roles as r').whereRaw('r.user_id = u.id').whereNull('r.revoked_at')
+              .whereRaw('r.scope_ids && ?::uuid[]', [scope.unitIds]),
+          );
+        }
+      });
+    });
+}
+
+/**
+ * People search for the sign-out form. Returns only what the picker needs
+ * (id, name, department) so sign-out creators need no user-admin rights.
+ */
+export interface BorrowerRow { id: string; full_name: string; job_title: string | null; department_name: string | null }
+
+export async function listBorrowers(db: Db, ctx: Ctx, filter: { q?: string; limit?: number } = {}): Promise<BorrowerRow[]> {
+  const scope = await borrowerScope(db, ctx);
+  const limit = Math.min(filter.limit ?? 20, 50);
+  return borrowerQuery(db, ctx, scope)
+    .modify((qb) => {
+      if (filter.q) qb.where((w) => w.whereILike('u.full_name', `%${filter.q}%`).orWhereILike('u.personal_no', `%${filter.q}%`));
+    })
+    .select('u.id', 'u.full_name', 'u.job_title', 'ou.name as department_name')
+    .orderBy('u.full_name')
+    .limit(limit);
+}
+
+export async function getBorrower(db: Db, ctx: Ctx, id: string): Promise<BorrowerRow> {
+  const scope = await borrowerScope(db, ctx);
+  const b = await borrowerQuery(db, ctx, scope).where('u.id', id)
+    .first('u.id', 'u.full_name', 'u.job_title', 'ou.name as department_name');
+  if (!b) throw notFound('Borrower');
+  return b;
+}
+
 export async function createSignOut(db: Db, ctx: Ctx, input: SignOutInput) {
+  const borrower = await getBorrower(db, ctx, input.borrowerId).catch(() => null);
+  if (!borrower) throw badRequest('Choose a borrower from your department.');
   const asset = await db('assets.asset').where({ id: input.assetId }).first();
   if (!asset) throw notFound('Asset');
   if (asset.lifecycle_status !== 'active') throw invalidState('Only active assets can be signed out');
@@ -603,7 +667,7 @@ export async function createSignOut(db: Db, ctx: Ctx, input: SignOutInput) {
   await db('assets.asset_ledger').insert({
     asset_id: input.assetId, event: 'signed_out', tx_type: 'SGO', tx_id: so.id,
     period_id: period.id, posted_at: db.raw('now()'), posted_by: ctx.user.id,
-    notes: `Borrower: ${input.borrowerId}; Purpose: ${input.purpose}`,
+    notes: `Borrower: ${borrower.full_name}; Purpose: ${input.purpose}`,
   });
   await audit(db, ctx, { action: 'create', objectType: 'signout', objectId: so.id, after: so });
   return so;
@@ -639,12 +703,16 @@ export async function listSignOuts(db: Db, filter: { returned?: string; assetId?
   const page = filter.page ?? 1;
   const pageSize = Math.min(filter.pageSize ?? 50, 200);
   const base = db('assets.signout').modify((q) => {
-    if (filter.returned === 'true') q.whereNotNull('returned_at');
-    else if (filter.returned === 'false') q.whereNull('returned_at');
-    if (filter.assetId) q.where('asset_id', filter.assetId);
+    if (filter.returned === 'true') q.whereNotNull('assets.signout.returned_at');
+    else if (filter.returned === 'false') q.whereNull('assets.signout.returned_at');
+    if (filter.assetId) q.where('assets.signout.asset_id', filter.assetId);
   });
-  const [{ count }] = await base.clone().count('id as count');
-  const rows = await base.orderBy('signed_out_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+  const [{ count }] = await base.clone().count('assets.signout.id as count');
+  const rows = await base.clone()
+    .leftJoin('assets.asset as a', 'a.id', 'assets.signout.asset_id')
+    .leftJoin('iam.users as b', 'b.id', 'assets.signout.borrower_id')
+    .select('assets.signout.*', 'a.asset_no', 'a.description as asset_description', 'b.full_name as borrower_name')
+    .orderBy('assets.signout.signed_out_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
   return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
 }
 

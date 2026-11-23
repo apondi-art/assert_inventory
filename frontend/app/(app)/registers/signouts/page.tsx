@@ -11,7 +11,7 @@ import { Field } from "@/components/patterns/field";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
-import { AssetPicker, CodeValuePicker } from "@/components/patterns/pickers";
+import { AssetPicker, BorrowerPicker, CodeValuePicker } from "@/components/patterns/pickers";
 import { api } from "@/lib/api";
 
 export default function SignoutsPage() {
@@ -63,8 +63,8 @@ export default function SignoutsPage() {
         rowKey={(r: any) => r.id}
         columns={[
           { key: "doc_no", label: "Doc no.", render: (r: any) => r.doc_no ?? "DRAFT" },
-          { key: "asset_id", label: "Asset ID", render: (r: any) => <span className="font-mono text-xs">{r.asset_id}</span> },
-          { key: "borrower_id", label: "Borrower", render: (r: any) => <span className="font-mono text-xs">{r.borrower_id}</span> },
+          { key: "asset_no", label: "Asset", render: (r: any) => r.asset_no ? `${r.asset_no} — ${r.asset_description}` : "—" },
+          { key: "borrower_name", label: "Borrower", render: (r: any) => r.borrower_name ?? "—" },
           { key: "purpose", label: "Purpose" },
           { key: "expected_return_date", label: "Expected return" },
           { key: "returned_at", label: "Returned at", render: (r: any) => r.returned_at ? r.returned_at.slice(0, 10) : <StatusBadge status="outstanding" /> },
@@ -114,8 +114,8 @@ export default function SignoutsPage() {
         <Field label="Asset" htmlFor="so-asset" required>
           <AssetPicker id="so-asset" value={form.assetId} onChange={(v) => setForm({ ...form, assetId: v })} />
         </Field>
-        <Field label="Borrower ID" htmlFor="so-borrower" required>
-          <Input id="so-borrower" value={form.borrowerId} onChange={(e) => setForm({ ...form, borrowerId: e.target.value })} placeholder="User UUID" />
+        <Field label="Borrower" htmlFor="so-borrower" required>
+          <BorrowerPicker id="so-borrower" value={form.borrowerId} onChange={(v) => setForm({ ...form, borrowerId: v })} />
         </Field>
         <Field label="Purpose" htmlFor="so-purpose" required>
           <Input id="so-purpose" value={form.purpose} onChange={(e) => setForm({ ...form, purpose: e.target.value })} placeholder="Purpose of sign-out" />
