@@ -2,7 +2,7 @@
 
 import { use, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Send, Undo2, Info, CheckCircle2, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Send, Undo2, CheckCircle2, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+import { ApprovalStatus } from "@/components/workflow/approval-status";
 
 interface StocktakeLine {
   id: string;
@@ -114,17 +115,7 @@ export default function StocktakeDetailPage({ params }: { params: Promise<{ id: 
       />
 
       {/* Banners */}
-      {isPending && (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-blue-500/30 bg-blue-50 px-4 py-3 text-sm text-blue-700">
-          <Info className="mt-0.5 size-4 shrink-0" />
-          <span>
-            Submitted — the Departmental Accounting Officer is reviewing the {variances.length} variance(s).
-            {stk.workflow_instance_id && (
-              <> <Link href={`/approvals/${stk.workflow_instance_id}`} className="underline underline-offset-2">Track →</Link></>
-            )}
-          </span>
-        </div>
-      )}
+      {isPending && <ApprovalStatus instanceId={stk.workflow_instance_id} fallback="Waiting for the Departmental Accounting Officer to review the variances." />}
       {stk.state === "posted" && (
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-green-500/30 bg-green-50 px-4 py-3 text-sm text-green-700">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0" />

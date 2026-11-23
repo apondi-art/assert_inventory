@@ -15,6 +15,7 @@ import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+import { ApprovalStatus } from "@/components/workflow/approval-status";
 
 interface ReqLine {
   id: string;
@@ -184,17 +185,7 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
       />
 
       {/* Pending banner */}
-      {isPending && (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-blue-500/30 bg-blue-50 px-4 py-3 text-sm text-blue-700">
-          <Info className="mt-0.5 size-4 shrink-0" />
-          <span>
-            {req.state === "submitted" ? "Submitted — waiting for Main County Storekeeper to review and approve." : "Being reviewed by Main County Storekeeper."}
-            {req.workflow_instance_id && (
-              <> <Link href={`/approvals/${req.workflow_instance_id}`} className="underline underline-offset-2">Track approval →</Link></>
-            )}
-          </span>
-        </div>
-      )}
+      {isPending && <ApprovalStatus instanceId={req.workflow_instance_id} fallback="Waiting for the Main County Storekeeper to review and approve." />}
 
       {/* Fulfilled banner */}
       {req.state === "fulfilled" && (

@@ -45,7 +45,7 @@ export default function ApprovalDetailPage() {
       <Link href="/approvals" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Approvals</Link>
       <PageHeader
         title={i.documentNo ?? i.title ?? "Approval"}
-        description={<>{i.title} · {i.documentType} · started by {i.initiatorName} on {formatDateTime(i.startedAt)}</>}
+        description={<>{i.title} · {i.documentTypeName ?? i.documentType} · started by {i.initiatorName} on {formatDateTime(i.startedAt)}</>}
         actions={<StatusBadge status={i.state} />}
       />
       {i.postError && (
@@ -54,6 +54,28 @@ export default function ApprovalDetailPage() {
         </div>
       )}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        {i.document && (i.document.details.length > 0 || i.document.lines) && (
+          <section className="rounded-xl border bg-card p-5 lg:col-span-2" aria-labelledby="doc">
+            <h2 id="doc" className="mb-4 text-sm font-medium">What is being approved</h2>
+            {i.document.details.length > 0 && (
+              <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+                {i.document.details.map((d) => (
+                  <div key={d.label}><dt className="text-xs text-muted-foreground">{d.label}</dt><dd className="mt-0.5 text-sm font-medium">{d.value}</dd></div>
+                ))}
+              </dl>
+            )}
+            {i.document.lines && (
+              <div className="mt-4 overflow-x-auto">
+                {i.document.lines.rows.length === 0 ? <p className="text-sm text-muted-foreground">No lines.</p> : (
+                  <table className="w-full text-sm">
+                    <thead><tr className="border-b text-left text-xs text-muted-foreground">{i.document.lines.columns.map((c, n) => <th key={c} className={`py-2 pr-4 font-medium ${n >= 2 ? "text-right tabular" : ""}`}>{c}</th>)}</tr></thead>
+                    <tbody>{i.document.lines.rows.map((r, n) => <tr key={n} className="border-b last:border-0">{r.map((c, k) => <td key={k} className={`py-2 pr-4 ${k >= 2 ? "text-right tabular" : ""}`}>{c}</td>)}</tr>)}</tbody>
+                  </table>
+                )}
+              </div>
+            )}
+          </section>
+        )}
         <section className="rounded-xl border bg-card p-5" aria-labelledby="chain">
           <h2 id="chain" className="mb-4 text-sm font-medium">Approval route · {i.routeName} (v{i.routeVersion})</h2>
           <ApprovalSteps steps={i.steps} />

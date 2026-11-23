@@ -3,7 +3,7 @@
 import { use, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, Plus, AlertCircle, CheckCircle2, Send, Info,
+  ArrowLeft, Plus, AlertCircle, CheckCircle2, Send,
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -17,6 +17,7 @@ import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+import { ApprovalStatus } from "@/components/workflow/approval-status";
 
 interface CostRow {
   id: string;
@@ -147,27 +148,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
       />
 
       {/* Pending banner */}
-      {isPending && (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-sm text-blue-700">
-          <Info className="mt-0.5 size-4 shrink-0" />
-          <span>
-            {project.state === "submitted"
-              ? "Submitted — waiting for Departmental Accounting Officer approval."
-              : "In approval — being reviewed before the project can accept costs."}
-            {project.workflow_instance_id && (
-              <>
-                {" "}
-                <Link
-                  href={`/approvals/${project.workflow_instance_id}`}
-                  className="underline underline-offset-2"
-                >
-                  Track approval →
-                </Link>
-              </>
-            )}
-          </span>
-        </div>
-      )}
+      {isPending && <ApprovalStatus instanceId={project.workflow_instance_id} fallback="Waiting for the Departmental Accounting Officer to approve the project." />}
 
       {/* Approved/active banner */}
       {project.state === "active" && (
