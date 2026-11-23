@@ -332,6 +332,7 @@ a.post('/leases', {
   body: z.object({
     leaseType: z.enum(['in', 'out']),
     assetId: z.string().uuid().optional().nullable(),
+    ownerUnitId: z.string().uuid().optional().nullable(),
     lessorName: z.string().trim().optional().nullable(),
     lesseeName: z.string().trim().optional().nullable(),
     startDate: dateStr,
@@ -346,11 +347,11 @@ a.post('/leases', {
 a.get('/leases', {
   summary: 'Lease records', permission: 'assets.registration.create',
   query: z.object({ state: z.string().optional(), leaseType: z.string().optional(), ...pageQuery.shape }),
-  handler: ({ query }) => svc.listLeases(db, query),
+  handler: ({ ctx, query }) => svc.listLeases(db, ctx, query),
 });
 
 a.get('/leases/:id', {
   summary: 'Lease detail', permission: 'assets.registration.create',
   params: idParam,
-  handler: ({ params }) => svc.getLease(db, params.id),
+  handler: ({ ctx, params }) => svc.getLease(db, ctx, params.id),
 });

@@ -28,6 +28,7 @@ export default function LeasesPage() {
   const [form, setForm] = useState({
     leaseType: "in",
     assetId: "",
+    ownerUnitId: "",
     lessorName: "",
     lesseeName: "",
     startDate: "",
@@ -47,6 +48,13 @@ export default function LeasesPage() {
     }),
     staleTime: 30_000,
   });
+
+  const deptsQ = useQuery<{ id: string; name: string }[]>({
+    queryKey: ["core-depts"],
+    queryFn: () => api.get("/core/org?kind=department"),
+    staleTime: 60_000,
+  });
+  const depts = deptsQ.data ?? [];
 
   const total = q.data?.total ?? 0;
   const pageSize = 50;
@@ -90,6 +98,7 @@ export default function LeasesPage() {
           { key: "doc_no", label: "Doc no.", render: (r: any) => r.doc_no ?? "DRAFT" },
           { key: "lease_type", label: "Type", render: (r: any) => <StatusBadge status={r.lease_type === "in" ? "lease-in" : "lease-out"} /> },
           { key: "description", label: "Description" },
+          { key: "owner_unit_name", label: "Department", render: (r: any) => r.owner_unit_name ?? "—" },
           { key: "asset_id", label: "Asset ID", render: (r: any) => r.asset_id ? <span className="font-mono text-xs">{r.asset_id}</span> : "—" },
           { key: "lessor_name", label: "Lessor", render: (r: any) => r.lessor_name ?? "—" },
           { key: "lessee_name", label: "Lessee", render: (r: any) => r.lessee_name ?? "—" },
@@ -116,16 +125,17 @@ export default function LeasesPage() {
         open={open}
         onOpenChange={(o) => {
           setOpen(o);
-          if (!o) setForm({ leaseType: "in", assetId: "", lessorName: "", lesseeName: "", startDate: "", endDate: "", annualRent: "", description: "", notes: "" });
+          if (!o) setForm({ leaseType: "in", assetId: "", ownerUnitId: "", lessorName: "", lesseeName: "", startDate: "", endDate: "", annualRent: "", description: "", notes: "" });
         }}
         title="New lease"
         description="Record a lease agreement."
         submitLabel="Create"
-        disabled={!form.startDate || !form.description}
+        disabled={!form.startDate || !form.description || (!form.ownerUnitId && !form.assetId)}
         onSubmit={async () => {
           await api.post("/assets/leases", {
             leaseType: form.leaseType,
             assetId: form.assetId || null,
+            ownerUnitId: form.ownerUnitId || null,
             lessorName: form.lessorName || null,
             lesseeName: form.lesseeName || null,
             startDate: form.startDate,
@@ -148,6 +158,15 @@ export default function LeasesPage() {
         </Field>
         <Field label="Description" htmlFor="lse-desc" required>
           <Input id="lse-desc" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Lease description" />
+        </Field>
+        <Field label="Department" htmlFor="lse-unit" required={!form.assetId}>
+          <SimpleSelect
+            id="lse-unit"
+            value={form.ownerUnitId}
+            onChange={(v) => setForm({ ...form, ownerUnitId: v })}
+            options={depts.map((d) => ({ value: d.id, label: d.name }))}
+            placeholder={form.assetId ? "The asset's department" : "Choose department…"}
+          />
         </Field>
         {form.leaseType === "out" && (
           <Field label="Asset being leased out" htmlFor="lse-asset">
