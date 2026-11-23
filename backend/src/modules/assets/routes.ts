@@ -120,9 +120,12 @@ a.get('/transfers', {
   handler: async ({ query }) => {
     const page = query.page ?? 1;
     const pageSize = Math.min(query.pageSize ?? 50, 200);
-    const base = db('assets.transfer').modify((q) => { if (query.state) q.where('state', query.state); });
-    const [{ count }] = await base.clone().count('id as count');
-    const rows = await base.orderBy('created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+    const base = db('assets.transfer as t').modify((q) => { if (query.state) q.where('t.state', query.state); });
+    const [{ count }] = await base.clone().count('t.id as count');
+    const rows = await base.clone()
+      .leftJoin('core.org_unit as fu', 'fu.id', 't.from_dept_id').leftJoin('core.org_unit as tu', 'tu.id', 't.to_dept_id')
+      .select('t.*', 'fu.name as from_dept_name', 'tu.name as to_dept_name', svc.workflowInstanceOf(db, 'TRF', 't'))
+      .orderBy('t.created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
     return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
   },
 });
@@ -164,9 +167,11 @@ a.get('/disposals', {
   handler: async ({ query }) => {
     const page = query.page ?? 1;
     const pageSize = Math.min(query.pageSize ?? 50, 200);
-    const base = db('assets.disposal').modify((q) => { if (query.state) q.where('state', query.state); });
-    const [{ count }] = await base.clone().count('id as count');
-    const rows = await base.orderBy('created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+    const base = db('assets.disposal as d').modify((q) => { if (query.state) q.where('d.state', query.state); });
+    const [{ count }] = await base.clone().count('d.id as count');
+    const rows = await base.clone().leftJoin('assets.asset as a', 'a.id', 'd.asset_id')
+      .select('d.*', 'a.asset_no', 'a.description as asset_description', svc.workflowInstanceOf(db, 'DSP', 'd'))
+      .orderBy('d.created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
     return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
   },
 });
@@ -191,12 +196,14 @@ a.get('/losses', {
   handler: async ({ query }) => {
     const page = query.page ?? 1;
     const pageSize = Math.min(query.pageSize ?? 50, 200);
-    const base = db('assets.loss').modify((q) => {
-      if (query.state) q.where('state', query.state);
-      if (query.assetId) q.where('asset_id', query.assetId);
+    const base = db('assets.loss as l').modify((q) => {
+      if (query.state) q.where('l.state', query.state);
+      if (query.assetId) q.where('l.asset_id', query.assetId);
     });
-    const [{ count }] = await base.clone().count('id as count');
-    const rows = await base.orderBy('created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+    const [{ count }] = await base.clone().count('l.id as count');
+    const rows = await base.clone().leftJoin('assets.asset as a', 'a.id', 'l.asset_id')
+      .select('l.*', 'a.asset_no', 'a.description as asset_description', svc.workflowInstanceOf(db, 'LOS', 'l'))
+      .orderBy('l.created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
     return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
   },
 });

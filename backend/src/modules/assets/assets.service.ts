@@ -6,6 +6,10 @@ import { currentOpenPeriod, nextNumber, descendantIds } from '../core/core.servi
 import { scopeFor } from '../iam/permissions.js';
 import { parseClassAttrs } from './class-fields.js';
 
+/** The latest approval request for a document, so lists can link to it. */
+export const workflowInstanceOf = (db: Db, type: string, alias: string) =>
+  db.raw(`(SELECT i.id FROM workflow.instance i WHERE i.document_type = ? AND i.document_id = ${alias}.id ORDER BY i.created_at DESC LIMIT 1) AS workflow_instance_id`, [type]);
+
 // ── constants ────────────────────────────────────────────────────────────────
 export const ASSET_CLASSES = ['LAND','BLDG','MV','OFF','ICT','FURN','PM','PTA','INTG','RAIL','ROAD','INFRA','BIO','SUBS','WIP'] as const;
 export type AssetClass = (typeof ASSET_CLASSES)[number];
@@ -665,13 +669,15 @@ export async function returnSignOut(db: Db, ctx: Ctx, id: string, input: SignOut
 export async function listSignOuts(db: Db, filter: { returned?: string; assetId?: string; page?: number; pageSize?: number } = {}) {
   const page = filter.page ?? 1;
   const pageSize = Math.min(filter.pageSize ?? 50, 200);
-  const base = db('assets.signout').modify((q) => {
-    if (filter.returned === 'true') q.whereNotNull('returned_at');
-    else if (filter.returned === 'false') q.whereNull('returned_at');
-    if (filter.assetId) q.where('asset_id', filter.assetId);
+  const base = db('assets.signout as s').modify((q) => {
+    if (filter.returned === 'true') q.whereNotNull('s.returned_at');
+    else if (filter.returned === 'false') q.whereNull('s.returned_at');
+    if (filter.assetId) q.where('s.asset_id', filter.assetId);
   });
-  const [{ count }] = await base.clone().count('id as count');
-  const rows = await base.orderBy('signed_out_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+  const [{ count }] = await base.clone().count('s.id as count');
+  const rows = await base.clone().leftJoin('assets.asset as a', 'a.id', 's.asset_id').leftJoin('iam.users as u', 'u.id', 's.borrower_id')
+    .select('s.*', 'a.asset_no', 'a.description as asset_description', 'u.full_name as borrower_name')
+    .orderBy('s.signed_out_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
   return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
 }
 
@@ -707,11 +713,13 @@ export async function createMaintenanceLog(db: Db, ctx: Ctx, input: MaintenanceL
 export async function listMaintenanceLogs(db: Db, filter: { assetId?: string; page?: number; pageSize?: number } = {}) {
   const page = filter.page ?? 1;
   const pageSize = Math.min(filter.pageSize ?? 50, 200);
-  const base = db('assets.maintenance_log').modify((q) => {
-    if (filter.assetId) q.where('asset_id', filter.assetId);
+  const base = db('assets.maintenance_log as m').modify((q) => {
+    if (filter.assetId) q.where('m.asset_id', filter.assetId);
   });
-  const [{ count }] = await base.clone().count('id as count');
-  const rows = await base.orderBy('maintenance_date', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+  const [{ count }] = await base.clone().count('m.id as count');
+  const rows = await base.clone().leftJoin('assets.asset as a', 'a.id', 'm.asset_id')
+    .select('m.*', 'a.asset_no', 'a.description as asset_description')
+    .orderBy('m.maintenance_date', 'desc').limit(pageSize).offset((page - 1) * pageSize);
   return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
 }
 
@@ -759,11 +767,11 @@ export async function getCapitalisation(db: Db, id: string) {
 export async function listCapitalisations(db: Db, filter: { state?: string; page?: number; pageSize?: number } = {}) {
   const page = filter.page ?? 1;
   const pageSize = Math.min(filter.pageSize ?? 50, 200);
-  const base = db('assets.capitalisation').modify((q) => {
-    if (filter.state) q.where('state', filter.state);
+  const base = db('assets.capitalisation as c').modify((q) => {
+    if (filter.state) q.where('c.state', filter.state);
   });
-  const [{ count }] = await base.clone().count('id as count');
-  const rows = await base.orderBy('created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+  const [{ count }] = await base.clone().count('c.id as count');
+  const rows = await base.clone().select('c.*', workflowInstanceOf(db, 'CAP', 'c')).orderBy('c.created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
   return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
 }
 
@@ -844,12 +852,15 @@ export async function postOwnerChange(trx: Trx, id: string, ctx: Ctx): Promise<v
 export async function listOwnerChanges(db: Db, filter: { state?: string; assetId?: string; page?: number; pageSize?: number } = {}) {
   const page = filter.page ?? 1;
   const pageSize = Math.min(filter.pageSize ?? 50, 200);
-  const base = db('assets.owner_change').modify((q) => {
-    if (filter.state) q.where('state', filter.state);
-    if (filter.assetId) q.where('asset_id', filter.assetId);
+  const base = db('assets.owner_change as o').modify((q) => {
+    if (filter.state) q.where('o.state', filter.state);
+    if (filter.assetId) q.where('o.asset_id', filter.assetId);
   });
-  const [{ count }] = await base.clone().count('id as count');
-  const rows = await base.orderBy('created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+  const [{ count }] = await base.clone().count('o.id as count');
+  const rows = await base.clone().leftJoin('assets.asset as a', 'a.id', 'o.asset_id')
+    .leftJoin('core.org_unit as fu', 'fu.id', 'o.from_unit_id').leftJoin('core.org_unit as tu', 'tu.id', 'o.to_unit_id')
+    .select('o.*', 'a.asset_no', 'a.description as asset_description', 'fu.name as from_unit_name', 'tu.name as to_unit_name', workflowInstanceOf(db, 'OWN', 'o'))
+    .orderBy('o.created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
   return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
 }
 

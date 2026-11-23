@@ -4,6 +4,7 @@ import { use, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, QrCode } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/patterns/page-header";
 import { StatusBadge } from "@/components/patterns/status-badge";
@@ -11,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
+import { SimpleSelect } from "@/components/ui/simple-select";
+import { useOwners } from "@/lib/hooks";
 import { api } from "@/lib/api";
 import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 import { ClassFieldsView } from "@/components/assets/class-fields";
@@ -24,6 +27,8 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
   const { id } = use(params);
   const qc = useQueryClient();
   const { can } = useAuth();
+  const owners = useOwners();
+  const router = useRouter();
   const q = useQuery({
     queryKey: ["asset", id],
     queryFn: () => api.get<any>(`/assets/assets/${id}`),
@@ -36,6 +41,10 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
   const [openMaint, setOpenMaint] = useState(false);
   const [openOwner, setOpenOwner] = useState(false);
   const [maintForm, setMaintForm] = useState({ maintenanceDate: "", description: "", cost: "", contractor: "", notes: "" });
+  const [openDispose, setOpenDispose] = useState(false);
+  const [openLoss, setOpenLoss] = useState(false);
+  const [disposeForm, setDisposeForm] = useState({ conditionAssessment: "", expectedProceeds: "", disposalDate: "", notes: "" });
+  const [lossForm, setLossForm] = useState({ incidentType: "", incidentDate: "", policeRef: "", notes: "" });
   const [ownerForm, setOwnerForm] = useState({ toUnitId: "", reason: "", notes: "" });
 
   const a = q.data;
@@ -66,6 +75,16 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
             {a.lifecycle_status === "active" && (
               <Button size="sm" variant="outline" onClick={() => { setOwnerForm({ toUnitId: "", reason: "", notes: "" }); setOpenOwner(true); }}>
                 Change owner
+              </Button>
+            )}
+            {a.lifecycle_status === "active" && can("assets.disposal.create") && (
+              <Button size="sm" variant="outline" onClick={() => { setDisposeForm({ conditionAssessment: "", expectedProceeds: "", disposalDate: "", notes: "" }); setOpenDispose(true); }}>
+                Dispose
+              </Button>
+            )}
+            {a.lifecycle_status === "active" && can("assets.loss.create") && (
+              <Button size="sm" variant="outline" onClick={() => { setLossForm({ incidentType: "", incidentDate: "", policeRef: "", notes: "" }); setOpenLoss(true); }}>
+                Report loss
               </Button>
             )}
           </div>
@@ -224,6 +243,79 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
         </Field>
       </FormDialog>
 
+      {/* Dispose dialog */}
+      <FormDialog
+        open={openDispose}
+        onOpenChange={setOpenDispose}
+        title="Request disposal"
+        description="Ask to dispose of this asset. It goes for approval before it leaves the register."
+        submitLabel="Save draft"
+        disabled={!disposeForm.conditionAssessment.trim()}
+        onSubmit={async () => {
+          await api.post("/assets/disposals", {
+            assetId: id,
+            conditionAssessment: disposeForm.conditionAssessment,
+            expectedProceeds: disposeForm.expectedProceeds ? Number(disposeForm.expectedProceeds).toFixed(2) : null,
+            disposalDate: disposeForm.disposalDate || null,
+            notes: disposeForm.notes || null,
+          });
+          toast.success("Disposal request saved. Submit it for approval from the list.");
+          router.push("/registers/disposals");
+        }}
+      >
+        <Field label="Condition assessment" htmlFor="dsp-cond" required hint="Why is this asset being disposed of?">
+          <Input id="dsp-cond" value={disposeForm.conditionAssessment} onChange={(e) => setDisposeForm({ ...disposeForm, conditionAssessment: e.target.value })} />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Expected proceeds (KES)" htmlFor="dsp-proceeds">
+            <Input id="dsp-proceeds" type="number" inputMode="decimal" min="0" step="0.01" value={disposeForm.expectedProceeds} onChange={(e) => setDisposeForm({ ...disposeForm, expectedProceeds: e.target.value })} />
+          </Field>
+          <Field label="Planned disposal date" htmlFor="dsp-date">
+            <Input id="dsp-date" type="date" value={disposeForm.disposalDate} onChange={(e) => setDisposeForm({ ...disposeForm, disposalDate: e.target.value })} />
+          </Field>
+        </div>
+        <Field label="Notes" htmlFor="dsp-notes">
+          <Input id="dsp-notes" value={disposeForm.notes} onChange={(e) => setDisposeForm({ ...disposeForm, notes: e.target.value })} />
+        </Field>
+      </FormDialog>
+
+      {/* Report loss dialog */}
+      <FormDialog
+        open={openLoss}
+        onOpenChange={setOpenLoss}
+        title="Report a loss"
+        description="Report this asset as lost, stolen, damaged or destroyed."
+        submitLabel="Save draft"
+        disabled={!lossForm.incidentType || !lossForm.incidentDate}
+        onSubmit={async () => {
+          await api.post("/assets/losses", {
+            assetId: id,
+            incidentType: lossForm.incidentType,
+            incidentDate: lossForm.incidentDate,
+            policeRef: lossForm.policeRef || null,
+            notes: lossForm.notes || null,
+          });
+          toast.success("Loss report saved. Submit it for approval from the list.");
+          router.push("/registers/losses");
+        }}
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="What happened" htmlFor="los-type" required>
+            <SimpleSelect id="los-type" value={lossForm.incidentType} onChange={(v) => setLossForm({ ...lossForm, incidentType: v })}
+              options={[{ value: "loss", label: "Lost" }, { value: "theft", label: "Stolen" }, { value: "damage", label: "Damaged" }, { value: "destruction", label: "Destroyed" }]} placeholder="Choose…" />
+          </Field>
+          <Field label="Date of incident" htmlFor="los-date" required>
+            <Input id="los-date" type="date" value={lossForm.incidentDate} onChange={(e) => setLossForm({ ...lossForm, incidentDate: e.target.value })} />
+          </Field>
+        </div>
+        <Field label="Police OB / reference" htmlFor="los-police">
+          <Input id="los-police" value={lossForm.policeRef} onChange={(e) => setLossForm({ ...lossForm, policeRef: e.target.value })} />
+        </Field>
+        <Field label="Notes" htmlFor="los-notes">
+          <Input id="los-notes" value={lossForm.notes} onChange={(e) => setLossForm({ ...lossForm, notes: e.target.value })} />
+        </Field>
+      </FormDialog>
+
       {/* Change owner dialog */}
       <FormDialog
         open={openOwner}
@@ -243,8 +335,9 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
           qc.invalidateQueries({ queryKey: ["asset", id] });
         }}
       >
-        <Field label="New owner unit ID" htmlFor="own-unit" required>
-          <Input id="own-unit" value={ownerForm.toUnitId} onChange={(e) => setOwnerForm({ ...ownerForm, toUnitId: e.target.value })} placeholder="Department UUID" />
+        <Field label="New owning department" htmlFor="own-unit" required>
+          <SimpleSelect id="own-unit" value={ownerForm.toUnitId} onChange={(v) => setOwnerForm({ ...ownerForm, toUnitId: v })}
+            options={owners.data.filter((o) => o.id !== a.owner_unit_id).map((o) => ({ value: o.id, label: o.name }))} placeholder="Choose a department…" />
         </Field>
         <Field label="Reason" htmlFor="own-reason" required>
           <Input id="own-reason" value={ownerForm.reason} onChange={(e) => setOwnerForm({ ...ownerForm, reason: e.target.value })} placeholder="Reason for ownership change" />

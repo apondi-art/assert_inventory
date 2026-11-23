@@ -10,6 +10,8 @@ import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api } from "@/lib/api";
+import { RecordDialog } from "@/components/patterns/record-dialog";
+import { RecordFooter } from "@/components/assets/record-footer";
 import { expand } from "@/lib/abbreviations";
 
 const money = (v: unknown) =>
@@ -17,6 +19,7 @@ const money = (v: unknown) =>
 
 export default function MaintenanceLogsPage() {
   const qc = useQueryClient();
+  const [sel, setSel] = useState<any>(null);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
@@ -47,12 +50,13 @@ export default function MaintenanceLogsPage() {
         rowKey={(r: any) => r.id}
         columns={[
           { key: "maintenance_date", label: "Date" },
-          { key: "asset_id", label: "Asset ID", render: (r: any) => <span className="font-mono text-xs">{r.asset_id}</span> },
+          { key: "asset_no", label: "Asset", render: (r: any) => `${r.asset_no ?? "—"} — ${r.asset_description ?? ""}` },
           { key: "description", label: "Description" },
           { key: "contractor", label: "Contractor", render: (r: any) => r.contractor ?? "—" },
           { key: "cost", label: "Cost (KES)", align: "right", render: (r: any) => money(r.cost) },
           { key: "created_at", label: "Logged", render: (r: any) => r.created_at?.slice(0, 10) },
         ]}
+        onRowClick={setSel}
         empty="No maintenance log entries."
       />
 
@@ -105,6 +109,18 @@ export default function MaintenanceLogsPage() {
           <Input id="ml-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
         </Field>
       </FormDialog>
+
+      <RecordDialog
+        open={!!sel} onOpenChange={(o) => !o && setSel(null)}
+        title="Maintenance entry" description="Routine maintenance or repair logged against an asset."
+        fields={sel ? [
+          { label: "Asset", value: `${sel.asset_no ?? "—"} — ${sel.asset_description ?? ""}`, wide: true },
+          { label: "Date", value: ((v?: string | null) => (v ? v.slice(0, 10) : null))(sel.maintenance_date) }, { label: "Cost (KES)", value: money(sel.cost) },
+          { label: "Contractor", value: sel.contractor }, { label: "Logged", value: sel.created_at?.slice(0, 10) },
+          { label: "What was done", value: sel.description, wide: true }, { label: "Notes", value: sel.notes, wide: true },
+        ] : []}
+        footer={sel && <RecordFooter assetId={sel.asset_id} />}
+      />
     </>
   );
 }
