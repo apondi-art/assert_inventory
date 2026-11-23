@@ -93,7 +93,7 @@ export const DOCUMENT_TYPES: DocTypeDef[] = [
   { code: 'FND', name: 'Record a recovered asset', module: 'assets', prefix: 'assets.registration', group: A, steps: [daco, amu],
     description: 'An asset marked missing or written off turns up.', startedBy: ['DASO'],
     start: 'Records where and when it was found, with photos.', outcome: 'The missing or written-off status is reversed.' },
-  { code: 'TAG', name: 'Issue or replace a tag', module: 'assets', prefix: 'assets.tag', group: A, steps: [{ name: 'AMU Officer approval', roles: ['AMUO'], scope: 'county', kind: 'approve', sla: 24 }],
+  { code: 'TAG', name: 'Issue or replace a tag', module: 'assets', prefix: 'assets.tag', group: A, steps: [{ name: 'AMU approval', roles: ['AMUO', 'HAMU'], scope: 'county', kind: 'approve', sla: 24 }],
     description: 'Printing a new QR label or replacing a damaged one.', startedBy: ['AMUO', 'DASO'],
     start: 'Asks for a new or replacement label for an asset.', outcome: 'The label is printed and the old one is voided.' },
   {

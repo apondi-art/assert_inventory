@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { db } from '../../platform/db.js';
 import { api } from '../../platform/http.js';
-import { dateStr } from '../../platform/schemas.js';
+import { dateStr, idParam } from '../../platform/schemas.js';
 import * as svc from './tagging.service.js';
 
 const t = api('/tagging');
@@ -41,6 +41,26 @@ t.get('/tags', {
 });
 
 // Look up an asset by scanning a tag code (mobile PWA)
+t.get('/tags/:id/qr.svg', {
+  summary: 'QR code image for a tag', permission: 'assets.asset.view', params: idParam, status: 200,
+  handler: async ({ params, res }) => {
+    const t = await svc.getTag(db, params.id);
+    res.setHeader('Content-Type', 'image/svg+xml');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.status(200).end(await svc.qrSvg(t.tag_code));
+  },
+});
+
+t.get('/tags/:id', {
+  summary: 'A tag with the details its label shows', permission: 'assets.asset.view', params: idParam,
+  handler: ({ params }) => svc.getTag(db, params.id),
+});
+
+t.post('/tags/:id/printed', {
+  summary: 'Record that a tag label was printed', permission: 'assets.tag.create', params: idParam, status: 204,
+  handler: async ({ ctx, params }) => { await db.transaction((trx) => svc.recordLabelPrinted(trx, ctx, params.id)); },
+});
+
 t.get('/tags/scan/:tagCode', {
   summary: 'Resolve a scanned tag code to an asset', permission: 'assets.asset.view',
   params: z.object({ tagCode: z.string() }),

@@ -48,9 +48,9 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {a.tag?.tag_code && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-sm font-mono">
+              <Link href={`/registers/tagging/labels/${a.tag.id}`} title="Print this tag's label" className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 font-mono text-sm hover:bg-muted">
                 <QrCode className="size-4 text-muted-foreground" /> {a.tag.tag_code}
-              </span>
+              </Link>
             )}
             <AssetActions asset={a} />
           </div>
@@ -187,8 +187,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Row({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
   return (
     <div className="flex justify-between gap-2 text-sm">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className={highlight ? "font-semibold tabular-nums" : "tabular-nums text-right"}>{value}</dd>
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className={highlight ? "min-w-0 break-words text-right font-semibold tabular-nums" : "min-w-0 break-words text-right tabular-nums"}>{value}</dd>
     </div>
   );
 }

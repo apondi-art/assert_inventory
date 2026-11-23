@@ -344,8 +344,7 @@ export async function postRegistration(trx: Trx, reg: {
        FROM platform.attachment WHERE owner_type = 'registration' AND owner_id = ? AND voided_at IS NULL`,
     [asset.id, reg.id],
   );
-  // Auto-create draft TAG request
-  await trx('tagging.tag_request').insert({ asset_id: asset.id, is_replacement: false, state: 'draft', created_by: ctx.user.id });
+  // A tag is requested by whoever needs it (Actions → Request a tag), not created on the approver's behalf.
   return asset.id;
 }
 
@@ -804,7 +803,6 @@ export async function postCapitalisation(trx: Trx, capId: string, ctx: Ctx): Pro
       posted_at: trx.raw('now()'), posted_by: ctx.user.id,
     });
     await trx('assets.capitalisation_line').where({ id: line.id }).update({ asset_id: asset.id });
-    await trx('tagging.tag_request').insert({ asset_id: asset.id, is_replacement: false, state: 'draft', created_by: ctx.user.id });
   }
 }
 

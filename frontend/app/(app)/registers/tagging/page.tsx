@@ -4,6 +4,7 @@ import { ScanLine } from "lucide-react";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -28,6 +29,7 @@ const TABS: { key: Tab; label: string }[] = [
 export default function TaggingPage() {
   const { can } = useAuth();
   const qc = useQueryClient();
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>("tags");
   const [openVerify, setOpenVerify] = useState(false);
   const [verForm, setVerForm] = useState({ assetId: "", result: "found", notes: "", faultDescription: "" });
@@ -103,6 +105,8 @@ export default function TaggingPage() {
             { key: "class_code", label: "Class" },
             { key: "issued_at", label: "Issued", render: (r: any) => r.issued_at?.slice(0, 10) },
           ]}
+          onRowClick={(r: any) => router.push(`/registers/tagging/labels/${r.id}`)}
+          actions={(r: any) => <Button size="sm" variant="outline" onClick={() => router.push(`/registers/tagging/labels/${r.id}`)}>Print label</Button>}
           empty="No active tags. Tags are issued after AMU approves a tag request."
         />
       )}

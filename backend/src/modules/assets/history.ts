@@ -13,9 +13,9 @@ export interface HistoryEvent {
 }
 
 const OBJECT_LABEL: Record<string, string> = {
-  asset: 'Asset', registration: 'Registration', owner_change: 'Owner change', disposal: 'Disposal', loss: 'Loss report', capitalisation: 'Capitalisation',
+  asset: 'Asset', asset_tag: 'Tag label', registration: 'Registration', owner_change: 'Owner change', disposal: 'Disposal', loss: 'Loss report', capitalisation: 'Capitalisation',
 };
-const VERB: Record<string, string> = { create: 'created', update: 'updated', delete: 'deleted', configure: 'configured' };
+const VERB: Record<string, string> = { print: 'printed', create: 'created', update: 'updated', delete: 'deleted', configure: 'configured' };
 const ACTION_LABEL: Record<string, string> = {
   submit: 'Submitted for approval', approve: 'Approved', reject: 'Rejected', return: 'Returned for changes', request_info: 'Asked for information',
   provide_info: 'Provided information', withdraw: 'Recalled', post: 'Posted', cancel: 'Cancelled',
@@ -42,8 +42,9 @@ export async function getAssetHistory(db: Db, ctx: Ctx, assetId: string): Promis
     db('assets.loss').where({ asset_id: assetId }).pluck('id'),
     db('assets.capitalisation_line').where({ asset_id: assetId }).pluck('capitalisation_id'),
   ]);
+  const tagIds: string[] = await db('tagging.asset_tag').where({ asset_id: assetId }).pluck('id');
   const docIds: string[] = [...regs, ...owners, ...disposals, ...losses, ...caps];
-  const ownerIds = [assetId, ...docIds, ...docIds.map((d) => d)];
+  const ownerIds = [assetId, ...docIds, ...tagIds];
 
   const [audit, actions, ledger, maint, signouts, verifs, tags, files] = await Promise.all([
     db('audit.audit_event as e').leftJoin('iam.users as u', 'u.id', 'e.user_id')
