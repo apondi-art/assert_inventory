@@ -20,7 +20,7 @@ const ACTION_PERMISSION: Record<string, string> = {
 
 // ── route selection ─────────────────────────────────────────────────────────
 type Conditions = {
-  asset_class?: string[]; department?: string[]; store?: string[]; amount_gte?: string; amount_lt?: string; [k: string]: unknown;
+  asset_class?: string[]; department?: string[]; store?: string[]; no_department?: boolean; amount_gte?: string; amount_lt?: string; [k: string]: unknown;
 };
 
 function matchConditions(c: Conditions, s: DocumentSnapshot): number | null {
@@ -28,6 +28,7 @@ function matchConditions(c: Conditions, s: DocumentSnapshot): number | null {
   const attr = (k: string) => s.attrs?.[k];
   if (c.asset_class?.length) { if (!c.asset_class.includes(String(attr('assetClass')))) return null; specificity++; }
   if (c.department?.length) { if (!s.departmentId || !c.department.includes(s.departmentId)) return null; specificity++; }
+  if (c.no_department) { if (s.departmentId) return null; specificity++; }
   if (c.store?.length) { if (!c.store.includes(String(attr('storeId')))) return null; specificity++; }
   if (c.amount_gte !== undefined) { if (s.amount == null || D(s.amount).lt(c.amount_gte)) return null; specificity++; }
   if (c.amount_lt !== undefined) { if (s.amount == null || D(s.amount).gte(c.amount_lt)) return null; specificity++; }
@@ -41,7 +42,8 @@ export async function selectRoute(db: Db, type: string, s: DocumentSnapshot) {
   for (const r of routes) {
     const spec = matchConditions(r.conditions as Conditions, s);
     if (spec === null) continue;
-    if (!best || spec > best.spec || (spec === best.spec && r.version > best.route.version)) best = { route: r, spec };
+    // most specific wins; then the newest version; then the id, so two routes that tie are always resolved the same way
+    if (!best || spec > best.spec || (spec === best.spec && (r.version > best.route.version || (r.version === best.route.version && String(r.id) > String(best.route.id))))) best = { route: r, spec };
   }
   if (!best) throw new AppError(409, `No approval route is configured for ${type}. Ask the Head of AMU to set one up.`, ErrorCode.INVALID_STATE);
   return best.route;
@@ -87,7 +89,10 @@ export async function resolveApprovers(
   const extra = permExists ? await db('iam.user_permission_grants').where({ permission_key: permKey! }).whereNull('revoked_at').select('user_id', 'scope_type', 'scope_ids') : [];
   const target = step.scope_rule === 'receiving_department' ? inst.receiving_department_id : inst.department_id;
   const ok = new Set<string>();
-  const covers = (type: string, ids: string[]) => {
+  // `direct` = a one-off grant (iam.user_permission_grants). `role_only` waives the scope of a ROLE HOLDER (a store-scoped
+  // storekeeper still qualifies) but never of a direct grant: those keep the usual department / county check.
+  const covers = (type: string, ids: string[], direct = false) => {
+    if (step.scope_rule === 'role_only' && !direct) return true;
     if (step.scope_rule === 'county') return type === 'county';
     if (type === 'county') return true;
     if (type === 'department') return !!target && ids.includes(target);
@@ -98,7 +103,7 @@ export async function resolveApprovers(
     if (permExists && !roleHas(c.role, permKey!)) continue;
     if (covers(c.scopeType, c.scopeIds)) ok.add(c.userId);
   }
-  for (const e of extra) if (!excluded.has(e.user_id) && (step.approver_roles.length === 0 || step.action_kind === 'statutory_approve') && covers(e.scope_type, e.scope_ids ?? [])) ok.add(e.user_id);
+  for (const e of extra) if (!excluded.has(e.user_id) && (step.approver_roles.length === 0 || step.action_kind === 'statutory_approve') && covers(e.scope_type, e.scope_ids ?? [], true)) ok.add(e.user_id);
   return [...ok];
 }
 
