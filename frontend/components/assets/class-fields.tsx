@@ -16,7 +16,11 @@ export interface ClassField {
   unit?: string;
 }
 
-export interface StandardFieldUse { serialNo: boolean; makeModel: boolean; condition: boolean }
+/** Standard columns a class asks for beyond the common ones; the value is the label to show. */
+export interface StandardFieldUse {
+  serialNo?: string; makeModel?: string; acquisitionDate?: string; commissionedDate?: string;
+  yearOfPurchase?: string; modeOfAcquisition?: string; condition?: string;
+}
 
 /** Extra registration fields, and which standard fields apply, per asset class. The server owns the list. */
 export function useClassFields() {
@@ -43,9 +47,6 @@ export function ClassFieldInputs({ fields, values, onChange }: {
   if (!fields.length) return null;
   return (
     <>
-      <div className="sm:col-span-2 border-t pt-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Class details</h3>
-      </div>
       {fields.map((f) => {
         const id = `cf-${f.key}`;
         const label = f.unit && f.unit !== "KES" ? `${f.label} (${f.unit})` : f.unit === "KES" ? `${f.label} (KES)` : f.label;

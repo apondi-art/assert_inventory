@@ -149,21 +149,38 @@ export const CLASS_FIELDS: Record<string, ClassField[]> = {
 };
 
 /**
- * Which of the standard identification fields apply to each class, per the
- * workbook: serial no. is for equipment, make and model also for vehicles and
- * other infrastructure. Land, buildings, roads and the like have none of them.
+ * Standard columns that are NOT common to every register. The workbook is the
+ * reference: only department, class, description, cost, source of funds and
+ * notes are asked for every asset. Everything below appears only for the
+ * classes whose sheet has it, under the sheet's own label (a string is the
+ * label; absent means the class does not ask for it).
  */
-export interface StandardFieldUse { serialNo: boolean; makeModel: boolean; condition: boolean }
-const EQUIPMENT_USE: StandardFieldUse = { serialNo: true, makeModel: true, condition: true };
-const NO_IDENTITY: StandardFieldUse = { serialNo: false, makeModel: false, condition: false };
+export interface StandardFieldUse {
+  serialNo?: string;
+  makeModel?: string;
+  acquisitionDate?: string;
+  commissionedDate?: string;
+  yearOfPurchase?: string;
+  modeOfAcquisition?: string;
+  condition?: string;
+}
+
+const EQUIPMENT_USE: StandardFieldUse = {
+  serialNo: 'Serial number', makeModel: 'Make & model', acquisitionDate: 'Date of delivery / installation', condition: 'Asset condition',
+};
+
 export const CLASS_STANDARD_FIELDS: Record<string, StandardFieldUse> = {
-  LAND: NO_IDENTITY,
-  BLDG: { serialNo: false, makeModel: false, condition: true },
-  MV: { serialNo: false, makeModel: true, condition: true },
+  LAND: { acquisitionDate: 'Acquisition date', modeOfAcquisition: 'Mode of acquisition' },
+  BLDG: { acquisitionDate: 'Date of purchase / building commissioning', modeOfAcquisition: 'Mode of acquisition' },
+  MV: { makeModel: 'Make & model', yearOfPurchase: 'Year of purchase', condition: 'Asset condition' },
   OFF: EQUIPMENT_USE, ICT: EQUIPMENT_USE, FURN: EQUIPMENT_USE, PM: EQUIPMENT_USE, PTA: EQUIPMENT_USE,
-  INTG: NO_IDENTITY, RAIL: NO_IDENTITY, ROAD: NO_IDENTITY,
-  INFRA: { serialNo: false, makeModel: true, condition: true },
-  BIO: NO_IDENTITY, SUBS: NO_IDENTITY, WIP: NO_IDENTITY,
+  INTG: {},
+  RAIL: { commissionedDate: 'Date of commissioning' },
+  ROAD: { commissionedDate: 'Date of commissioning' },
+  INFRA: { makeModel: 'Make & model', commissionedDate: 'Date of installation / commissioning', condition: 'Asset condition' },
+  BIO: {},
+  SUBS: {},
+  WIP: {},
 };
 
 /** Keys other modules write into `attrs` themselves. Always allowed, never validated. */

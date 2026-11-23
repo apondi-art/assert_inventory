@@ -161,10 +161,10 @@ export default function RegistrationDetailPage({ params }: { params: Promise<{ i
           <Row label="Document type" value={r.doc_type} />
           <Row label="Asset class" value={ASSET_CLASS_LABEL[r.class_code] ?? r.class_code} />
           <Row label="Description" value={fmt(r.description)} />
-          <Row label="Serial / reg. no." value={fmt(r.serial_no)} />
-          <Row label="Make" value={fmt(r.make)} />
-          <Row label="Model" value={fmt(r.model)} />
-          <Row label="Year" value={fmt(r.year_of_purchase)} />
+          {r.serial_no && <Row label="Serial no." value={r.serial_no} />}
+          {r.make && <Row label="Make" value={r.make} />}
+          {r.model && <Row label="Model" value={r.model} />}
+          {r.year_of_purchase && <Row label="Year of purchase" value={String(r.year_of_purchase)} />}
         </div>
 
         <div className="rounded-xl border bg-card p-5">
