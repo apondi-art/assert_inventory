@@ -641,16 +641,22 @@ export async function listBorrowers(db: Db, ctx: Ctx, filter: { q?: string; limi
     .limit(limit);
 }
 
-export async function getBorrower(db: Db, ctx: Ctx, id: string): Promise<BorrowerRow> {
+/** A borrower in the caller's scope, or null. Database errors propagate (they abort the transaction). */
+async function findBorrower(db: Db, ctx: Ctx, id: string): Promise<BorrowerRow | null> {
   const scope = await borrowerScope(db, ctx);
   const b = await borrowerQuery(db, ctx, scope).where('u.id', id)
     .first('u.id', 'u.full_name', 'u.job_title', 'ou.name as department_name');
+  return b ?? null;
+}
+
+export async function getBorrower(db: Db, ctx: Ctx, id: string): Promise<BorrowerRow> {
+  const b = await findBorrower(db, ctx, id);
   if (!b) throw notFound('Borrower');
   return b;
 }
 
 export async function createSignOut(db: Db, ctx: Ctx, input: SignOutInput) {
-  const borrower = await getBorrower(db, ctx, input.borrowerId).catch(() => null);
+  const borrower = await findBorrower(db, ctx, input.borrowerId);
   if (!borrower) throw badRequest('Choose a borrower from your department.');
   const asset = await db('assets.asset').where({ id: input.assetId }).first();
   if (!asset) throw notFound('Asset');
@@ -678,8 +684,26 @@ export interface SignOutReturnInput {
   returnedConditionId?: string | null;
 }
 
+/**
+ * Limit sign-out rows to the caller's scope: the asset is owned by, or the borrower's home unit is in, one of the
+ * caller's departments; or the caller created or borrowed it. County-wide roles see everything. Rows carry borrower
+ * names, so this must match what the borrower search lets the caller see.
+ */
+function scopedSignOuts(db: Db, ctx: Ctx, scope: { countyWide: boolean; unitIds: string[] }) {
+  return db('assets.signout').modify((q) => {
+    if (scope.countyWide) return;
+    q.where((w) => {
+      w.where('assets.signout.created_by', ctx.user.id).orWhere('assets.signout.borrower_id', ctx.user.id);
+      if (scope.unitIds.length) {
+        w.orWhereExists(db('assets.asset as sa').whereRaw('sa.id = assets.signout.asset_id').whereIn('sa.owner_unit_id', scope.unitIds))
+          .orWhereExists(db('iam.users as su').whereRaw('su.id = assets.signout.borrower_id').whereIn('su.home_unit_id', scope.unitIds));
+      }
+    });
+  });
+}
+
 export async function returnSignOut(db: Db, ctx: Ctx, id: string, input: SignOutReturnInput) {
-  const so = await db('assets.signout').where({ id }).first();
+  const so = await scopedSignOuts(db, ctx, await borrowerScope(db, ctx)).where('assets.signout.id', id).first('assets.signout.*');
   if (!so) throw notFound('Sign-out');
   if (so.returned_at) throw invalidState('This sign-out has already been returned');
   await db('assets.signout').where({ id }).update({
@@ -699,10 +723,10 @@ export async function returnSignOut(db: Db, ctx: Ctx, id: string, input: SignOut
   await audit(db, ctx, { action: 'update', objectType: 'signout', objectId: id, after: { returned_at: 'now()', ...input } });
 }
 
-export async function listSignOuts(db: Db, filter: { returned?: string; assetId?: string; page?: number; pageSize?: number } = {}) {
+export async function listSignOuts(db: Db, ctx: Ctx, filter: { returned?: string; assetId?: string; page?: number; pageSize?: number } = {}) {
   const page = filter.page ?? 1;
   const pageSize = Math.min(filter.pageSize ?? 50, 200);
-  const base = db('assets.signout').modify((q) => {
+  const base = scopedSignOuts(db, ctx, await borrowerScope(db, ctx)).modify((q) => {
     if (filter.returned === 'true') q.whereNotNull('assets.signout.returned_at');
     else if (filter.returned === 'false') q.whereNull('assets.signout.returned_at');
     if (filter.assetId) q.where('assets.signout.asset_id', filter.assetId);
@@ -716,8 +740,8 @@ export async function listSignOuts(db: Db, filter: { returned?: string; assetId?
   return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
 }
 
-export async function getSignOut(db: Db, id: string) {
-  const so = await db('assets.signout').where({ id }).first();
+export async function getSignOut(db: Db, ctx: Ctx, id: string) {
+  const so = await scopedSignOuts(db, ctx, await borrowerScope(db, ctx)).where('assets.signout.id', id).first('assets.signout.*');
   if (!so) throw notFound('Sign-out');
   return so;
 }

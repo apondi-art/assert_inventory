@@ -224,7 +224,7 @@ a.get('/signouts', {
     assetId: z.string().uuid().optional(),
     ...pageQuery.shape,
   }),
-  handler: ({ query }) => svc.listSignOuts(db, query),
+  handler: ({ ctx, query }) => svc.listSignOuts(db, ctx, query),
 });
 
 // People search for the sign-out form: id, name, job title and department only,
@@ -247,7 +247,7 @@ a.get('/signouts/borrowers/:id', {
 a.get('/signouts/:id', {
   summary: 'Sign-out detail', permission: 'assets.signout.create',
   params: idParam,
-  handler: ({ params }) => svc.getSignOut(db, params.id),
+  handler: ({ ctx, params }) => svc.getSignOut(db, ctx, params.id),
 });
 
 // ── routine maintenance log (RMN) ─────────────────────────────────────────────
