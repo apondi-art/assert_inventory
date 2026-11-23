@@ -70,3 +70,22 @@ export function deptScope(column: string, permission: string) {
     else qb.whereRaw('false');
   };
 }
+
+/** Like deptScope, but a department grant also covers its sub-units (stations, stores, …). */
+export function deptTreeScope(column: string, permission: string) {
+  return (qb: Knex.QueryBuilder, ctx: Ctx): void => {
+    const s = scopeFor(ctx.user, permission);
+    if (s.countyWide) return;
+    if (!s.departmentIds.length) { qb.whereRaw('false'); return; }
+    qb.whereRaw(
+      `${column} IN (
+        WITH RECURSIVE d AS (
+          SELECT id FROM core.org_unit WHERE id = ANY(?::uuid[])
+          UNION ALL
+          SELECT c.id FROM core.org_unit c JOIN d ON d.id = c.parent_id
+        ) SELECT id FROM d
+      )`,
+      [s.departmentIds],
+    );
+  };
+}

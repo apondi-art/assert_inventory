@@ -11,11 +11,11 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { RecordFooter } from "@/components/assets/record-footer";
 import { RevaluationDialog } from "@/components/assets/revaluation-dialog";
 import { api } from "@/lib/api";
-import { expand } from "@/lib/abbreviations";
+import { formatDate } from "@/lib/format";
 import { useAuth } from "@/components/providers/providers";
 
 const money = (v: unknown) => (v != null && v !== "" ? Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 }) : null);
-const day = (v?: string | null) => (v ? v.slice(0, 10) : null);
+const day = (v?: string | null) => (v ? formatDate(v) : null);
 
 export default function RevaluationsPage() {
   const { can } = useAuth();
@@ -33,7 +33,7 @@ export default function RevaluationsPage() {
     <>
       <PageHeader
         title="Revaluations & impairments"
-        description={`${expand("RVL")} and ${expand("IMP")} documents prepared by the Valuer. You can also start one from an asset's Actions menu.`}
+        description="Revaluations and impairments prepared by the Valuer. You can also start one from an asset's Actions menu."
         actions={can("valuation.revaluation.create") && (
           <Button onClick={() => setOpenNew(true)}><Plus className="size-4" /> New</Button>
         )}

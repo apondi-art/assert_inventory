@@ -9,11 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { SimpleSelect } from "@/components/ui/simple-select";
-import { SearchableSelect } from "@/components/ui/searchable-select";
+import { BorrowerPicker, CodeValuePicker, DepartmentPicker } from "@/components/patterns/pickers";
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { useAuth } from "@/components/providers/providers";
-import { useCodes, useOwners, useUserOptions } from "@/lib/hooks";
 import { RevaluationDialog } from "@/components/assets/revaluation-dialog";
 import { api } from "@/lib/api";
 
@@ -27,9 +26,6 @@ export function AssetActions({ asset }: { asset: any }) {
   const { can } = useAuth();
   const qc = useQueryClient();
   const router = useRouter();
-  const owners = useOwners();
-  const people = useUserOptions();
-  const conditions = useCodes("condition");
   const id: string = asset.id;
   const active = asset.lifecycle_status === "active";
   const [dlg, setDlg] = useState<Dlg>(null);
@@ -99,7 +95,7 @@ export function AssetActions({ asset }: { asset: any }) {
           await api.post("/assets/signouts", { assetId: id, borrowerId: signout.borrowerId, purpose: signout.purpose, expectedReturnDate: signout.expectedReturnDate, notes: signout.notes || null });
           toast.success("Signed out"); refresh();
         }}>
-        <Field label="Borrower" htmlFor="so-b" required><SearchableSelect id="so-b" value={signout.borrowerId} onChange={(v) => setSignout({ ...signout, borrowerId: v })} options={people.options} placeholder="Search for a person" /></Field>
+        <Field label="Borrower" htmlFor="so-b" required><BorrowerPicker id="so-b" value={signout.borrowerId} onChange={(v) => setSignout({ ...signout, borrowerId: v })} /></Field>
         <Field label="Purpose" htmlFor="so-p" required><Input id="so-p" value={signout.purpose} onChange={(e) => setSignout({ ...signout, purpose: e.target.value })} /></Field>
         <Field label="Expected return date" htmlFor="so-d" required><Input id="so-d" type="date" value={signout.expectedReturnDate} onChange={(e) => setSignout({ ...signout, expectedReturnDate: e.target.value })} /></Field>
         <Field label="Notes" htmlFor="so-n"><Input id="so-n" value={signout.notes} onChange={(e) => setSignout({ ...signout, notes: e.target.value })} /></Field>
@@ -126,7 +122,7 @@ export function AssetActions({ asset }: { asset: any }) {
           await api.post("/assets/owner-changes", { assetId: id, toUnitId: owner.toUnitId, reason: owner.reason, notes: owner.notes || null });
           toast.success("Owner change saved. Submit it for approval from the list."); router.push("/registers/owner-changes");
         }}>
-        <Field label="New owning department" htmlFor="o-u" required><SearchableSelect id="o-u" value={owner.toUnitId} onChange={(v) => setOwner({ ...owner, toUnitId: v })} options={owners.data.filter((o) => o.id !== asset.owner_unit_id).map((o) => ({ value: o.id, label: o.name }))} placeholder="Choose a department" /></Field>
+        <Field label="New owning department" htmlFor="o-u" required><DepartmentPicker id="o-u" value={owner.toUnitId} onChange={(v) => setOwner({ ...owner, toUnitId: v })} /></Field>
         <Field label="Reason" htmlFor="o-r" required><Input id="o-r" value={owner.reason} onChange={(e) => setOwner({ ...owner, reason: e.target.value })} /></Field>
         <Field label="Notes" htmlFor="o-n"><Input id="o-n" value={owner.notes} onChange={(e) => setOwner({ ...owner, notes: e.target.value })} /></Field>
       </FormDialog>
@@ -180,7 +176,7 @@ export function AssetActions({ asset }: { asset: any }) {
         }}>
         <Field label="Result" htmlFor="v-r" required><SimpleSelect id="v-r" value={verify.result} onChange={(v) => setVerify({ ...verify, result: v })} options={[{ value: "found", label: "Found, as expected" }, { value: "fault_reported", label: "Found, with a fault" }, { value: "not_found", label: "Not found" }]} placeholder="Choose…" /></Field>
         {verify.result === "fault_reported" && <Field label="What is wrong?" htmlFor="v-f" required><Input id="v-f" value={verify.faultDescription} onChange={(e) => setVerify({ ...verify, faultDescription: e.target.value })} /></Field>}
-        {verify.result !== "not_found" && <Field label="Condition" htmlFor="v-c"><SimpleSelect id="v-c" value={verify.conditionId} onChange={(v) => setVerify({ ...verify, conditionId: v })} options={conditions.data?.map((c: any) => ({ value: c.id, label: c.name })) ?? []} placeholder="Choose…" /></Field>}
+        {verify.result !== "not_found" && <Field label="Condition" htmlFor="v-c"><CodeValuePicker id="v-c" set="condition" value={verify.conditionId} onChange={(v) => setVerify({ ...verify, conditionId: v })} /></Field>}
         <Field label="Notes" htmlFor="v-n"><Input id="v-n" value={verify.notes} onChange={(e) => setVerify({ ...verify, notes: e.target.value })} /></Field>
       </FormDialog>
     </>

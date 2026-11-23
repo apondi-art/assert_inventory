@@ -5,13 +5,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { SimpleSelect } from "@/components/ui/simple-select";
-import { SearchableSelect } from "@/components/ui/searchable-select";
+import { AssetPicker } from "@/components/patterns/pickers";
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { api } from "@/lib/api";
-import { useAssetOptions } from "@/lib/hooks";
+import { todayEat } from "@/lib/format";
 
-const today = () => new Date().toISOString().slice(0, 10);
 const kes = (v: number) => v.toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
@@ -26,8 +25,7 @@ export function RevaluationDialog({ open, onOpenChange, assetId, onCreated }: {
   onCreated?: () => void;
 }) {
   const qc = useQueryClient();
-  const assets = useAssetOptions();
-  const [form, setForm] = useState({ docType: "RVL", assetId: "", newValue: "", valuationDate: today(), valuerName: "", valuationBasis: "", notes: "" });
+  const [form, setForm] = useState({ docType: "RVL", assetId: "", newValue: "", valuationDate: todayEat(), valuerName: "", valuationBasis: "", notes: "" });
   const chosen = assetId ?? form.assetId;
   const asset = useQuery({ queryKey: ["asset", chosen], queryFn: () => api.get<any>(`/assets/assets/${chosen}`), enabled: !!chosen });
   const current = asset.data ? Number(asset.data.nbv) : null;
@@ -45,7 +43,7 @@ export function RevaluationDialog({ open, onOpenChange, assetId, onCreated }: {
         });
         toast.success("Draft saved. Submit it for approval from the list.");
         qc.invalidateQueries({ queryKey: ["revaluations"] });
-        setForm({ docType: "RVL", assetId: "", newValue: "", valuationDate: today(), valuerName: "", valuationBasis: "", notes: "" });
+        setForm({ docType: "RVL", assetId: "", newValue: "", valuationDate: todayEat(), valuerName: "", valuationBasis: "", notes: "" });
         onCreated?.();
       }}>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -58,7 +56,7 @@ export function RevaluationDialog({ open, onOpenChange, assetId, onCreated }: {
         </Field>
         {!assetId && (
           <Field label="Asset" htmlFor="rv-asset" required className="sm:col-span-2">
-            <SearchableSelect id="rv-asset" value={form.assetId} onChange={(v) => setForm({ ...form, assetId: v })} options={assets.options} placeholder="Search by asset no. or description" />
+            <AssetPicker id="rv-asset" value={form.assetId} onChange={(v) => setForm({ ...form, assetId: v })} />
           </Field>
         )}
         <Field label="New value (KES)" htmlFor="rv-val" required

@@ -2,7 +2,7 @@ import type { Db } from '../../platform/db.js';
 import { AppError, ErrorCode, badRequest, forbidden, invalidState, notFound, sodViolation } from '../../platform/errors.js';
 import type { Ctx } from '../../platform/context.js';
 import { sha256, stableStringify } from '../../platform/crypto.js';
-import { D } from '../../utils/conventions.js';
+import { D, eatStamp } from '../../utils/conventions.js';
 import { audit, recordAudit } from '../audit/audit.service.js';
 import { notify, usersWithRoles } from '../notifications/notifications.service.js';
 import { addWorkingHours, loadHolidays, workingHoursBetween } from '../core/calendar.js';
@@ -125,7 +125,7 @@ async function openSteps(db: Db, inst: Record<string, any>, seq: number, involve
       anyExceptional = true;
       await notify(db, { userIds: await usersWithRoles(db, ['HAMU']), eventType: 'workflow_exception', vars: { docType: await typeName(db, inst.document_type), docNo: inst.document_no, step: st.name }, link: '/workflow/exceptions', dedupeKey: `exc-${inst.id}-${st.id}` });
     } else {
-      await notify(db, { userIds: eligible, eventType: 'approval_waiting', vars: { docType: await typeName(db, inst.document_type), docNo: inst.document_no, title: inst.title, initiator: await nameOf(db, inst.initiator_id), step: st.name, due: due.toISOString().slice(0, 16).replace('T', ' ') }, link: `/approvals/${inst.id}`, dedupeKey: `wait-${inst.id}-${st.id}` });
+      await notify(db, { userIds: eligible, eventType: 'approval_waiting', vars: { docType: await typeName(db, inst.document_type), docNo: inst.document_no, title: inst.title, initiator: await nameOf(db, inst.initiator_id), step: st.name, due: eatStamp(due) }, link: `/approvals/${inst.id}`, dedupeKey: `wait-${inst.id}-${st.id}` });
     }
   }
   await db('workflow.instance').where({ id: inst.id }).update({ current_seq: seq, state: anyExceptional ? 'exception' : 'in_approval', updated_at: db.fn.now() });
@@ -446,7 +446,7 @@ export async function processSla(db: Db): Promise<{ reminded: number; escalated:
   for (const p of open) {
     const hours = workingHoursBetween(new Date(p.opened_at), new Date(), holidays) - p.paused_seconds / 3600;
     const pct = (hours / p.sla_hours) * 100;
-    const vars = { docType: await typeName(db, p.document_type), docNo: p.document_no, step: p.step_name, since: new Date(p.opened_at).toISOString().slice(0, 16).replace('T', ' ') };
+    const vars = { docType: await typeName(db, p.document_type), docNo: p.document_no, step: p.step_name, since: eatStamp(p.opened_at) };
     if (pct >= 50 && !p.reminded_50_at) {
       await notify(db, { userIds: p.eligible_user_ids, eventType: 'approval_reminder', vars: { ...vars, percent: 50 }, link: `/approvals/${p.instance_id}`, dedupeKey: `r50-${p.id}` });
       await db('workflow.pending_step').where({ id: p.id }).update({ reminded_50_at: db.fn.now() });

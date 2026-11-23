@@ -28,15 +28,15 @@ export function RecordDialog({ open, onOpenChange, title, description, status, f
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-2xl">
+        <DialogHeader className="shrink-0">
           <div className="flex flex-wrap items-center gap-2 pr-6">
             <DialogTitle>{title}</DialogTitle>
             {status}
           </div>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        <div className="max-h-[calc(100dvh-16rem)] overflow-y-auto px-0.5 py-0.5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-0.5 py-0.5">
           <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
             {fields.map((f) => (
               <div key={f.label} className={f.wide ? "sm:col-span-2" : undefined}>
@@ -47,7 +47,7 @@ export function RecordDialog({ open, onOpenChange, title, description, status, f
           </dl>
           {children}
         </div>
-        <DialogFooter className="flex-wrap">
+        <DialogFooter className="shrink-0 flex-wrap">
           {footer}
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>
         </DialogFooter>

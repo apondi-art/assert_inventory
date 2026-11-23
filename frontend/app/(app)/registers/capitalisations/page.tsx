@@ -14,12 +14,11 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
 import { RecordDialog } from "@/components/patterns/record-dialog";
 import { RecordFooter } from "@/components/assets/record-footer";
-import { humanize } from "@/lib/format";
 import { ASSET_CLASS_OPTIONS } from "@/lib/asset-classes";
+import { formatDate, humanize } from "@/lib/format";
 import { useCodes } from "@/lib/hooks";
 
 type DeptOption = { id: string; name: string };
-
 
 export default function CapitalisationsPage() {
   const qc = useQueryClient();
@@ -92,9 +91,9 @@ export default function CapitalisationsPage() {
         columns={[
           { key: "doc_no", label: "Doc no.", render: (r: any) => r.doc_no ?? "DRAFT" },
           { key: "project_ref", label: "Project ref.", render: (r: any) => r.project_ref ?? "—" },
-          { key: "capitalisation_date", label: "Date" },
+          { key: "capitalisation_date", label: "Date", render: (r: any) => formatDate(r.capitalisation_date) },
           { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },
-          { key: "created_at", label: "Created", render: (r: any) => r.created_at?.slice(0, 10) },
+          { key: "created_at", label: "Created", render: (r: any) => formatDate(r.created_at) },
         ]}
         onRowClick={setSel}
         empty="No capitalisation documents. Use 'New capitalisation' to turn work in progress into assets."
@@ -193,8 +192,8 @@ export default function CapitalisationsPage() {
         title={sel?.doc_no ?? "Capitalisation"} status={sel && <StatusBadge status={sel.state} />}
         description="Work in progress moved into fixed assets."
         fields={sel ? [
-          { label: "Project reference", value: sel.project_ref }, { label: "Capitalisation date", value: sel.capitalisation_date?.slice(0, 10) },
-          { label: "Notes", value: sel.notes, wide: true }, { label: "Created", value: sel.created_at?.slice(0, 10) },
+          { label: "Project reference", value: sel.project_ref }, { label: "Capitalisation date", value: formatDate(sel.capitalisation_date) },
+          { label: "Notes", value: sel.notes, wide: true }, { label: "Created", value: formatDate(sel.created_at) },
         ] : []}
         footer={sel && <RecordFooter workflowInstanceId={sel.workflow_instance_id} submit={{ type: "CAP", id: sel.id, queryKey: ["capitalisations"], draft: ["draft", "returned"].includes(sel.state), onDone: () => setSel(null) }} />}
       >

@@ -8,6 +8,7 @@ import { storeGenerated } from '../files/files.service.js';
 import { QueryInput, querySchema, runQuery } from './query.js';
 import { ExportFormat, SYNC_ROW_LIMIT, buildExport } from './exports.js';
 import { getDataset } from './datasets.js';
+import { eatStamp } from '../../utils/conventions.js';
 
 // ── saved views ─────────────────────────────────────────────────────────────
 export async function listViews(db: Db, ctx: Ctx, dataset: string) {
@@ -69,7 +70,7 @@ export async function processExportJob(db: Db, jobId: string, ctxLoader: (userId
     const fileId = await storeGenerated(db, job.user_id, built.filename, MIME[job.format as ExportFormat], built.data);
     const expires = new Date(Date.now() + 24 * 3600_000);
     await db('reporting.export_job').where({ id: jobId }).update({ status: 'done', file_id: fileId, row_count: built.rows, expires_at: expires, finished_at: db.fn.now() });
-    await notify(db, { userIds: [job.user_id], eventType: 'export_ready', vars: { dataset: job.dataset, format: job.format, rows: built.rows, expires: expires.toISOString().slice(0, 16).replace('T', ' ') }, link: `/exports?job=${jobId}` });
+    await notify(db, { userIds: [job.user_id], eventType: 'export_ready', vars: { dataset: job.dataset, format: job.format, rows: built.rows, expires: eatStamp(expires) }, link: `/exports?job=${jobId}` });
   } catch (err) {
     await db('reporting.export_job').where({ id: jobId }).update({ status: 'failed', error: String((err as Error).message).slice(0, 500), finished_at: db.fn.now() });
     await notify(db, { userIds: [job.user_id], eventType: 'export_ready', vars: { dataset: job.dataset, format: job.format, rows: 0, expires: 'n/a' } });

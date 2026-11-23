@@ -17,7 +17,7 @@ import { api } from "@/lib/api";
 import { useCodes, useOwners } from "@/lib/hooks";
 import { useAuth } from "@/components/providers/providers";
 import { ASSET_CLASS_OPTIONS, ASSET_CLASS_LABEL } from "@/lib/asset-classes";
-import { expand } from "@/lib/abbreviations";
+import { plainName } from "@/lib/abbreviations";
 import { attachFiles, DocumentSlotsInput, type PendingFiles } from "@/components/assets/documents";
 import { ClassFieldInputs, classFieldsComplete, useClassFields, type ClassValues, type StandardFieldUse } from "@/components/assets/class-fields";
 
@@ -110,7 +110,7 @@ export default function AssetRegisterPage() {
       )}
 
       <FormDialog open={openNew} onOpenChange={setOpenNew} title="Register a new asset"
-        description={`Start a registration document. It goes to your department approver then to ${expand("AMU")} before the asset gets its permanent code.`}
+        description={`Start a registration document. It goes to your department approver then to the ${plainName("AMU")} before the asset gets its permanent code.`}
         submitLabel="Save draft" disabled={!formOk}
         onSubmit={async () => {
           const { id } = await api.post<{ id: string }>("/assets/registrations", {
