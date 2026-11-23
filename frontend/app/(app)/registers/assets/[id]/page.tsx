@@ -13,6 +13,7 @@ import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { api } from "@/lib/api";
 import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
+import { ClassFieldsView } from "@/components/assets/class-fields";
 
 const fmt = (v: unknown) => v == null ? "—" : String(v);
 const money = (v: unknown) => v == null ? "—" : Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 });
@@ -80,10 +81,10 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
         <Section title="Identification">
           <Row label="Asset no." value={fmt(a.asset_no)} />
           <Row label="Class" value={ASSET_CLASS_LABEL[a.class_code] ?? a.class_code} />
-          <Row label="Serial no." value={fmt(a.serial_no)} />
-          <Row label="Make" value={fmt(a.make)} />
-          <Row label="Model" value={fmt(a.model)} />
-          <Row label="Year" value={fmt(a.year_of_purchase)} />
+          {a.serial_no && <Row label="Serial no." value={a.serial_no} />}
+          {a.make && <Row label="Make" value={a.make} />}
+          {a.model && <Row label="Model" value={a.model} />}
+          {a.year_of_purchase && <Row label="Year of purchase" value={String(a.year_of_purchase)} />}
         </Section>
         <Section title="Value">
           <Row label="Acquisition cost" value={`KES ${money(a.acquisition_cost)}`} />
@@ -100,6 +101,8 @@ export default function AssetDetailPage({ params }: { params: Promise<{ id: stri
           <Row label="Last verified" value={fmt(a.last_verified_at)} />
         </Section>
       </div>
+
+      <ClassFieldsView classCode={a.class_code} attrs={a.attrs} className="mt-6 rounded-lg border bg-card p-4" />
 
       {/* Ledger */}
       {a.ledger?.length > 0 && (

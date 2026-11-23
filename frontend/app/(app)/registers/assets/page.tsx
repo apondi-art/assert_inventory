@@ -18,6 +18,7 @@ import { useCodes, useOwners } from "@/lib/hooks";
 import { useAuth } from "@/components/providers/providers";
 import { ASSET_CLASS_OPTIONS, ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 import { expand } from "@/lib/abbreviations";
+import { ClassFieldInputs, classFieldsComplete, useClassFields, type ClassValues, type StandardFieldUse } from "@/components/assets/class-fields";
 
 const ASSET_CLASSES = [...ASSET_CLASS_OPTIONS];
 
@@ -30,12 +31,14 @@ export default function AssetRegisterPage() {
   const modes = useCodes("acquisition_mode");
   const conditions = useCodes("condition");
 
+  const classFields = useClassFields();
+  const [attrs, setAttrs] = useState<ClassValues>({});
   const [filter, setFilter] = useState({ classCode: "", ownerId: "", lifecycleStatus: "", q: "" });
   const [page, setPage] = useState(1);
   const [openNew, setOpenNew] = useState(false);
   const [form, setForm] = useState({
     docType: "REG", ownerUnitId: "", classCode: "", description: "",
-    acquisitionCost: "", acquisitionDate: "", serialNo: "", make: "", model: "",
+    acquisitionCost: "", acquisitionDate: "", commissionedDate: "", yearOfPurchase: "", serialNo: "", make: "", model: "",
     sourceOfFundsId: "", modeOfAcquisitionId: "", conditionId: "", notes: "",
   });
 
@@ -46,7 +49,11 @@ export default function AssetRegisterPage() {
   });
 
   const canCreate = can("assets.registration.create");
-  const formOk = form.ownerUnitId && form.classCode && form.description.trim().length >= 2 && Number(form.acquisitionCost) >= 0;
+  const fieldsForClass = classFields.data?.[form.classCode]?.fields ?? [];
+  // Only description, cost, source of funds and notes are common to every class; the rest follows the class's register sheet.
+  const use: StandardFieldUse = classFields.data?.[form.classCode]?.standard ?? {};
+  const hasClassSection = !!form.classCode && (fieldsForClass.length > 0 || Object.keys(use).length > 0);
+  const formOk = form.ownerUnitId && form.classCode && form.description.trim().length >= 2 && Number(form.acquisitionCost) >= 0 && classFieldsComplete(fieldsForClass, attrs);
   const total = q.data?.total ?? 0;
   const pageSize = 50;
 
@@ -109,10 +116,12 @@ export default function AssetRegisterPage() {
           const { id } = await api.post<{ id: string }>("/assets/registrations", {
             docType: form.docType, ownerUnitId: form.ownerUnitId, classCode: form.classCode,
             description: form.description, acquisitionCost: form.acquisitionCost,
-            acquisitionDate: form.acquisitionDate || null,
+            acquisitionDate: form.acquisitionDate || null, commissionedDate: form.commissionedDate || null,
+            yearOfPurchase: form.yearOfPurchase ? Number(form.yearOfPurchase) : null,
             serialNo: form.serialNo || null, make: form.make || null, model: form.model || null,
             sourceOfFundsId: form.sourceOfFundsId || null, modeOfAcquisitionId: form.modeOfAcquisitionId || null,
             conditionId: form.conditionId || null, notes: form.notes || null,
+            attrs: Object.fromEntries(Object.entries(attrs).filter(([, v]) => v.trim() !== "")),
           });
           toast.success("Registration draft saved — attach any supporting documents before submitting.");
           qc.invalidateQueries({ queryKey: ["assets"] });
@@ -124,39 +133,81 @@ export default function AssetRegisterPage() {
               options={owners.data.map((o) => ({ value: o.id, label: o.name }))} placeholder="Choose…" />
           </Field>
           <Field label="Asset class" htmlFor="a-class" required>
-            <SimpleSelect id="a-class" value={form.classCode} onChange={(v) => setForm({ ...form, classCode: v })}
+            <SimpleSelect id="a-class" value={form.classCode} onChange={(v) => {
+                const u = classFields.data?.[v]?.standard ?? {};
+                // Clear values for fields the new class does not ask for, so nothing hidden is saved.
+                setForm({
+                  ...form, classCode: v,
+                  ...(!u.serialNo && { serialNo: "" }), ...(!u.makeModel && { make: "", model: "" }),
+                  ...(!u.acquisitionDate && { acquisitionDate: "" }), ...(!u.commissionedDate && { commissionedDate: "" }),
+                  ...(!u.yearOfPurchase && { yearOfPurchase: "" }), ...(!u.modeOfAcquisition && { modeOfAcquisitionId: "" }),
+                  ...(!u.condition && { conditionId: "" }),
+                });
+                setAttrs({});
+              }}
               options={ASSET_CLASSES} placeholder="Choose…" />
           </Field>
           <Field label="Description" htmlFor="a-desc" required className="sm:col-span-2">
             <Input id="a-desc" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </Field>
           <Field label="Acquisition cost (KES)" htmlFor="a-cost" required>
-            <Input id="a-cost" type="number" min="0" step="0.01" value={form.acquisitionCost} onChange={(e) => setForm({ ...form, acquisitionCost: e.target.value })} />
-          </Field>
-          <Field label="Acquisition date" htmlFor="a-date">
-            <Input id="a-date" type="date" value={form.acquisitionDate} onChange={(e) => setForm({ ...form, acquisitionDate: e.target.value })} />
-          </Field>
-          <Field label="Serial / registration no." htmlFor="a-serial">
-            <Input id="a-serial" value={form.serialNo} onChange={(e) => setForm({ ...form, serialNo: e.target.value })} />
-          </Field>
-          <Field label="Make" htmlFor="a-make">
-            <Input id="a-make" value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} />
-          </Field>
-          <Field label="Model" htmlFor="a-model">
-            <Input id="a-model" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} />
+            <Input id="a-cost" type="number" inputMode="decimal" min="0" step="0.01" value={form.acquisitionCost} onChange={(e) => setForm({ ...form, acquisitionCost: e.target.value })} />
           </Field>
           <Field label="Source of funds" htmlFor="a-source">
             <SimpleSelect id="a-source" value={form.sourceOfFundsId} onChange={(v) => setForm({ ...form, sourceOfFundsId: v })}
               options={sources.data?.map((c) => ({ value: c.id, label: c.name })) ?? []} placeholder="Choose…" />
           </Field>
-          <Field label="Mode of acquisition" htmlFor="a-mode">
-            <SimpleSelect id="a-mode" value={form.modeOfAcquisitionId} onChange={(v) => setForm({ ...form, modeOfAcquisitionId: v })}
-              options={modes.data?.map((c) => ({ value: c.id, label: c.name })) ?? []} placeholder="Choose…" />
-          </Field>
-          <Field label="Condition" htmlFor="a-cond">
-            <SimpleSelect id="a-cond" value={form.conditionId} onChange={(v) => setForm({ ...form, conditionId: v })}
-              options={conditions.data?.map((c) => ({ value: c.id, label: c.name })) ?? []} placeholder="Choose…" />
-          </Field>
+
+          {hasClassSection && (
+            <div className="border-t pt-4 sm:col-span-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {ASSET_CLASS_LABEL[form.classCode] ?? form.classCode} details
+              </h3>
+            </div>
+          )}
+          {use.acquisitionDate && (
+            <Field label={use.acquisitionDate} htmlFor="a-date">
+              <Input id="a-date" type="date" value={form.acquisitionDate} onChange={(e) => setForm({ ...form, acquisitionDate: e.target.value })} />
+            </Field>
+          )}
+          {use.commissionedDate && (
+            <Field label={use.commissionedDate} htmlFor="a-comm">
+              <Input id="a-comm" type="date" value={form.commissionedDate} onChange={(e) => setForm({ ...form, commissionedDate: e.target.value })} />
+            </Field>
+          )}
+          {use.yearOfPurchase && (
+            <Field label={use.yearOfPurchase} htmlFor="a-year">
+              <Input id="a-year" type="number" inputMode="numeric" min="1900" max="2100" step="1" value={form.yearOfPurchase} onChange={(e) => setForm({ ...form, yearOfPurchase: e.target.value })} />
+            </Field>
+          )}
+          {use.serialNo && (
+            <Field label={use.serialNo} htmlFor="a-serial">
+              <Input id="a-serial" value={form.serialNo} onChange={(e) => setForm({ ...form, serialNo: e.target.value })} />
+            </Field>
+          )}
+          {use.makeModel && (
+            <>
+              <Field label="Make" htmlFor="a-make">
+                <Input id="a-make" value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} />
+              </Field>
+              <Field label="Model" htmlFor="a-model">
+                <Input id="a-model" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} />
+              </Field>
+            </>
+          )}
+          {use.modeOfAcquisition && (
+            <Field label={use.modeOfAcquisition} htmlFor="a-mode">
+              <SimpleSelect id="a-mode" value={form.modeOfAcquisitionId} onChange={(v) => setForm({ ...form, modeOfAcquisitionId: v })}
+                options={modes.data?.map((c) => ({ value: c.id, label: c.name })) ?? []} placeholder="Choose…" />
+            </Field>
+          )}
+          {use.condition && (
+            <Field label={use.condition} htmlFor="a-cond">
+              <SimpleSelect id="a-cond" value={form.conditionId} onChange={(v) => setForm({ ...form, conditionId: v })}
+                options={conditions.data?.map((c) => ({ value: c.id, label: c.name })) ?? []} placeholder="Choose…" />
+            </Field>
+          )}
+          <ClassFieldInputs fields={fieldsForClass} values={attrs} onChange={(k, v) => setAttrs((cur) => ({ ...cur, [k]: v }))} />
         </div>
         <Field label="Notes" htmlFor="a-notes">
           <Input id="a-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
