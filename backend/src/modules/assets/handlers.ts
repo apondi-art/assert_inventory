@@ -448,9 +448,6 @@ const lseHandler: DocumentHandler = {
 
 /** Call once at application startup. */
 export function registerAssetHandlers(): void {
-  // Who may see and add documents on a registration or an asset. Without these the
-  // files module treats the owner type as county-level only, and a department asset
-  // officer could not attach a title deed to their own registration.
   registerAttachmentOwner('registration', {
     canView: (ctx, id) => svc.mayViewRegistrationDocs(db, ctx, id),
     canAttach: (ctx, id) => svc.mayAttachToRegistration(db, ctx, id),
