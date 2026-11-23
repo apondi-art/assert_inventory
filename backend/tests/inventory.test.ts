@@ -78,6 +78,13 @@ describe('1.1 Item Master', () => {
     expect(res.status).toBe(409);
   });
 
+  it('variant with an unknown asset class returns 409', async () => {
+    const res = await msk.post(`/api/v1/inventory/items/${itemId}/variants`).send({
+      code: 'BAD-CLASS', name: 'Bad class', capitalisationFlag: true, capitalisationThreshold: 50000, assetClassCode: 'NOPE',
+    });
+    expect(res.status).toBe(409);
+  });
+
   it('capitalisation variant with threshold is created', async () => {
     const cat  = await msk.post('/api/v1/inventory/categories').send({ code: 'ICT-C', name: 'IT Consumables' });
     const item = await msk.post('/api/v1/inventory/items').send({ code: 'LAPTOP', name: 'Laptop', categoryId: cat.body.id, unitOfMeasure: 'Pieces' });

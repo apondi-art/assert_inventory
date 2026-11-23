@@ -131,6 +131,55 @@ export async function createRegistration(db: Db, ctx: Ctx, input: RegistrationIn
   return reg;
 }
 
+/**
+ * Draft registration created by another module (e.g. inventory capitalising a
+ * GRN line). The assets module owns validation here; the asset number is
+ * assigned by postRegistration when the REG document is approved and posted.
+ */
+export interface DraftRegistrationInput {
+  classCode: string;
+  description: string;
+  /**
+   * Decimal string, e.g. "95000.00". Up to 4 decimals are accepted (GRN unit
+   * costs are numeric(18,4)); Postgres rounds to the column's 2 decimals.
+   * Never converted to a JS number, so there is no float rounding.
+   */
+  cost: string;
+  ownerUnitId: string;
+  acquisitionDate?: string | Date | null;
+  /** Where the draft came from, stored in attrs.source for traceability. */
+  source: { module: string; [key: string]: unknown };
+}
+
+export async function createDraftRegistration(db: Db, ctx: Ctx, input: DraftRegistrationInput): Promise<{ id: string }> {
+  if (!ASSET_CLASSES.includes(input.classCode as AssetClass)) throw badRequest(`Unknown asset class: ${input.classCode}`);
+  const description = input.description?.trim();
+  if (!description) throw badRequest('Description is required');
+  const cost = typeof input.cost === 'string' ? input.cost.trim() : '';
+  // must be > 0 after rounding to 2 decimals, so a non-zero digit must appear before the 3rd decimal
+  if (!/^\d{1,14}(\.\d{1,4})?$/.test(cost) || !/[1-9]/.test(cost.replace(/(\.\d{2})\d*$/, '$1'))) {
+    throw badRequest('Acquisition cost must be a positive decimal, e.g. 95000.00');
+  }
+  const owner = await db('core.org_unit').where({ id: input.ownerUnitId }).first('id');
+  if (!owner) throw badRequest('Owner unit not found');
+  if (!input.source?.module) throw badRequest('Draft registration source is required');
+
+  const acquisitionDate = input.acquisitionDate instanceof Date
+    ? input.acquisitionDate.toISOString().slice(0, 10)
+    : input.acquisitionDate ?? null;
+
+  const reg = await createRegistration(db, ctx, {
+    docType: 'REG',
+    ownerUnitId: input.ownerUnitId,
+    classCode: input.classCode,
+    description,
+    acquisitionCost: cost,
+    acquisitionDate,
+    attrs: { source: input.source },
+  });
+  return { id: reg.id };
+}
+
 export async function updateRegistration(db: Db, ctx: Ctx, id: string, patch: Partial<RegistrationInput> & { rowVersion: number }) {
   const before = await db('assets.registration').where({ id }).first();
   if (!before) throw notFound('Registration');

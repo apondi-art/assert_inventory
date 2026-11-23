@@ -3,6 +3,7 @@ import type { Ctx } from '../../platform/context.js';
 import { notFound, conflict, invalidState } from '../../platform/errors.js';
 import { newId } from '../../utils/conventions.js';
 import { nextNumber } from '../core/core.service.js';
+import { ASSET_CLASSES, createDraftRegistration } from '../assets/assets.service.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -105,6 +106,9 @@ export async function createVariant(db: Db, input: VariantInput, userId: string)
 
   if (input.capitalisationFlag && !input.capitalisationThreshold) {
     throw conflict('Capitalisation threshold is required when capitalisation flag is set');
+  }
+  if (input.assetClassCode && !(ASSET_CLASSES as readonly string[]).includes(input.assetClassCode)) {
+    throw conflict(`Unknown asset class: ${input.assetClassCode}`);
   }
 
   const [row] = await db('inventory.item_variant')
@@ -409,21 +413,14 @@ export async function postGrn(trx: Trx, grnId: string, ctx: Ctx): Promise<void> 
       if (!ownerUnitId) throw new Error(`Cannot capitalise GRN line ${line.id}: no owner unit found`);
       const unitQty = Math.round(Number(line.quantity));
       for (let i = 0; i < unitQty; i++) {
-        const [assetReg] = await trx('assets.registration')
-          .insert({
-            id: newId(),
-            doc_type: 'REG',
-            state: 'draft',
-            owner_unit_id: ownerUnitId,
-            class_code: line.asset_class_code,
-            description: line.variant_name,
-            acquisition_cost: lineUnitCost,
-            acquisition_date: grn.received_on,
-            attrs: JSON.stringify({ source: 'GRN', grn_id: grnId, grn_line_id: line.id, unit_index: i + 1, of: unitQty }),
-            created_by: ctx.user.id,
-            updated_by: ctx.user.id,
-          })
-          .returning('id');
+        const assetReg = await createDraftRegistration(trx, ctx, {
+          classCode: line.asset_class_code,
+          description: line.variant_name,
+          cost: String(line.unit_cost), // numeric string from pg; no float round-trip
+          ownerUnitId,
+          acquisitionDate: grn.received_on,
+          source: { module: 'inventory', doc: 'GRN', grn_id: grnId, grn_line_id: line.id, unit_index: i + 1, of: unitQty },
+        });
         // Link the first registration back to the GRN line for quick navigation
         if (i === 0 && assetReg?.id) {
           await trx('inventory.grn_line').where({ id: line.id }).update({ asset_reg_id: assetReg.id });
