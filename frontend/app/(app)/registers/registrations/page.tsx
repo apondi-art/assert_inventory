@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { expand } from "@/lib/abbreviations";
 import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 
 export default function RegistrationsPage() {
@@ -28,13 +29,16 @@ export default function RegistrationsPage() {
 
   return (
     <>
-      <PageHeader title="Registrations" description="Asset registration documents (REG, TIN, AMD, etc.)" />
+      <PageHeader title="Registrations" description={`Asset registration documents: ${expand("REG")}, ${expand("OPN")}, ${expand("TIN")}, ${expand("AMD")}, ${expand("RCL")}, ${expand("MNT")}, ${expand("FND")}.`} />
       <div className="mb-4 flex gap-2">
         <SimpleSelect value={state} onChange={(v) => { setState(v); setPage(1); }}
           options={[{ value: "", label: "All states" }, "draft", "submitted", "in_approval", "approved", "posted", "returned", "rejected"].map((s) => typeof s === "string" ? { value: s, label: s } : s)}
           className="w-40" />
         <SimpleSelect value={docType} onChange={(v) => { setDocType(v); setPage(1); }}
-          options={[{ value: "", label: "All types" }, ...["REG","OPN","TIN","AMD","RCL","MNT","FND"].map((d) => ({ value: d, label: d }))]}
+          options={[
+            { value: "", label: "All types" },
+            ...["REG","OPN","TIN","AMD","RCL","MNT","FND"].map((d) => ({ value: d, label: expand(d) })),
+          ]}
           className="w-32" />
       </div>
       <ResponsiveTable

@@ -12,6 +12,7 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
+import { expand } from "@/lib/abbreviations";
 
 export default function SignoutsPage() {
   const qc = useQueryClient();
@@ -38,7 +39,7 @@ export default function SignoutsPage() {
     <>
       <PageHeader
         title="Sign-outs"
-        description="SGO/SGI — Equipment sign-out and return records."
+        description={`${expand("SGO")} / ${expand("SGI")} — Equipment sign-out and return records.`}
         actions={
           <Button onClick={() => setOpenCreate(true)}>Create sign-out</Button>
         }

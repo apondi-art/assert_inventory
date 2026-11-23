@@ -1,8 +1,10 @@
+import multer from 'multer';
+import express from 'express';
 import { z } from 'zod';
 import { db } from '../../platform/db.js';
-import { api } from '../../platform/http.js';
+import { api, resolveCtx } from '../../platform/http.js';
 import { idParam } from '../../platform/schemas.js';
-import { notFound } from '../../platform/errors.js';
+import { notFound, badRequest, unauthorized, forbidden } from '../../platform/errors.js';
 import { loadAuthUser } from '../iam/user-loader.js';
 import { can } from '../iam/permissions.js';
 import { downloadFile } from '../files/files.service.js';
@@ -10,9 +12,12 @@ import { getDataset, listDatasets } from './datasets.js';
 import { describeDataset, querySchema, runQuery } from './query.js';
 import { globalSearch } from './search.js';
 import * as svc from './reporting.service.js';
+import * as treasury from './treasury.service.js';
 
 const r = api('/reporting');
 export const reportingRouter = r.router;
+
+const templateUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 1 } });
 
 r.get('/datasets', {
   summary: 'Datasets you can query, with their columns and filter operators', permission: 'reporting.report.view',
@@ -76,5 +81,86 @@ r.get('/exports/:id/download', {
 });
 
 r.get('/dashboard', { summary: 'Dashboard tiles for my role', permission: 'reporting.dashboard.view', handler: ({ ctx }) => svc.loadDashboard(db, ctx) });
+
+// ── Treasury templates ───────────────────────────────────────────────────────
+
+r.get('/treasury/templates', {
+  summary: 'List treasury template configurations',
+  permission: 'reporting.treasury.create',
+  handler: () => treasury.listTemplates(db),
+});
+
+r.put('/treasury/templates/:code', {
+  summary: 'Save template layout config',
+  permission: 'reporting.treasury.create',
+  params: z.object({ code: z.string().min(1) }),
+  body: z.object({
+    firstDataRow: z.number().int().min(1),
+    columns: z.array(z.string()).min(1),
+    sheetName: z.string().optional(),
+  }),
+  handler: ({ ctx, params, body }) => treasury.saveTemplateLayout(db, ctx, params.code, body),
+});
+
+// multipart upload — outside JSON route helper so we can read the raw buffer
+reportingRouter.post('/treasury/templates/:code/upload', templateUpload.single('file'), async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  try {
+    const ctx = await resolveCtx(req);
+    if (!ctx || ctx.pending) throw unauthorized();
+    if (!can(ctx.user, 'reporting.treasury.create')) throw forbidden('You do not have permission to manage treasury templates');
+    if (!req.file) throw badRequest('Attach an Excel file in the "file" field');
+    const code = (req.params as Record<string, string>).code;
+    if (!code) throw badRequest('Template code is required');
+    await treasury.uploadTemplateFile(db, ctx, code, req.file.originalname, req.file.buffer);
+    res.status(204).end();
+  } catch (e) { next(e); }
+});
+
+r.post('/treasury/templates/:code/export', {
+  summary: 'Generate a treasury-format export for one register',
+  permission: 'reporting.treasury.export',
+  params: z.object({ code: z.string().min(1) }),
+  body: z.object({ departmentId: z.string().uuid().optional() }).optional(),
+  handler: async ({ ctx, params, body, res }) => {
+    const out = await treasury.generateTreasuryExport(db, ctx, params.code, body ?? {});
+    res.setHeader('Content-Type', out.mime);
+    res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+    res.status(200).end(out.data);
+    return undefined;
+  },
+});
+
+// ── Quarterly Treasury Pack ──────────────────────────────────────────────────
+
+r.get('/treasury/packs', {
+  summary: 'List quarterly treasury packs',
+  permission: 'reporting.treasury.create',
+  handler: ({ ctx }) => treasury.listPacks(db, ctx),
+});
+
+r.post('/treasury/packs', {
+  summary: 'Start generating a quarterly treasury pack',
+  permission: 'reporting.treasury.create',
+  body: z.object({
+    periodLabel: z.string().trim().min(2),
+    financialYear: z.string().trim().min(4),
+    scope: z.enum(['county', 'department']).optional(),
+    departmentId: z.string().uuid().optional().nullable(),
+  }),
+  handler: ({ ctx, body }) => treasury.createPack(db, ctx, body),
+});
+
+r.get('/treasury/packs/:id/download', {
+  summary: 'Download a completed treasury pack ZIP',
+  permission: 'reporting.treasury.export',
+  params: idParam,
+  handler: async ({ ctx, params, res }) => {
+    const out = await treasury.downloadPack(db, ctx, params.id);
+    res.setHeader('Content-Type', out.mime);
+    res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+    res.status(200).end(out.data);
+    return undefined;
+  },
+});
 
 export const _unused = loadAuthUser;

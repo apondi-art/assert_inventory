@@ -12,6 +12,7 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
+import { expand } from "@/lib/abbreviations";
 
 
 export default function CapitalisationsPage() {
@@ -45,7 +46,7 @@ export default function CapitalisationsPage() {
     <>
       <PageHeader
         title="Capitalisations"
-        description="CAP — Capitalise WIP projects into fixed assets."
+        description={`${expand("CAP")} — Convert ${expand("WIP")} projects into fixed assets.`}
         actions={
           <Button onClick={() => setOpen(true)}>New capitalisation</Button>
         }

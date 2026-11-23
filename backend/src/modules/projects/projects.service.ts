@@ -1,0 +1,289 @@
+import type { Db, Trx } from '../../platform/db.js';
+import type { Ctx } from '../../platform/context.js';
+import { notFound, invalidState } from '../../platform/errors.js';
+import { newId } from '../../utils/conventions.js';
+import { nextNumber } from '../core/core.service.js';
+import { notify } from '../notifications/notifications.service.js';
+
+// ── Types ──────────────────────────────────────────────────────────────────
+
+export interface ProjectInput {
+  name: string;
+  projectType: 'road' | 'building' | 'borehole' | 'bridge' | 'other';
+  ownerUnitId?: string | null;
+  location?: string | null;
+  contractorName?: string | null;
+  contractorRef?: string | null;
+  contractRef?: string | null;
+  contractAmount?: number;
+  nextYearCommitments?: number | null;
+  classTransferredTo?: string | null;
+  startDate?: string | null;
+  expectedCompletionDate?: string | null;
+  description?: string | null;
+  notes?: string | null;
+}
+
+export interface CostInput {
+  certificateNo?: string | null;
+  costDate?: string;
+  amount: number;
+  description: string;
+  notes?: string | null;
+}
+
+export interface ProjectRow {
+  id: string;
+  doc_no?: string;
+  state: string;
+  name: string;
+  project_type: string;
+  owner_unit_id?: string;
+  owner_unit_name?: string;
+  contractor_name?: string;
+  contract_ref?: string;
+  contract_amount: string;
+  wip_balance: string;
+  physical_progress_pct: string;
+  start_date?: string;
+  expected_completion_date?: string;
+}
+
+export interface CostRow {
+  id: string;
+  doc_no?: string;
+  state: string;
+  project_id: string;
+  certificate_no?: string;
+  cost_date: string;
+  amount: string;
+  description: string;
+}
+
+// ── Projects ───────────────────────────────────────────────────────────────
+
+export async function listProjects(db: Db, filters?: { ownerUnitId?: string; state?: string }) {
+  const q = db('projects.wip_project as p')
+    .leftJoin('core.org_unit as ou', 'ou.id', 'p.owner_unit_id')
+    .select('p.*', 'ou.name as owner_unit_name')
+    .orderBy('p.created_at', 'desc');
+  if (filters?.ownerUnitId) q.where('p.owner_unit_id', filters.ownerUnitId);
+  if (filters?.state) q.where('p.state', filters.state);
+  return q;
+}
+
+export async function getProject(db: Db, id: string) {
+  const project = await db('projects.wip_project as p')
+    .leftJoin('core.org_unit as ou', 'ou.id', 'p.owner_unit_id')
+    .select('p.*', 'ou.name as owner_unit_name')
+    .where('p.id', id)
+    .first();
+  if (!project) throw notFound('Project');
+
+  const costs = await db('projects.wip_cost')
+    .where({ project_id: id })
+    .orderBy('cost_date', 'desc');
+
+  return { ...project, costs };
+}
+
+export async function createProject(db: Db, input: ProjectInput, userId: string): Promise<{ id: string }> {
+  const [row] = await db('projects.wip_project')
+    .insert({
+      id: newId(),
+      state: 'draft',
+      name: input.name,
+      project_type: input.projectType,
+      owner_unit_id: input.ownerUnitId ?? null,
+      location: input.location ?? null,
+      contractor_name: input.contractorName ?? null,
+      contractor_ref: input.contractorRef ?? null,
+      contract_ref: input.contractRef ?? null,
+      contract_amount: input.contractAmount ?? 0,
+      next_year_commitments: input.nextYearCommitments ?? null,
+      class_transferred_to: input.classTransferredTo ?? null,
+      start_date: input.startDate ?? null,
+      expected_completion_date: input.expectedCompletionDate ?? null,
+      description: input.description ?? null,
+      notes: input.notes ?? null,
+      created_by: userId,
+      updated_by: userId,
+    })
+    .returning('id');
+  return { id: row.id };
+}
+
+export async function updateProgress(
+  db: Db,
+  id: string,
+  physicalProgressPct: number,
+  notes: string | null | undefined,
+  userId: string,
+): Promise<void> {
+  const project = await db('projects.wip_project').where({ id }).first(
+    'id', 'state', 'name', 'wip_balance', 'contract_amount', 'last_progress_update', 'created_by',
+  );
+  if (!project) throw notFound('Project');
+
+  await db('projects.wip_project')
+    .where({ id })
+    .update({
+      physical_progress_pct: physicalProgressPct,
+      last_progress_update: new Date().toISOString().slice(0, 10),
+      notes: notes ?? null,
+      updated_at: db.fn.now(),
+      updated_by: userId,
+      row_version: db.raw('row_version + 1'),
+    });
+
+  // ── Progress alerts ──────────────────────────────────────────────────────
+  const notifyUserIds = [...new Set([project.created_by as string, userId].filter(Boolean))];
+  const projectLink = `/registers/projects/${id}`;
+
+  // Alert: financial spend is running >15 percentage points ahead of physical progress
+  const contractAmount = Number(project.contract_amount ?? 0);
+  if (contractAmount > 0) {
+    const financialPct = (Number(project.wip_balance ?? 0) / contractAmount) * 100;
+    if (financialPct > physicalProgressPct + 15) {
+      await notify(db, {
+        userIds: notifyUserIds,
+        eventType: 'project_financial_ahead',
+        vars: {
+          project: project.name as string,
+          financial_pct: financialPct.toFixed(1),
+          physical_pct: String(physicalProgressPct),
+        },
+        link: projectLink,
+      });
+    }
+  }
+
+  // Alert: no progress update recorded in the last 90 days
+  if (project.last_progress_update) {
+    const prevDate = new Date(project.last_progress_update as string);
+    const today = new Date();
+    const daysSinceLast = Math.floor((today.getTime() - prevDate.getTime()) / 86_400_000);
+    if (daysSinceLast >= 90) {
+      await notify(db, {
+        userIds: notifyUserIds,
+        eventType: 'project_progress_idle',
+        vars: { project: project.name as string, days: String(daysSinceLast) },
+        link: projectLink,
+      });
+    }
+  }
+}
+
+// ── Cost postings ──────────────────────────────────────────────────────────
+
+export async function listCosts(db: Db, projectId: string) {
+  const project = await db('projects.wip_project').where({ id: projectId }).first('id');
+  if (!project) throw notFound('Project');
+  return db('projects.wip_cost').where({ project_id: projectId }).orderBy('cost_date', 'desc');
+}
+
+export async function addCost(db: Db, projectId: string, input: CostInput, userId: string): Promise<{ id: string }> {
+  const project = await db('projects.wip_project').where({ id: projectId }).first('id', 'state');
+  if (!project) throw notFound('Project');
+  if (!['approved', 'active'].includes(project.state)) {
+    throw invalidState('Project must be approved or active before adding costs');
+  }
+
+  const [row] = await db('projects.wip_cost')
+    .insert({
+      id: newId(),
+      state: 'draft',
+      project_id: projectId,
+      certificate_no: input.certificateNo ?? null,
+      cost_date: input.costDate ?? new Date().toISOString().slice(0, 10),
+      amount: input.amount,
+      description: input.description,
+      notes: input.notes ?? null,
+      created_by: userId,
+      updated_by: userId,
+    })
+    .returning('id');
+  return { id: row.id };
+}
+
+export async function updateCost(db: Db, id: string, input: Partial<CostInput>): Promise<void> {
+  const cost = await db('projects.wip_cost').where({ id }).first('id', 'state');
+  if (!cost) throw notFound('Cost');
+  if (cost.state !== 'draft') throw invalidState('Cost can only be edited when in draft state');
+
+  await db('projects.wip_cost')
+    .where({ id })
+    .update({
+      ...(input.certificateNo !== undefined && { certificate_no: input.certificateNo }),
+      ...(input.costDate !== undefined && { cost_date: input.costDate }),
+      ...(input.amount !== undefined && { amount: input.amount }),
+      ...(input.description !== undefined && { description: input.description }),
+      ...(input.notes !== undefined && { notes: input.notes }),
+      updated_at: db.fn.now(),
+      row_version: db.raw('row_version + 1'),
+    });
+}
+
+export async function deleteCost(db: Db, id: string): Promise<void> {
+  const cost = await db('projects.wip_cost').where({ id }).first('id', 'state');
+  if (!cost) throw notFound('Cost');
+  if (cost.state !== 'draft') throw invalidState('Only draft costs can be deleted');
+
+  await db('projects.wip_cost').where({ id }).delete();
+}
+
+export async function postCost(trx: Trx, costId: string, ctx: Ctx): Promise<void> {
+  // 1. Lock the cost row
+  const cost = await trx('projects.wip_cost').where({ id: costId }).forUpdate().first();
+  if (!cost) throw notFound('Cost');
+
+  // 2. Confirm state is approvable (engine calls post() while still in_approval; approved is a valid alias)
+  if (!['approved', 'in_approval'].includes(cost.state)) throw invalidState('Cost must be in approval or approved before posting');
+
+  const project = await trx('projects.wip_project').where({ id: cost.project_id }).forUpdate().first();
+  if (!project) throw notFound('Project');
+
+  // 3. Assign doc_no from number series 'WCO'
+  const deptCode = project.owner_unit_id
+    ? ((await trx('core.org_unit').where({ id: project.owner_unit_id }).first('code'))?.code ?? 'COUNTY')
+    : 'COUNTY';
+  const fy = await trx('core.financial_year')
+    .where('starts_on', '<=', cost.cost_date)
+    .andWhere('ends_on', '>=', cost.cost_date)
+    .first('code');
+  const fyCode = fy?.code ?? new Date(cost.cost_date).getFullYear().toString();
+  const docNo = cost.doc_no ?? await nextNumber(trx, 'WCO', { DEPT: deptCode, FY: fyCode });
+
+  // 3. Set cost state = 'posted'
+  await trx('projects.wip_cost')
+    .where({ id: costId })
+    .update({ state: 'posted', doc_no: docNo, updated_at: trx.fn.now(), updated_by: ctx.user.id });
+
+  // 4. Add cost.amount to project.wip_balance
+  // 5. Set project state = 'active' if it was 'approved'
+  const newState = project.state === 'approved' ? 'active' : project.state;
+  await trx('projects.wip_project')
+    .where({ id: cost.project_id })
+    .update({
+      wip_balance: trx.raw('wip_balance + ?', [Number(cost.amount)]),
+      state: newState,
+      updated_at: trx.fn.now(),
+      updated_by: ctx.user.id,
+    });
+}
+
+// ── Capitalisation link ────────────────────────────────────────────────────
+
+export async function linkCapitalisation(db: Db, projectId: string, capitalisationId: string): Promise<void> {
+  const project = await db('projects.wip_project').where({ id: projectId }).first('id', 'state');
+  if (!project) throw notFound('Project');
+
+  await db('projects.wip_project')
+    .where({ id: projectId })
+    .update({
+      state: 'capitalised',
+      wip_balance: 0,
+      updated_at: db.fn.now(),
+      row_version: db.raw('row_version + 1'),
+    });
+}

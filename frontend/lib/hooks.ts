@@ -23,7 +23,27 @@ export function useCodes(set: string) {
   return useQuery({ queryKey: ["codes", set], queryFn: () => api.get<any[]>(`/core/codes/${set}`), staleTime: 60_000 });
 }
 
+import { useEffect } from "react";
+import { loadAbbreviations } from "@/lib/abbreviations";
+import { useAuth } from "@/components/providers/providers";
 import { ROLES } from "@/lib/roles";
+
+/**
+ * Fetches abbreviations from the DB and merges them into the live registry.
+ * Only runs once the user is authenticated — avoids a 401 on the login page.
+ */
+export function useAbbreviationsSync() {
+  const { me } = useAuth();
+  const q = useQuery({
+    queryKey: ["abbreviations"],
+    queryFn: () => api.get<{ code: string; meaning: string }[]>("/core/abbreviations"),
+    staleTime: 5 * 60_000,
+    enabled: !!me,
+  });
+  useEffect(() => {
+    if (q.data) loadAbbreviations(q.data);
+  }, [q.data]);
+}
 
 export interface RoleLabel { code: string; name: string; shortName: string; defaultScope: string }
 

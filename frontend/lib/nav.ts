@@ -1,6 +1,8 @@
 import {
-  BadgeCheck, Building2, CalendarClock, ClipboardCheck, FileSpreadsheet, GitBranch, Hash, KeyRound, LayoutDashboard, type LucideIcon,
+  Archive, BadgeCheck, Building2, CalendarClock, ClipboardCheck, FileSpreadsheet, GitBranch, HardHat, Hash, KeyRound, LayoutDashboard, type LucideIcon,
   ScrollText, ShieldCheck, Table2, Tags, Upload, UserCheck, Users, Bell, Settings2, Library, Eye, LogOut, Wrench, Layers, ArrowLeftRight, FileText,
+  PackageSearch, Store, Banknote, Wallet, Coins, Building, TrendingUp, HandCoins, Landmark, AlertTriangle, Clock, ArrowDownLeft, ArrowUpRight,
+  Scale, Shield, Gavel, PackageMinus,
 } from "lucide-react";
 
 export interface NavItem {
@@ -11,6 +13,8 @@ export interface NavItem {
   perm?: string[];
   /** Extra paths that should light this item up. */
   also?: string[];
+  /** Paths that must NOT be active for this item to be highlighted (overrides href prefix match). */
+  except?: string[];
 }
 export interface NavGroup {
   label: string;
@@ -22,7 +26,8 @@ export interface NavGroup {
 export const NAV_MAIN: NavItem[] = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard, perm: ["reporting.dashboard.view"] },
   { label: "Approvals", href: "/approvals", icon: ClipboardCheck, perm: ["workflow.queue.view"] },
-  { label: "Reports", href: "/reports", icon: Table2, perm: ["reporting.report.view"], also: ["/exports"] },
+  { label: "Reports", href: "/reports", icon: Table2, perm: ["reporting.report.view"], also: ["/exports"], except: ["/reports/treasury-pack"] },
+  { label: "Treasury packs", href: "/reports/treasury-pack", icon: Archive, perm: ["reporting.treasury.create"] },
 ];
 
 /**
@@ -41,11 +46,44 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Maintenance log", href: "/registers/maintenance-logs", icon: Wrench, perm: ["assets.registration.create"] },
       { label: "Capitalisations", href: "/registers/capitalisations", icon: Layers, perm: ["assets.registration.create"] },
       { label: "Owner changes", href: "/registers/owner-changes", icon: ArrowLeftRight, perm: ["assets.transfer.create"] },
-      { label: "Leases", href: "/registers/leases", icon: FileText, perm: ["assets.registration.create"] },
       { label: "Tags & verification", href: "/registers/tagging", icon: Tags, perm: ["assets.tag.create", "assets.verification.create"] },
       { label: "Depreciation rates", href: "/registers/valuation/rates", icon: CalendarClock, perm: ["valuation.rate.create"] },
       { label: "Depreciation runs", href: "/registers/valuation/dep-runs", icon: CalendarClock, perm: ["valuation.depreciation.review"] },
       { label: "Revaluations", href: "/registers/valuation/revaluations", icon: Table2, perm: ["valuation.revaluation.create"] },
+      { label: "Stock items", href: "/registers/inventory/items", icon: PackageSearch, perm: ["inventory.item.view"] },
+      { label: "Stores", href: "/registers/inventory/stores", icon: Store, perm: ["inventory.store.view"] },
+      { label: "Goods Received Notes", href: "/registers/inventory/grn", icon: ClipboardCheck, perm: ["inventory.grn.view"] },
+      { label: "Requisitions & Issues", href: "/registers/inventory/requisitions", icon: ArrowLeftRight, perm: ["inventory.requisition.view"] },
+      { label: "Store transfers", href: "/registers/inventory/transfers", icon: GitBranch, perm: ["inventory.store.view"] },
+      { label: "Stock-take", href: "/registers/inventory/stocktakes", icon: ClipboardCheck, perm: ["inventory.stocktake.view"] },
+      { label: "WIP Projects", href: "/registers/projects", icon: HardHat, perm: ["projects.wip.view"] },
+    ],
+  },
+  {
+    label: "Financial registers",
+    icon: Banknote,
+    items: [
+      { label: "Imprest", href: "/registers/finance/imprest", icon: Wallet, perm: ["registers.financial.view"] },
+      { label: "Payables", href: "/registers/finance/payables", icon: ArrowDownLeft, perm: ["registers.financial.view"] },
+      { label: "Receivables", href: "/registers/finance/receivables", icon: ArrowUpRight, perm: ["registers.financial.view"] },
+      { label: "Cash floats", href: "/registers/finance/cash-floats", icon: Coins, perm: ["registers.financial.view"] },
+      { label: "Bank accounts", href: "/registers/finance/bank", icon: Building, perm: ["registers.financial.view"] },
+      { label: "Investments", href: "/registers/finance/investments", icon: TrendingUp, perm: ["registers.financial.view"] },
+      { label: "Loans receivable", href: "/registers/finance/loans-receivable", icon: HandCoins, perm: ["registers.financial.view"] },
+      { label: "Loans payable", href: "/registers/finance/loans-payable", icon: Landmark, perm: ["registers.financial.view"] },
+      { label: "Pensions", href: "/registers/finance/pensions", icon: UserCheck, perm: ["registers.financial.view"] },
+      { label: "Contingent liabilities", href: "/registers/finance/contingent-liabilities", icon: AlertTriangle, perm: ["registers.financial.view"] },
+      { label: "Accruals", href: "/registers/finance/accruals", icon: Clock, perm: ["registers.financial.view"] },
+    ],
+  },
+  {
+    label: "Legal registers",
+    icon: Scale,
+    items: [
+      { label: "Leases", href: "/registers/legal/leases", icon: FileText, perm: ["registers.legal.view"] },
+      { label: "Guarantees", href: "/registers/legal/guarantees", icon: Shield, perm: ["registers.legal.view"] },
+      { label: "Litigation", href: "/registers/legal/litigation", icon: Gavel, perm: ["registers.legal.view"] },
+      { label: "Stock losses", href: "/registers/legal/stock-losses", icon: PackageMinus, perm: ["registers.legal.view"] },
     ],
   },
   {
@@ -67,6 +105,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Financial periods", href: "/admin/periods", icon: CalendarClock, perm: ["core.period.view"] },
       { label: "Number series", href: "/admin/number-series", icon: Hash, perm: ["core.series.view"] },
       { label: "Workflows", href: "/admin/workflow", icon: GitBranch, perm: ["workflow.route.view"] },
+      { label: "Treasury templates", href: "/admin/treasury", icon: FileSpreadsheet, perm: ["reporting.treasury.create"] },
       { label: "Notification texts", href: "/admin/notifications", icon: Bell, perm: ["notifications.template.view"] },
     ],
   },
@@ -82,4 +121,4 @@ export const NAV_GROUPS: NavGroup[] = [
 ];
 
 export const ALL_NAV_ITEMS: NavItem[] = [...NAV_MAIN, ...NAV_GROUPS.flatMap((g) => g.items)];
-export const _icons = { FileSpreadsheet };
+export const _icons = { FileSpreadsheet, Archive };

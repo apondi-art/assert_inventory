@@ -148,6 +148,9 @@ export async function seedReference(db: Db): Promise<void> {
     ['WIP', 'Work-in-progress project', 'WIP-{DEPT}-{FY}-{SEQ:3}', ['DEPT', 'FY']],
     ['IMPORT', 'Import batch', 'IMP-{YEAR}-{SEQ:5}', ['YEAR']],
     ['REPORT', 'Report / export reference', 'RPT-{YEAR}-{SEQ:6}', ['YEAR']],
+    ['TPACK', 'Treasury Pack', 'TPACK/{YEAR}/{SEQ:4}', ['YEAR']],
+    ['ISS', 'Issue note (stock issued to department)', 'ISS/{DEPT}/{FY}/{SEQ:6}', ['DEPT', 'FY']],
+    ['STO', 'Store transfer between stores', 'STO/{DEPT}/{FY}/{SEQ:6}', ['DEPT', 'FY']],
     ...DOCUMENT_TYPES.map((d): [string, string, string, string[]] => [d.code, d.name, `${d.code}/{DEPT}/{FY}/{SEQ:6}`, ['DEPT', 'FY']]),
   ];
   for (const [key, description, template, scope] of formats) {
@@ -168,5 +171,51 @@ export async function seedReference(db: Db): Promise<void> {
     await db('workflow.document_type').insert({ code: d.code, name: d.name, module: d.module, permission_prefix: d.prefix, ...proc }).onConflict('code').merge({ name: d.name, module: d.module, permission_prefix: d.prefix, ...proc });
     const has = await db('workflow.route').where({ document_type: d.code }).first('id');
     if (!has && d.steps.length) await saveRoute(db, null, { documentType: d.code, name: `${d.name} — default`, steps: d.steps });
+  }
+
+  // abbreviations — seed once, never overwrite manual edits
+  const abbreviations: [string, string][] = [
+    ['GRN',  'Goods Received Note'],
+    ['LPO',  'Local Purchase Order'],
+    ['REQ',  'Requisition'],
+    ['STK',  'Stock-take'],
+    ['STO',  'Store Transfer Order'],
+    ['REG',  'Register new asset'],
+    ['OPN',  'Opening balance'],
+    ['TIN',  'Transfer in / donation'],
+    ['AMD',  'Amendment'],
+    ['RCL',  'Reclassification'],
+    ['MNT',  'Major maintenance'],
+    ['FND',  'Found / recovered asset'],
+    ['TRF',  'Transfer'],
+    ['DSP',  'Disposal'],
+    ['LOS',  'Loss Report'],
+    ['CAP',  'Capitalisation'],
+    ['SGO',  'Sign-Out'],
+    ['SGI',  'Sign-In'],
+    ['OWN',  'Ownership Change'],
+    ['RMN',  'Routine Maintenance'],
+    ['LSE',  'Lease'],
+    ['DEP',  'Depreciation'],
+    ['RVL',  'Revaluation'],
+    ['IMP',  'Impairment'],
+    ['NBV',  'Net Book Value'],
+    ['WIP',  'Work in Progress'],
+    ['AMU',  'Asset Management Unit'],
+    ['MSK',  'Main County Storekeeper'],
+    ['DACO', 'Departmental Accounting Officer'],
+    ['DASO', 'Departmental Asset Officer'],
+    ['HAMU', 'Head of Asset Management Unit'],
+    ['AMUO', 'AMU Officer'],
+    ['PROC', 'Procurement / Disposal Committee Secretary'],
+    ['FACC', 'Finance Accountant'],
+    ['IA',   'Internal Audit'],
+    ['DF',   'Director of Finance'],
+    ['CECM', 'CECM — Finance'],
+    ['ICT',  'ICT System Administrator'],
+    ['KES',  'Kenyan Shilling'],
+  ];
+  for (const [code, meaning] of abbreviations) {
+    await db('core.abbreviation').insert({ code, meaning }).onConflict('code').ignore();
   }
 }
