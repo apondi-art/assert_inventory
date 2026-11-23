@@ -1,4 +1,5 @@
 import type { Db } from '../platform/db.js';
+import { syncDefaultGrants } from '../modules/iam/rbac.service.js';
 import { ROLE_CODES, RoleInfo } from '../contracts/roles.js';
 import { GRANTS, SELF_GRANT_FORBIDDEN, describePermission } from '../contracts/permissions.js';
 import { defaultLabel } from '../contracts/permission-labels.js';
@@ -89,9 +90,11 @@ export async function seedReference(db: Db): Promise<void> {
   for (const [key, roles] of Object.entries(GRANTS)) {
     if (known.has(key)) continue;
     const d = describePermission(key);
-    await db('iam.permissions').insert({ key, module: d.module, object: d.object, action: d.action, statutory: SELF_GRANT_FORBIDDEN.has(key) });
+    await db('iam.permissions').insert({ key, module: d.module, object: d.object, action: d.action, statutory: SELF_GRANT_FORBIDDEN.has(key), default_roles: [...roles].sort() });
     for (const role of roles) await db('iam.role_permissions').insert({ role_code: role, permission_key: key });
   }
+  // a key that already exists keeps the County's grants; a changed default is proposed for review instead
+  await syncDefaultGrants(db);
   // plain-language wording: fill defaults only where nothing has been written, so admin edits survive re-seeding
   for (const key of Object.keys(GRANTS)) {
     const d = defaultLabel(key);

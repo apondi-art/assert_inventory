@@ -2,8 +2,8 @@ import type { Db } from '../../platform/db.js';
 import { badRequest, forbidden, invalidState, notFound, sodViolation } from '../../platform/errors.js';
 import type { Ctx } from '../../platform/context.js';
 import { ROLE_CODES, RoleInfo } from '../../contracts/roles.js';
-import { SELF_GRANT_FORBIDDEN, describePermission } from '../../contracts/permissions.js';
-import { audit } from '../audit/audit.service.js';
+import { GRANTS, SELF_GRANT_FORBIDDEN, describePermission } from '../../contracts/permissions.js';
+import { audit, recordAudit } from '../audit/audit.service.js';
 import { notify, usersWithRoles } from '../notifications/notifications.service.js';
 import { loadMatrix } from './permissions.js';
 
@@ -74,8 +74,38 @@ export async function proposeMatrixChange(db: Db, ctx: Ctx, changes: MatrixChang
 }
 
 export async function listMatrixChanges(db: Db, status?: string) {
-  return db('iam.matrix_changes as m').join('iam.users as u', 'u.id', 'm.requested_by')
-    .modify((q) => status && q.where('m.status', status)).select('m.*', 'u.full_name as requested_by_name').orderBy('m.created_at', 'desc').limit(100);
+  return db('iam.matrix_changes as m').leftJoin('iam.users as u', 'u.id', 'm.requested_by')
+    .modify((q) => status && q.where('m.status', status))
+    .select('m.*', db.raw(`COALESCE(u.full_name, 'Release update') as requested_by_name`)).orderBy('m.created_at', 'desc').limit(100);
+}
+
+/**
+ * The default grants in `contracts/permissions.ts` only reach a NEW database or a NEW permission key. When a release
+ * changes the default for a key that already exists, compare the new default with the one last synced and raise ONE
+ * change request for the Head of AMU and AMU Officer to review: the County's own edits are never overwritten.
+ * Returns the id of the request, or null when nothing needs reviewing.
+ */
+export async function syncDefaultGrants(db: Db): Promise<string | null> {
+  const known = await db('iam.permissions').select('key', 'default_roles');
+  const grants = await db('iam.role_permissions').select('role_code', 'permission_key');
+  const has = new Set(grants.map((g) => `${g.role_code}|${g.permission_key}`));
+  const changes: MatrixChange[] = [];
+  const lines: string[] = [];
+  for (const p of known) {
+    const next = GRANTS[p.key as string];
+    if (!next) continue; // a key this release no longer lists: leave it alone
+    const prev: string[] | null = p.default_roles;
+    if (prev === null) { await db('iam.permissions').where({ key: p.key }).update({ default_roles: [...next].sort() }); continue; }
+    for (const role of next.filter((r) => !prev.includes(r))) if (!has.has(`${role}|${p.key}`)) { changes.push({ role, permissionKey: p.key, grant: true }); lines.push(`+ ${role} ${p.key}`); }
+    for (const role of prev.filter((r) => !(next as string[]).includes(r))) if (has.has(`${role}|${p.key}`)) { changes.push({ role, permissionKey: p.key, grant: false }); lines.push(`- ${role} ${p.key}`); }
+    if (JSON.stringify([...prev].sort()) !== JSON.stringify([...next].sort())) await db('iam.permissions').where({ key: p.key }).update({ default_roles: [...next].sort() });
+  }
+  if (!changes.length) return null;
+  const reason = `The default permissions changed in this release (${changes.length} change${changes.length === 1 ? '' : 's'}). Approve to apply them; reject to keep your current setup.`;
+  const [row] = await db('iam.matrix_changes').insert({ requested_by: null, source: 'release', changes: JSON.stringify(changes), reason }).returning('id');
+  await recordAudit(db, { userId: null }, { action: 'configure', objectType: 'matrix_change', objectId: row.id, reason, after: changes });
+  await notify(db, { userIds: await usersWithRoles(db, ['HAMU', 'AMUO']), eventType: 'matrix_change_pending', vars: { actor: 'A new release' }, link: '/admin/permissions' });
+  return row.id as string;
 }
 
 /** A second HAMU/AMUO reviews; the requester can never approve their own change. */
