@@ -22,6 +22,24 @@ describe('class-specific asset fields', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  it('only pre-fills fields of the same class with values that field accepts', () => {
+    for (const [c, fields] of Object.entries(CLASS_FIELDS)) {
+      for (const fl of fields.filter((x) => x.fills)) {
+        const target = fields.find((x) => x.key === fl.fills!.key);
+        expect(target, `${c}.${fl.key} fills ${fl.fills!.key}`).toBeDefined();
+        for (const [from, to] of Object.entries(fl.fills!.values)) {
+          expect(fl.options, `${c}.${fl.key}`).toContain(from);
+          if (target!.options) expect(target!.options, `${c}.${target!.key}`).toContain(to);
+        }
+      }
+    }
+    const roadClass = CLASS_FIELDS.ROAD.find((x) => x.key === 'road_class')!;
+    expect(roadClass.fills).toEqual({ key: 'road_surface', values: { A: 'Bitumen', B: 'Bitumen', C: 'Bitumen', D: 'Gravel', E: 'Earth' } });
+    // The class comes first so the filled surface sits below it on the form.
+    const keys = CLASS_FIELDS.ROAD.map((x) => x.key);
+    expect(keys.indexOf('road_class')).toBeLessThan(keys.indexOf('road_surface'));
+  });
+
   it('requires the mandatory fields only when asked, and says which are missing', () => {
     expect(() => parseClassAttrs('LAND', {}, true)).toThrow(/not valid/i);
     try { parseClassAttrs('LAND', {}, true); } catch (e: any) {

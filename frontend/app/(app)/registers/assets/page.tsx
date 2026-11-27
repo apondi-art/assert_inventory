@@ -19,7 +19,7 @@ import { useAuth } from "@/components/providers/providers";
 import { ASSET_CLASS_OPTIONS, ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 import { plainName } from "@/lib/abbreviations";
 import { attachFiles, DocumentSlotsInput, type PendingFiles } from "@/components/assets/documents";
-import { ClassFieldInputs, classFieldsComplete, useClassFields, type ClassValues, type StandardFieldUse } from "@/components/assets/class-fields";
+import { applyClassFieldChange, ClassFieldInputs, classFieldsComplete, useClassFields, type ClassValues, type StandardFieldUse } from "@/components/assets/class-fields";
 
 const ASSET_CLASSES = [...ASSET_CLASS_OPTIONS];
 
@@ -211,7 +211,7 @@ export default function AssetRegisterPage() {
                 options={conditions.data?.map((c) => ({ value: c.id, label: c.name })) ?? []} placeholder="Choose…" />
             </Field>
           )}
-          <ClassFieldInputs fields={fieldsForClass} values={attrs} onChange={(k, v) => setAttrs((cur) => ({ ...cur, [k]: v }))} />
+          <ClassFieldInputs fields={fieldsForClass} values={attrs} onChange={(k, v) => setAttrs((cur) => applyClassFieldChange(fieldsForClass, cur, k, v))} />
           {form.classCode && <DocumentSlotsInput slots={classFields.data?.[form.classCode]?.documents ?? []} files={files} onChange={setFiles} />}
         </div>
         <Field label="Notes" htmlFor="a-notes">

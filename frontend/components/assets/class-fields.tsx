@@ -19,6 +19,8 @@ export interface ClassField {
   required?: boolean;
   hint?: string;
   unit?: string;
+  /** Choosing a value pre-fills another field (e.g. class of road → type of road). */
+  fills?: { key: string; values: Record<string, string> };
 }
 
 /** A document a class expects (title deed, log book…). `supporting` is the catch-all every class has. */
@@ -44,6 +46,22 @@ export type ClassValues = Record<string, string>;
 /** True when every required field for the class has a value. */
 export function classFieldsComplete(fields: ClassField[], values: ClassValues): boolean {
   return fields.every((f) => !f.required || (values[f.key] ?? "").trim() !== "");
+}
+
+/**
+ * Apply one field change, plus whatever it pre-fills (`fills`). The filled field is only
+ * replaced while it is empty or still holds the value an earlier choice put there, so a
+ * value the person picked by hand is never overwritten.
+ */
+export function applyClassFieldChange(fields: ClassField[], values: ClassValues, key: string, value: string): ClassValues {
+  const next = { ...values, [key]: value };
+  const fills = fields.find((f) => f.key === key)?.fills;
+  if (fills) {
+    const current = values[fills.key] ?? "";
+    const previousFill = fills.values[values[key] ?? ""] ?? "";
+    if (current === "" || current === previousFill) next[fills.key] = fills.values[value] ?? "";
+  }
+  return next;
 }
 
 /** Form inputs for the fields of one asset class. Renders nothing for a class with none. */
