@@ -292,8 +292,11 @@ const dspHandler: DocumentHandler = {
     const d = await trx('assets.disposal').where({ id: snapshot.id }).first();
     await svc.postDisposal(trx, snapshot.id, d?.actual_proceeds ?? d?.expected_proceeds, p.ctx);
   },
-  async onState(trx, id, state) {
-    if (state === 'in_approval') await svc.markHeldForDisposal(trx, id, { user: { id: '' } } as never);
+  async onState(trx, id, state, info) {
+    if (state === 'in_approval') {
+      await svc.markHeldForDisposal(trx, id, info.actorId ?? null);
+      await trx('assets.disposal').where({ id }).update({ state: 'in_approval' });
+    }
     if (['returned','rejected','cancelled'].includes(state)) {
       const d = await trx('assets.disposal').where({ id }).first();
       if (d) await trx('assets.asset').where({ id: d.asset_id, lifecycle_status: 'held_for_disposal' }).update({ lifecycle_status: 'active' });

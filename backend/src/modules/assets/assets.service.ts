@@ -608,11 +608,12 @@ export async function createDisposal(db: Db, ctx: Ctx, input: DisposalInput) {
   return d;
 }
 
-export async function markHeldForDisposal(trx: Trx, dispId: string, ctx: Ctx): Promise<void> {
+/** On submission: the asset is held for disposal. `userId` is whoever submitted (null if unknown). */
+export async function markHeldForDisposal(trx: Trx, dispId: string, userId: string | null): Promise<void> {
   const d = await trx('assets.disposal').where({ id: dispId }).first();
   if (!d) throw notFound('Disposal');
   await trx('assets.asset').where({ id: d.asset_id }).update({
-    lifecycle_status: 'held_for_disposal', updated_by: ctx.user.id, row_version: trx.raw('row_version + 1'),
+    lifecycle_status: 'held_for_disposal', updated_by: userId, row_version: trx.raw('row_version + 1'),
   });
 }
 
