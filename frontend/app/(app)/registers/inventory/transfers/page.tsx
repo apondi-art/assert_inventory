@@ -48,7 +48,7 @@ export default function StoreTransfersPage() {
     staleTime: 15_000,
   });
 
-  const canCreate = can("inventory.store.create");
+  const canCreate = can("inventory.transfer.create");
   const stores = storesQ.data ?? [];
   const transfers = transfersQ.data ?? [];
   const formOk = !!form.fromStoreId && !!form.toStoreId && form.fromStoreId !== form.toStoreId;
