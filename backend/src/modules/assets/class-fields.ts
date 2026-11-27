@@ -14,7 +14,8 @@ import type { FieldError } from '../../platform/errors.js';
  * The same list drives the form (GET /assets/class-fields), server validation
  * and the report columns, so adding a field here is the whole change.
  */
-export type ClassFieldType = 'text' | 'number' | 'date' | 'select';
+/** `gps` is a "latitude, longitude" pair in decimal degrees (WGS 84), e.g. "-0.091702, 34.767956". */
+export type ClassFieldType = 'text' | 'number' | 'date' | 'select' | 'gps';
 
 export interface ClassField {
   /** Key inside `attrs`. Shared across classes when the meaning is the same. */
@@ -40,6 +41,9 @@ const landRegistryId = f('land_registry_id', 'Land registry ID');
 const lengthKm = f('length_km', 'Length', 'number', { unit: 'km' });
 const unitOfMeasure = f('unit_of_measure', 'Unit of measurement', 'text', { hint: 'Pieces, acres, etc.' });
 const quantity = f('quantity', 'Quantity', 'number');
+const gps = f('gps', 'GPS coordinates', 'gps', { hint: 'Latitude, longitude in decimal degrees' });
+const gpsStart = f('gps_start', 'GPS at start point', 'gps', { hint: 'Latitude, longitude in decimal degrees' });
+const gpsEnd = f('gps_end', 'GPS at end point', 'gps', { hint: 'Latitude, longitude in decimal degrees' });
 const rental = f('annual_rental_income', 'Annual rental income', 'number', { unit: 'KES', hint: 'For investment property' });
 
 const EQUIPMENT = [pvNumber, replacementDate];
@@ -54,7 +58,7 @@ export const CLASS_FIELDS: Record<string, ClassField[]> = {
     f('ownership_status', 'Ownership status', 'select', { options: FREE_LEASE }),
     f('county', 'County'),
     f('nearest_town', 'Nearest town / location'),
-    f('gps', 'GPS coordinates'),
+    gps,
     f('polygon', 'Polygon', 'text', { hint: 'Boundary coordinates, if surveyed' }),
     f('registration_date', 'Registration date', 'date'),
     f('dispute_status', 'Disputed / undisputed', 'select', { options: ['Undisputed', 'Disputed'] }),
@@ -81,6 +85,7 @@ export const CLASS_FIELDS: Record<string, ClassField[]> = {
     usefulLife,
     f('floors', 'No. of floors', 'number'),
     f('plinth_area_sqm', 'Plinth area', 'number', { unit: 'm²' }),
+    gps,
     rental,
   ],
   MV: [
@@ -105,6 +110,8 @@ export const CLASS_FIELDS: Record<string, ClassField[]> = {
     f('railway_id', 'Railway ID'),
     lengthKm,
     f('rail_type', 'Type of rail'),
+    gpsStart,
+    gpsEnd,
     f('amenities', 'Amenities available'),
     landRegistryId,
     usefulLife,
@@ -114,6 +121,10 @@ export const CLASS_FIELDS: Record<string, ClassField[]> = {
     lengthKm,
     f('road_surface', 'Type of road', 'select', { options: ['Bitumen', 'Concrete', 'Gravel', 'Earth', 'Other'] }),
     f('road_class', 'Class of road', 'select', { options: ['A', 'B', 'C', 'D', 'E', 'Other'] }),
+    f('chainage_start', 'Start chainage', 'number', { unit: 'km', hint: 'Distance along the road, e.g. 2.350 for 2+350' }),
+    f('chainage_end', 'End chainage', 'number', { unit: 'km', hint: 'Distance along the road, e.g. 14.800 for 14+800' }),
+    gpsStart,
+    gpsEnd,
     f('amenities', 'Amenities available'),
     landRegistryId,
     usefulLife,
@@ -121,6 +132,7 @@ export const CLASS_FIELDS: Record<string, ClassField[]> = {
   INFRA: [
     f('length_km', 'Length (if applicable)', 'number', { unit: 'km' }),
     f('size_description', 'Size', 'text', { hint: 'Area, production capacity, etc.' }),
+    gps,
     pvNumber,
   ],
   BIO: [
@@ -245,6 +257,10 @@ export function parseClassAttrs(classCode: string, attrs: Record<string, unknown
       const real = typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) && new Date(`${raw}T00:00:00Z`).toISOString().slice(0, 10) === raw;
       if (!real) errors.push({ field: `attrs.${key}`, message: `${def.label} must be a date` });
       else out[key] = raw;
+    } else if (def.type === 'gps') {
+      const point = typeof raw === 'string' ? parseGps(raw) : null;
+      if (!point) errors.push({ field: `attrs.${key}`, message: `${def.label} must be latitude, longitude in decimal degrees, e.g. -0.0917, 34.7680` });
+      else out[key] = point;
     } else if (def.type === 'select') {
       if (typeof raw !== 'string' || !def.options?.includes(raw)) errors.push({ field: `attrs.${key}`, message: `${def.label} must be one of: ${def.options?.join(', ')}` });
       else out[key] = raw;
@@ -255,6 +271,11 @@ export function parseClassAttrs(classCode: string, attrs: Record<string, unknown
     }
   }
 
+  const [from, to] = [out.chainage_start, out.chainage_end];
+  if (typeof from === 'number' && typeof to === 'number' && to < from) {
+    errors.push({ field: 'attrs.chainage_end', message: 'End chainage must not be before the start chainage' });
+  }
+
   if (requireMandatory) {
     for (const def of fields) {
       if (def.required && out[def.key] === undefined) errors.push({ field: `attrs.${def.key}`, message: `${def.label} is required` });
@@ -262,4 +283,18 @@ export function parseClassAttrs(classCode: string, attrs: Record<string, unknown
   }
   if (errors.length) throw badRequest('Some asset details are not valid', errors);
   return out;
+}
+
+/**
+ * Read "lat, lng" (comma or space separated, decimal degrees) and return it in one
+ * form, "lat, lng" with at most six decimals (about 0.1 m). Null when it is not a
+ * point on Earth.
+ */
+export function parseGps(raw: string): string | null {
+  const m = /^\s*([-+]?\d{1,3}(?:\.\d+)?)\s*[,\s]\s*([-+]?\d{1,3}(?:\.\d+)?)\s*$/.exec(raw);
+  if (!m) return null;
+  const lat = Number(m[1]), lng = Number(m[2]);
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  const fmt = (n: number) => String(Number(n.toFixed(6)));
+  return `${fmt(lat)}, ${fmt(lng)}`;
 }
