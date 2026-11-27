@@ -13,6 +13,7 @@ import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
 import { ApprovalStatus } from "@/components/workflow/approval-status";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 interface StocktakeLine {
   id: string;
@@ -221,6 +222,7 @@ export default function StocktakeDetailPage({ params }: { params: Promise<{ id: 
         confirmLabel="Recall"
         onConfirm={() => { recall.mutate(); setDialog(null); return Promise.resolve(); }}
       />
+      <RecordAttachments ownerType="inventory.stocktake" ownerId={id} attach={["inventory.stocktake.create"]} hint="Signed count sheets, photos." className="mt-6 rounded-xl border bg-card p-5" />
     </>
   );
 }

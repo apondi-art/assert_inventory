@@ -106,6 +106,8 @@ export interface WorkflowInstance {
   steps: InstanceStep[];
   timeline: TimelineEntry[];
   documentTypeName?: string;
+  /** Where the document's supporting files are filed (owner type for /attachments), when it has any. */
+  attachmentOwnerType?: string | null;
   /** What is being approved, supplied by the document's module. */
   document?: { details: { label: string; value: string }[]; lines: { columns: string[]; rows: string[][] } | null } | null;
 }

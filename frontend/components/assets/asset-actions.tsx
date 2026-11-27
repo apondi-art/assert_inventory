@@ -15,6 +15,7 @@ import { Field } from "@/components/patterns/field";
 import { useAuth } from "@/components/providers/providers";
 import { RevaluationDialog } from "@/components/assets/revaluation-dialog";
 import { api } from "@/lib/api";
+import { AttachmentPicker, attachAfterCreate } from "@/components/patterns/attachments";
 
 type Dlg = null | "signout" | "maintenance" | "owner" | "dispose" | "loss" | "tag" | "verify" | "revalue";
 
@@ -37,6 +38,8 @@ export function AssetActions({ asset }: { asset: any }) {
   const [loss, setLoss] = useState({ incidentType: "", incidentDate: "", policeRef: "", notes: "" });
   const [tagReason, setTagReason] = useState("");
   const [verify, setVerify] = useState({ result: "", conditionId: "", faultDescription: "", notes: "" });
+  // Files chosen on whichever form is open; attached to the record once it is saved.
+  const [files, setFiles] = useState<File[]>([]);
 
   const open = (d: Dlg) => {
     setSignout({ borrowerId: "", purpose: "", expectedReturnDate: "", notes: "" });
@@ -45,6 +48,7 @@ export function AssetActions({ asset }: { asset: any }) {
     setDispose({ conditionAssessment: "", expectedProceeds: "", disposalDate: "", notes: "" });
     setLoss({ incidentType: "", incidentDate: "", policeRef: "", notes: "" });
     setTagReason(""); setVerify({ result: "", conditionId: "", faultDescription: "", notes: "" });
+    setFiles([]);
     setDlg(d);
   };
   const refresh = () => { qc.invalidateQueries({ queryKey: ["asset", id] }); qc.invalidateQueries({ queryKey: ["asset-history", id] }); qc.invalidateQueries({ queryKey: ["maintenance-logs", id] }); };
@@ -94,20 +98,21 @@ export function AssetActions({ asset }: { asset: any }) {
       <FormDialog open={dlg === "signout"} onOpenChange={(o) => !o && setDlg(null)} title="Sign out this asset" description="Record the asset going out to a borrower."
         submitLabel="Sign out" disabled={!signout.borrowerId || !signout.purpose.trim() || !signout.expectedReturnDate}
         onSubmit={async () => {
-          await api.post("/assets/signouts", { assetId: id, borrowerId: signout.borrowerId, purpose: signout.purpose, expectedReturnDate: signout.expectedReturnDate, notes: signout.notes || null });
-          toast.success("Signed out"); refresh();
+          const so = await api.post<{ id: string }>("/assets/signouts", { assetId: id, borrowerId: signout.borrowerId, purpose: signout.purpose, expectedReturnDate: signout.expectedReturnDate, notes: signout.notes || null });
+          await attachAfterCreate("assets.signout", so.id, files, "Signed out."); refresh();
         }}>
         <Field label="Borrower" htmlFor="so-b" required><BorrowerPicker id="so-b" value={signout.borrowerId} onChange={(v) => setSignout({ ...signout, borrowerId: v })} /></Field>
         <Field label="Purpose" htmlFor="so-p" required><Input id="so-p" value={signout.purpose} onChange={(e) => setSignout({ ...signout, purpose: e.target.value })} /></Field>
         <Field label="Expected return date" htmlFor="so-d" required><Input id="so-d" type="date" value={signout.expectedReturnDate} onChange={(e) => setSignout({ ...signout, expectedReturnDate: e.target.value })} /></Field>
         <Field label="Notes" htmlFor="so-n"><Input id="so-n" value={signout.notes} onChange={(e) => setSignout({ ...signout, notes: e.target.value })} /></Field>
+        <AttachmentPicker files={files} onChange={setFiles} hint="Optional. The signed sign-out form, photos of the asset's condition." camera />
       </FormDialog>
 
       <FormDialog open={dlg === "maintenance"} onOpenChange={(o) => !o && setDlg(null)} title="Log maintenance" description="Record routine maintenance or a repair on this asset."
         disabled={!maint.maintenanceDate || !maint.description.trim()}
         onSubmit={async () => {
-          await api.post("/assets/maintenance-logs", { assetId: id, maintenanceDate: maint.maintenanceDate, description: maint.description, cost: maint.cost ? Number(maint.cost).toFixed(2) : null, contractor: maint.contractor || null, notes: maint.notes || null });
-          toast.success("Maintenance logged"); refresh();
+          const ml = await api.post<{ id: string }>("/assets/maintenance-logs", { assetId: id, maintenanceDate: maint.maintenanceDate, description: maint.description, cost: maint.cost ? Number(maint.cost).toFixed(2) : null, contractor: maint.contractor || null, notes: maint.notes || null });
+          await attachAfterCreate("assets.maintenance_log", ml.id, files, "Maintenance logged."); refresh();
         }}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Date" htmlFor="m-d" required><Input id="m-d" type="date" value={maint.maintenanceDate} onChange={(e) => setMaint({ ...maint, maintenanceDate: e.target.value })} /></Field>
@@ -116,24 +121,26 @@ export function AssetActions({ asset }: { asset: any }) {
         <Field label="What was done" htmlFor="m-w" required><Input id="m-w" value={maint.description} onChange={(e) => setMaint({ ...maint, description: e.target.value })} /></Field>
         <Field label="Contractor" htmlFor="m-k"><Input id="m-k" value={maint.contractor} onChange={(e) => setMaint({ ...maint, contractor: e.target.value })} /></Field>
         <Field label="Notes" htmlFor="m-n"><Input id="m-n" value={maint.notes} onChange={(e) => setMaint({ ...maint, notes: e.target.value })} /></Field>
+        <AttachmentPicker files={files} onChange={setFiles} hint="Optional. Job card, invoice, before and after photos." camera />
       </FormDialog>
 
       <FormDialog open={dlg === "owner"} onOpenChange={(o) => !o && setDlg(null)} title="Change owning department" description="Ask to move this asset to another department. It goes for approval first."
         submitLabel="Save draft" disabled={!owner.toUnitId || !owner.reason.trim()}
         onSubmit={async () => {
-          await api.post("/assets/owner-changes", { assetId: id, toUnitId: owner.toUnitId, reason: owner.reason, notes: owner.notes || null });
-          toast.success("Owner change saved. Submit it for approval from the list."); router.push("/registers/owner-changes");
+          const oc = await api.post<{ id: string }>("/assets/owner-changes", { assetId: id, toUnitId: owner.toUnitId, reason: owner.reason, notes: owner.notes || null });
+          await attachAfterCreate("assets.owner_change", oc.id, files, "Owner change saved. Submit it for approval from the list."); router.push("/registers/owner-changes");
         }}>
         <Field label="New owning department" htmlFor="o-u" required><DepartmentPicker id="o-u" value={owner.toUnitId} onChange={(v) => setOwner({ ...owner, toUnitId: v })} /></Field>
         <Field label="Reason" htmlFor="o-r" required><Input id="o-r" value={owner.reason} onChange={(e) => setOwner({ ...owner, reason: e.target.value })} /></Field>
         <Field label="Notes" htmlFor="o-n"><Input id="o-n" value={owner.notes} onChange={(e) => setOwner({ ...owner, notes: e.target.value })} /></Field>
+        <AttachmentPicker files={files} onChange={setFiles} hint="Optional. Approval letter or handover form." />
       </FormDialog>
 
       <FormDialog open={dlg === "dispose"} onOpenChange={(o) => !o && setDlg(null)} title="Request disposal" description="Ask to dispose of this asset. It goes for approval before it leaves the register."
         submitLabel="Save draft" disabled={!dispose.conditionAssessment.trim()}
         onSubmit={async () => {
-          await api.post("/assets/disposals", { assetId: id, conditionAssessment: dispose.conditionAssessment, expectedProceeds: dispose.expectedProceeds ? Number(dispose.expectedProceeds).toFixed(2) : null, disposalDate: dispose.disposalDate || null, notes: dispose.notes || null });
-          toast.success("Disposal request saved. Submit it for approval from the list."); router.push("/registers/disposals");
+          const d = await api.post<{ id: string }>("/assets/disposals", { assetId: id, conditionAssessment: dispose.conditionAssessment, expectedProceeds: dispose.expectedProceeds ? Number(dispose.expectedProceeds).toFixed(2) : null, disposalDate: dispose.disposalDate || null, notes: dispose.notes || null });
+          await attachAfterCreate("assets.disposal", d.id, files, "Disposal request saved. Submit it for approval from the list."); router.push("/registers/disposals");
         }}>
         <Field label="Condition assessment" htmlFor="d-c" required hint="Why is this asset being disposed of?"><Input id="d-c" value={dispose.conditionAssessment} onChange={(e) => setDispose({ ...dispose, conditionAssessment: e.target.value })} /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -141,13 +148,14 @@ export function AssetActions({ asset }: { asset: any }) {
           <Field label="Planned disposal date" htmlFor="d-d"><Input id="d-d" type="date" value={dispose.disposalDate} onChange={(e) => setDispose({ ...dispose, disposalDate: e.target.value })} /></Field>
         </div>
         <Field label="Notes" htmlFor="d-n"><Input id="d-n" value={dispose.notes} onChange={(e) => setDispose({ ...dispose, notes: e.target.value })} /></Field>
+        <AttachmentPicker files={files} onChange={setFiles} hint="Optional. Board of survey report, valuation, photos of the asset's condition." camera />
       </FormDialog>
 
       <FormDialog open={dlg === "loss"} onOpenChange={(o) => !o && setDlg(null)} title="Report loss or damage" description="Report this asset as lost, stolen, damaged or destroyed."
         submitLabel="Save draft" disabled={!loss.incidentType || !loss.incidentDate}
         onSubmit={async () => {
-          await api.post("/assets/losses", { assetId: id, incidentType: loss.incidentType, incidentDate: loss.incidentDate, policeRef: loss.policeRef || null, notes: loss.notes || null });
-          toast.success("Loss report saved. Submit it for approval from the list."); router.push("/registers/losses");
+          const l = await api.post<{ id: string }>("/assets/losses", { assetId: id, incidentType: loss.incidentType, incidentDate: loss.incidentDate, policeRef: loss.policeRef || null, notes: loss.notes || null });
+          await attachAfterCreate("assets.loss", l.id, files, "Loss report saved. Submit it for approval from the list."); router.push("/registers/losses");
         }}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="What happened" htmlFor="l-t" required><SimpleSelect id="l-t" value={loss.incidentType} onChange={(v) => setLoss({ ...loss, incidentType: v })} options={[{ value: "loss", label: "Lost" }, { value: "theft", label: "Stolen" }, { value: "damage", label: "Damaged" }, { value: "destruction", label: "Destroyed" }]} placeholder="Choose…" /></Field>
@@ -155,6 +163,7 @@ export function AssetActions({ asset }: { asset: any }) {
         </div>
         <Field label="Police OB / reference" htmlFor="l-p"><Input id="l-p" value={loss.policeRef} onChange={(e) => setLoss({ ...loss, policeRef: e.target.value })} /></Field>
         <Field label="Notes" htmlFor="l-n"><Input id="l-n" value={loss.notes} onChange={(e) => setLoss({ ...loss, notes: e.target.value })} /></Field>
+        <AttachmentPicker files={files} onChange={setFiles} hint="Optional. Police abstract, incident report, photos of the damage." camera />
       </FormDialog>
 
       <FormDialog open={dlg === "tag"} onOpenChange={(o) => !o && setDlg(null)} title={asset.tag?.tag_code ? "Replace this asset's tag" : "Request a tag"}
@@ -173,13 +182,14 @@ export function AssetActions({ asset }: { asset: any }) {
       <FormDialog open={dlg === "verify"} onOpenChange={(o) => !o && setDlg(null)} title="Verify this asset" description="Record what you found when you checked the asset in person."
         submitLabel="Record" disabled={!verify.result || (verify.result === "fault_reported" && !verify.faultDescription.trim())}
         onSubmit={async () => {
-          await api.post("/tagging/verifications", { assetId: id, result: verify.result, conditionId: verify.conditionId || null, faultDescription: verify.faultDescription || null, notes: verify.notes || null });
-          toast.success("Verification recorded"); refresh();
+          const v = await api.post<{ id: string }>("/tagging/verifications", { assetId: id, result: verify.result, conditionId: verify.conditionId || null, faultDescription: verify.faultDescription || null, notes: verify.notes || null });
+          await attachAfterCreate("tagging.verification", v.id, files, "Verification recorded."); refresh();
         }}>
         <Field label="Result" htmlFor="v-r" required><SimpleSelect id="v-r" value={verify.result} onChange={(v) => setVerify({ ...verify, result: v })} options={[{ value: "found", label: "Found, as expected" }, { value: "fault_reported", label: "Found, with a fault" }, { value: "not_found", label: "Not found" }]} placeholder="Choose…" /></Field>
         {verify.result === "fault_reported" && <Field label="What is wrong?" htmlFor="v-f" required><Input id="v-f" value={verify.faultDescription} onChange={(e) => setVerify({ ...verify, faultDescription: e.target.value })} /></Field>}
         {verify.result !== "not_found" && <Field label="Condition" htmlFor="v-c"><CodeValuePicker id="v-c" set="condition" value={verify.conditionId} onChange={(v) => setVerify({ ...verify, conditionId: v })} /></Field>}
         <Field label="Notes" htmlFor="v-n"><Input id="v-n" value={verify.notes} onChange={(e) => setVerify({ ...verify, notes: e.target.value })} /></Field>
+        <AttachmentPicker files={files} onChange={setFiles} label="Inspection photos" hint="Optional. Photos of the asset, its tag and any fault." camera />
       </FormDialog>
     </>
   );

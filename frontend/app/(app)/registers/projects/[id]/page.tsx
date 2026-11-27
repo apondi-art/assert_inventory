@@ -21,6 +21,7 @@ import { ApprovalStatus } from "@/components/workflow/approval-status";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { useCodes } from "@/lib/hooks";
 import { CodeValuePicker } from "@/components/patterns/pickers";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 interface CostRow {
   id: string;
@@ -523,6 +524,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           After adding, submit the cost for Departmental Accounting Officer and Finance approval. The WIP balance updates when the cost is posted.
         </div>
       </FormDialog>
+      <RecordAttachments ownerType="projects.wip_project" ownerId={id} attach={["projects.wip.create"]} hint="Contract, interim certificates, completion certificate, site photos." className="mt-6 rounded-xl border bg-card p-5" />
     </>
   );
 }
