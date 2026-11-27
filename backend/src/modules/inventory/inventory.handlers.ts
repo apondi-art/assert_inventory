@@ -6,6 +6,7 @@ import { dayOf } from '../../utils/conventions.js';
 import { registerAttachmentOwner } from '../files/files.service.js';
 import { can } from '../iam/permissions.js';
 import * as svc from './inventory.service.js';
+import { checkReceiptSerials } from './serials.js';
 
 const kes = (v: unknown) => Number(v ?? 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const qty = (v: unknown) => Number(v ?? 0).toLocaleString('en-KE', { maximumFractionDigits: 3 });
@@ -29,6 +30,8 @@ const grnHandler: DocumentHandler = {
     }
     const lines = await trx('inventory.grn_line').where({ grn_id: id });
     if (lines.length === 0) throw invalidState('GRN has no lines — add items before submitting');
+    // Serial-tracked items need one serial per unit before the GRN goes for approval.
+    for (const l of lines) await checkReceiptSerials(trx, l.variant_id, Number(l.quantity), l.serial_nos, { complete: true });
 
     const totalValue = lines.reduce(
       (sum: number, l: { line_total: string | number }) => sum + Number(l.line_total),
@@ -49,14 +52,18 @@ const grnHandler: DocumentHandler = {
       .first('g.doc_no', 'g.supplier_name', 'g.lpo_ref', 'g.received_on', 's.name as store_name');
     if (!g) return null;
     const lines = await trx('inventory.grn_line as l').join('inventory.item_variant as v', 'v.id', 'l.variant_id').join('inventory.item as i', 'i.id', 'v.item_id')
-      .where('l.grn_id', id).orderBy('i.name').select('i.name as item', 'v.name as variant', 'l.quantity', 'l.unit_cost', 'l.line_total');
+      .where('l.grn_id', id).orderBy('i.name').select('i.name as item', 'v.name as variant', 'l.quantity', 'l.unit_cost', 'l.line_total', 'l.serial_nos');
+    const withSerials = lines.some((l) => l.serial_nos?.length);
     return {
       documentNo: g.doc_no ?? undefined,
       details: [
         { label: 'Store', value: g.store_name ?? '—' }, { label: 'Supplier', value: g.supplier_name },
         { label: 'LPO reference', value: g.lpo_ref ?? '—' }, { label: 'Date received', value: dayOf(g.received_on) },
       ],
-      lines: { columns: ['Item', 'Variant', 'Quantity', 'Unit cost (KES)', 'Total (KES)'], rows: lines.map((l) => [l.item, l.variant, qty(l.quantity), kes(l.unit_cost), kes(l.line_total)]) },
+      lines: {
+        columns: ['Item', 'Variant', 'Quantity', 'Unit cost (KES)', 'Total (KES)', ...(withSerials ? ['Serial numbers'] : [])],
+        rows: lines.map((l) => [l.item, l.variant, qty(l.quantity), kes(l.unit_cost), kes(l.line_total), ...(withSerials ? [(l.serial_nos ?? []).join(', ') || '—'] : [])]),
+      },
     };
   },
 

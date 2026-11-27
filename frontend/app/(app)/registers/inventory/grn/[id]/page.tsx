@@ -19,6 +19,7 @@ import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
 import { ApprovalStatus } from "@/components/workflow/approval-status";
+import { SerialChips, SerialTextInput, parseSerialText, repeatedSerials } from "@/components/inventory/serials";
 
 interface GrnLine {
   id: string;
@@ -34,6 +35,8 @@ interface GrnLine {
   capitalisation_threshold?: string;
   asset_class_code?: string;
   asset_reg_id?: string;
+  serial_tracked: boolean;
+  serial_nos: string[];
 }
 
 interface GrnDetail {
@@ -59,6 +62,13 @@ interface VariantSearchResult {
   name: string;
   item_name: string;
   unit_of_measure: string;
+  serial_tracked: boolean;
+}
+
+/** Serial list typed for `qty` units: no repeats, not more than the quantity, whole units only. */
+function serialsOk(text: string, qty: number) {
+  const s = parseSerialText(text);
+  return Number.isInteger(qty) && s.length <= qty && repeatedSerials(s).length === 0;
 }
 
 const EDITABLE = ["draft", "returned"];
@@ -70,7 +80,9 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [openLine, setOpenLine] = useState(false);
-  const [lineForm, setLineForm] = useState({ variantId: "", quantity: "", unitCost: "" });
+  const [lineForm, setLineForm] = useState({ variantId: "", quantity: "", unitCost: "", serials: "" });
+  const [serialLine, setSerialLine] = useState<GrnLine | null>(null);
+  const [serialText, setSerialText] = useState("");
   const [variantSearch, setVariantSearch] = useState("");
   const [dialog, setDialog] = useState<null | "submit" | "recall">(null);
 
@@ -96,7 +108,7 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
         const detail = await api.get<any>(`/inventory/items/${item.id}`);
         for (const v of detail.variants ?? []) {
           if (!variantSearch || v.name.toLowerCase().includes(variantSearch.toLowerCase()) || item.name.toLowerCase().includes(variantSearch.toLowerCase())) {
-            results.push({ id: v.id, code: v.code, name: v.name, item_name: item.name, unit_of_measure: item.unit_of_measure });
+            results.push({ id: v.id, code: v.code, name: v.name, item_name: item.name, unit_of_measure: item.unit_of_measure, serial_tracked: !!v.serial_tracked });
           }
         }
       }
@@ -140,7 +152,10 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
   const isPending = grn && ["submitted", "in_approval"].includes(grn.state);
 
   const grandTotal = (grn?.lines ?? []).reduce((s, l) => s + Number(l.line_total), 0);
-  const lineFormOk = !!lineForm.variantId && Number(lineForm.quantity) > 0 && Number(lineForm.unitCost) >= 0;
+  const chosenVariant = (variantsQ.data ?? []).find((v) => v.id === lineForm.variantId);
+  const lineFormOk = !!lineForm.variantId && Number(lineForm.quantity) > 0 && Number(lineForm.unitCost) >= 0
+    && (!chosenVariant?.serial_tracked || serialsOk(lineForm.serials, Number(lineForm.quantity)));
+  const missingSerials = (grn?.lines ?? []).filter((l) => l.serial_tracked && (l.serial_nos?.length ?? 0) < Number(l.quantity));
 
   if (q.isLoading) return <div className="p-8 text-muted-foreground">Loading…</div>;
   if (!grn) return <div className="p-8 text-destructive">GRN not found.</div>;
@@ -160,7 +175,7 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
           <div className="flex items-center gap-2">
             <StatusBadge status={grn.state} />
             {isEditable && canCreate && (
-              <Button variant="outline" size="sm" onClick={() => { setLineForm({ variantId: "", quantity: "", unitCost: "" }); setVariantSearch(""); setOpenLine(true); }}>
+              <Button variant="outline" size="sm" onClick={() => { setLineForm({ variantId: "", quantity: "", unitCost: "", serials: "" }); setVariantSearch(""); setOpenLine(true); }}>
                 <Plus className="size-4" /> Add line
               </Button>
             )}
@@ -177,6 +192,13 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
           </div>
         }
       />
+
+      {isEditable && missingSerials.length > 0 && (
+        <div className="mt-4 flex items-start gap-2 rounded-lg border border-warning-soft-foreground/30 bg-warning-soft px-4 py-3 text-sm text-warning-soft-foreground">
+          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+          Enter a serial number for every unit of {missingSerials.map((l) => l.variant_name).join(", ")} before submitting. Use &ldquo;Serial numbers&rdquo; on the line.
+        </div>
+      )}
 
       {/* Pending banner */}
       {isPending && <ApprovalStatus instanceId={grn.workflow_instance_id} fallback="Waiting for the Departmental Accounting Officer to inspect and approve." />}
@@ -215,7 +237,16 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
         rowKey={(r) => r.id}
         columns={[
           { key: "item_name", label: "Item" },
-          { key: "variant_name", label: "Variant / make" },
+          {
+            key: "variant_name",
+            label: "Variant / make",
+            render: (r) => (
+              <div className="space-y-1">
+                <div>{r.variant_name}</div>
+                {r.serial_tracked && <SerialChips serials={r.serial_nos} of={Number(r.quantity)} />}
+              </div>
+            ),
+          },
           { key: "unit_of_measure", label: "Unit" },
           { key: "quantity", label: "Qty", align: "right", render: (r) => Number(r.quantity).toLocaleString() },
           { key: "unit_cost", label: "Unit cost (KES)", align: "right", render: (r) => Number(r.unit_cost).toLocaleString(undefined, { minimumFractionDigits: 2 }) },
@@ -237,6 +268,12 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
         ]}
         actions={isEditable && canCreate
           ? (r) => (
+            <div className="flex justify-end gap-1">
+            {r.serial_tracked && (
+              <Button size="sm" variant="ghost" onClick={() => { setSerialLine(r); setSerialText((r.serial_nos ?? []).join("\n")); }}>
+                Serial numbers
+              </Button>
+            )}
             <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive"
               onClick={async () => {
                 await api.del(`/inventory/grns/${id}/lines/${r.id}`);
@@ -245,6 +282,7 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
               }}>
               Remove
             </Button>
+            </div>
           )
           : undefined}
         empty={isEditable ? "No lines yet. Click 'Add line' to record what was delivered." : "No lines."}
@@ -347,6 +385,7 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
             variantId: lineForm.variantId,
             quantity: Number(lineForm.quantity),
             unitCost: Number(lineForm.unitCost),
+            ...(chosenVariant?.serial_tracked && { serialNos: parseSerialText(lineForm.serials) }),
           });
           toast.success("Line added.");
           qc.invalidateQueries({ queryKey: ["inventory-grn", id] });
@@ -401,6 +440,13 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
           </Field>
         </div>
 
+        {chosenVariant?.serial_tracked && (
+          <Field label="Serial numbers" htmlFor="line-serials"
+            hint="This item is tracked by serial number. Enter one per unit now, or add them later from the line before submitting.">
+            <SerialTextInput id="line-serials" value={lineForm.serials} onChange={(v) => setLineForm({ ...lineForm, serials: v })} quantity={Number(lineForm.quantity)} />
+          </Field>
+        )}
+
         {lineForm.unitCost && lineForm.quantity && (
           <div className="rounded-md bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
             Line total: <span className="font-medium text-foreground">
@@ -413,6 +459,25 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           Variants flagged for capitalisation will auto-create a draft asset registration when this GRN is posted.
         </div>
+      </FormDialog>
+
+      {/* Serial numbers for a line */}
+      <FormDialog
+        open={!!serialLine}
+        onOpenChange={(o) => !o && setSerialLine(null)}
+        title={`Serial numbers — ${serialLine?.variant_name ?? ""}`}
+        description={`One serial number per unit received (${Number(serialLine?.quantity ?? 0).toLocaleString()} units).`}
+        submitLabel="Save serial numbers"
+        disabled={!serialLine || !serialsOk(serialText, Number(serialLine.quantity))}
+        onSubmit={async () => {
+          await api.patch(`/inventory/grns/${id}/lines/${serialLine!.id}`, { serialNos: parseSerialText(serialText) });
+          toast.success("Serial numbers saved.");
+          qc.invalidateQueries({ queryKey: ["inventory-grn", id] });
+        }}
+      >
+        <Field label="Serial numbers" htmlFor="grn-serials">
+          <SerialTextInput id="grn-serials" value={serialText} onChange={setSerialText} quantity={Number(serialLine?.quantity ?? 0)} />
+        </Field>
       </FormDialog>
     </>
   );
