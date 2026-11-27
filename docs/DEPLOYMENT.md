@@ -122,24 +122,28 @@ In **Environment**, add all of the following:
 | Variable | Value | Notes |
 |----------|-------|-------|
 | `NODE_ENV` | `production` | |
+| `PORT` | `4000` | Render routes external traffic to this port |
 | `DATABASE_URL` | `<direct connection URI from 1.3>` | Use direct connection — works for both app and migrations. Switch to session pooler later if you hit connection limits. |
-| `DB_SSL` | `true` | Supabase requires SSL |
-| `SESSION_SECRET` | *(32+ char random string)* | `openssl rand -hex 32` |
-| `QR_HMAC_SECRET` | *(32+ char random string)* | |
-| `FIELD_ENCRYPTION_KEY` | *(32+ char random string)* | Do not change after first deploy without a re-encryption migration |
-| `APP_URL` | `https://your-app.vercel.app` | Update after Vercel deploy; update again if you add a custom domain |
-| `MIGRATE_ON_START` | `false` | The pre-deploy command handles migrations |
-| `SEED` | `reference` | Loads reference data (departments, asset types) on first boot |
-| `ADMIN_EMAIL` | `your@email.com` | First admin account created on boot |
+| `DB_SSL` | `true` | Required by Supabase |
+| `DB_POOL_MAX` | `5` | Supabase free tier allows 60 direct connections total; keep this low if you may scale to multiple instances |
+| `SESSION_SECRET` | *(generate)* | `openssl rand -hex 32` — startup fails in production without this |
+| `QR_HMAC_SECRET` | *(generate)* | `openssl rand -hex 32` |
+| `FIELD_ENCRYPTION_KEY` | *(generate)* | `openssl rand -hex 32` — **do not change after first deploy** without a re-encryption migration |
+| `APP_URL` | `https://your-app.vercel.app` | Set after Vercel deploy; update again if you add a custom domain |
+| `MIGRATE_ON_START` | `false` | Pre-deploy command handles migrations |
+| `SEED` | `reference` | Loads reference data on first boot; safe to leave on (seeds are idempotent) |
+| `ADMIN_EMAIL` | `your@email.com` | First admin account — only created once |
 | `ADMIN_PASSWORD` | *(strong password)* | Change after first login |
 | `ADMIN_NAME` | `Head of AMU` | |
 | `STORAGE_DRIVER` | `s3` | Recommended for production (see note below) |
-| `S3_ENDPOINT` | *(your S3-compatible endpoint)* | Supabase Storage, AWS S3, Cloudflare R2, etc. |
+| `S3_ENDPOINT` | *(endpoint URL)* | Supabase Storage, AWS S3, Cloudflare R2, etc. Omit for real AWS S3. |
+| `S3_REGION` | `auto` | Use `auto` for Supabase Storage / Cloudflare R2 / Tigris. Use the actual region name (e.g. `us-east-1`) for AWS S3. |
 | `S3_BUCKET` | `iamrs` | |
 | `S3_ACCESS_KEY` | *(key)* | |
 | `S3_SECRET_KEY` | *(secret)* | |
-| `SMTP_URL` | `smtps://user:pass@smtp.host:465` | Optional; enables email notifications |
-| `PORT` | `4000` | |
+| `S3_FORCE_PATH_STYLE` | `true` | `true` for Supabase / MinIO / R2. Set `false` for real AWS S3. |
+| `SMTP_URL` | `smtps://user:pass@smtp.host:465` | Optional; without it emails are logged to stdout only |
+| `MAIL_FROM` | `Kisumu County IAMRS <noreply@kisumu.go.ke>` | Optional; update to match your domain |
 
 > **File storage**: Render's ephemeral disk does not survive service migrations. For
 > production, use an S3-compatible service. Supabase Storage, Cloudflare R2 (free tier),
@@ -203,7 +207,26 @@ Save and redeploy. This is needed for:
 - CSRF origin check (browser `Origin` header is compared against `APP_URL`)
 - Email links pointing back to the correct frontend URL
 
-### 3.6 Custom domain (optional)
+### 3.6 Vercel preview deployments and CSRF
+
+Every pull request on Vercel gets a unique preview URL such as
+`kisumu-iamrs-git-feat-x.vercel.app`. The backend's `originCheck` middleware compares
+the browser's `Origin` header against `APP_URL` (the production Vercel URL). Preview
+URLs never match, so every `POST`/`PUT`/`PATCH`/`DELETE` from a preview deploy returns
+`403 Forbidden`.
+
+**Options:**
+
+| Option | Trade-off |
+|--------|-----------|
+| Accept it — use preview only for read-only visual review | Zero effort; most common choice |
+| Point preview deploys at a separate staging Render service with its own `APP_URL` matching the Vercel preview domain pattern | Full-stack preview; requires a second Render service |
+| Temporarily set `NODE_ENV=development` on a staging Render service | The origin check is skipped in non-production — only safe on a non-production service |
+
+For this project the simplest approach is option 1: treat Vercel previews as visual
+review only and do full integration testing against the production or staging URL.
+
+### 3.7 Custom domain (optional)
 
 1. **Vercel**: Settings → Domains → add `app.yourdomain.go.ke` → follow DNS instructions
 2. **Render**: Settings → Custom Domains → add `api.yourdomain.go.ke` (optional)
@@ -297,7 +320,7 @@ cd backend && npm run migrate
 npm run migrate
 
 # Test the rollback works
-cd backend && npx tsx src/cli/rollback.ts
+cd backend && npm run migrate -- rollback
 
 # Full reset if needed
 npm run db:nuke && npm run db:up && cd backend && npm run migrate
@@ -329,7 +352,7 @@ git push origin main
 
 # 2. If you also need to roll back the DB schema,
 #    open the Render shell (Service → Shell) and run:
-DATABASE_URL="<direct connection string>" node dist/cli/rollback.js
+DATABASE_URL="<direct connection string>" node dist/cli/migrate.js rollback
 # This calls migrateRollback() which runs the down() function of the last batch
 ```
 
