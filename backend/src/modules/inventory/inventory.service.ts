@@ -1,6 +1,6 @@
 import type { Db, Trx } from '../../platform/db.js';
 import type { Ctx } from '../../platform/context.js';
-import { notFound, conflict, invalidState } from '../../platform/errors.js';
+import { notFound, conflict, invalidState, sodViolation } from '../../platform/errors.js';
 import { newId } from '../../utils/conventions.js';
 import { nextNumber } from '../core/core.service.js';
 import { ASSET_CLASSES, createDraftRegistration } from '../assets/assets.service.js';
@@ -830,6 +830,11 @@ export async function postStoreTransfer(trx: Trx, transferId: string, ctx: Ctx):
   const transfer = await trx('inventory.store_transfer').where({ id: transferId }).first();
   if (!transfer) throw notFound('Store transfer');
   if (transfer.state !== 'draft') throw invalidState('Transfer is not in draft state');
+  // Segregation of duties: whoever raised the transfer cannot also post it.
+  // created_by is nullable at the column level, so fail closed when it is
+  // missing: without a known raiser the check cannot be satisfied.
+  if (!transfer.created_by) throw sodViolation('This transfer has no recorded creator, so it cannot be posted');
+  if (transfer.created_by === ctx.user.id) throw sodViolation('You raised this transfer, so another storekeeper must post it');
 
   const lines = await trx('inventory.store_transfer_line').where({ transfer_id: transferId });
   if (lines.length === 0) throw invalidState('Transfer has no lines');

@@ -37,6 +37,7 @@ interface TransferDetail {
   reason?: string;
   notes?: string;
   state: string;
+  created_by?: string | null;
   lines: TransferLine[];
 }
 
@@ -44,7 +45,7 @@ interface VariantOption { id: string; code: string; name: string; item_name: str
 
 export default function StoreTransferDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const qc = useQueryClient();
 
   const [openLine, setOpenLine] = useState(false);
@@ -84,7 +85,10 @@ export default function StoreTransferDetailPage({ params }: { params: Promise<{ 
   });
 
   const transfer = q.data;
-  const canCreate = can("inventory.store.create");
+  const canCreate = can("inventory.transfer.create");
+  // Posting needs the approve permission and someone other than whoever raised the transfer (the server checks too).
+  const raisedByMe = !!transfer?.created_by && transfer.created_by === me?.user.id;
+  const canPost = can("inventory.transfer.approve") && !raisedByMe;
   const isDraft = transfer?.state === "draft";
   const grandTotal = (transfer?.lines ?? []).reduce((s, l) => s + Number(l.line_total), 0);
 
@@ -110,7 +114,7 @@ export default function StoreTransferDetailPage({ params }: { params: Promise<{ 
                 <Plus className="size-4" /> Add item
               </Button>
             )}
-            {isDraft && canCreate && transfer.lines.length > 0 && (
+            {isDraft && canPost && transfer.lines.length > 0 && (
               <Button onClick={() => setConfirmPost(true)}>
                 <CheckCircle2 className="size-4" /> Post transfer
               </Button>
@@ -118,6 +122,12 @@ export default function StoreTransferDetailPage({ params }: { params: Promise<{ 
           </div>
         }
       />
+
+      {isDraft && raisedByMe && transfer.lines.length > 0 && (
+        <p className="mt-4 rounded-lg border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+          You raised this transfer, so another storekeeper must check and post it.
+        </p>
+      )}
 
       {transfer.state === "posted" && (
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-green-500/30 bg-green-50 px-4 py-3 text-sm text-green-700">
