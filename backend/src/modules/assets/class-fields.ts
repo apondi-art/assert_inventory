@@ -183,6 +183,31 @@ export const CLASS_STANDARD_FIELDS: Record<string, StandardFieldUse> = {
   WIP: {},
 };
 
+/**
+ * Documents each class is expected to carry (title deed for land, log book for
+ * vehicles…). All are optional so a draft can be saved first; the register
+ * shows what is still missing. Every class can also take any number of
+ * `supporting` documents (LPO, invoice, delivery note, photos).
+ */
+export interface ClassDocument { docType: string; label: string; hint?: string }
+
+export const SUPPORTING_DOCUMENT: ClassDocument = { docType: 'supporting', label: 'Other supporting documents', hint: 'LPO, invoice, delivery note, photos' };
+
+export const CLASS_DOCUMENTS: Record<string, ClassDocument[]> = {
+  LAND: [
+    { docType: 'title_deed', label: 'Title deed / certificate / allotment letter', hint: 'The document of ownership' },
+    { docType: 'survey_plan', label: 'Survey map or plan' },
+  ],
+  BLDG: [
+    { docType: 'ownership_document', label: 'Title or ownership document' },
+    { docType: 'building_plans', label: 'Approved building plans / completion certificate' },
+  ],
+  MV: [{ docType: 'log_book', label: 'Log book' }],
+  INTG: [{ docType: 'ownership_document', label: 'Document of ownership' }],
+  RAIL: [{ docType: 'land_registry_document', label: 'Land registry document' }],
+  ROAD: [{ docType: 'land_registry_document', label: 'Land registry document' }],
+};
+
 /** Keys other modules write into `attrs` themselves. Always allowed, never validated. */
 const SYSTEM_KEYS = new Set(['source', 'assetClass']);
 
@@ -216,7 +241,9 @@ export function parseClassAttrs(classCode: string, attrs: Record<string, unknown
       if (!Number.isFinite(n) || n < 0) errors.push({ field: `attrs.${key}`, message: `${def.label} must be a number, zero or more` });
       else out[key] = n;
     } else if (def.type === 'date') {
-      if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(raw))) errors.push({ field: `attrs.${key}`, message: `${def.label} must be a date` });
+      // Round-trip, because Date.parse accepts 2026-02-31 and Postgres ::date does not.
+      const real = typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) && new Date(`${raw}T00:00:00Z`).toISOString().slice(0, 10) === raw;
+      if (!real) errors.push({ field: `attrs.${key}`, message: `${def.label} must be a date` });
       else out[key] = raw;
     } else if (def.type === 'select') {
       if (typeof raw !== 'string' || !def.options?.includes(raw)) errors.push({ field: `attrs.${key}`, message: `${def.label} must be one of: ${def.options?.join(', ')}` });

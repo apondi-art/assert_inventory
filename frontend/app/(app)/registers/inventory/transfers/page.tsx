@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, ChevronRight } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -86,11 +86,7 @@ export default function StoreTransfersPage() {
           },
           { key: "reason", label: "Reason", render: (r) => r.reason ?? "—" },
         ]}
-        actions={(r) => (
-          <Button size="sm" variant="ghost" onClick={() => router.push(`/registers/inventory/transfers/${r.id}`)}>
-            Open <ChevronRight className="size-3" />
-          </Button>
-        )}
+        onRowClick={(r) => router.push(`/registers/inventory/transfers/${r.id}`)}
         empty="No transfers yet."
       />
 

@@ -67,4 +67,33 @@ describe('source of funds: projects, cost lines and capitalised assets', () => {
     expect(by['Clinic block']).toBe(donor);
     expect(by['Clinic borehole']).toBe(county);
   });
+
+  it('rejects an id from another code set as the source of funds on a capitalisation line or a registration', async () => {
+    const condition = await db('core.code_value').where({ set_code: 'condition' }).first('id');
+    await expect(assets.createCapitalisation(db, ctx, {
+      capitalisationDate: '2026-11-20', lines: [{ description: 'Bad source', classCode: 'BLDG', ownerUnitId: healthId, amount: '1000.00', sourceOfFundsId: condition.id }],
+    })).rejects.toThrow(/source of funds/i);
+    await expect(assets.createRegistration(db, ctx, { docType: 'REG', ownerUnitId: healthId, classCode: 'ICT', description: 'Bad source laptop', acquisitionCost: '1000.00', sourceOfFundsId: condition.id }))
+      .rejects.toThrow(/source of funds/i);
+    // a real source is fine, and so is the right code set for condition
+    const ok = await assets.createRegistration(db, ctx, { docType: 'REG', ownerUnitId: healthId, classCode: 'ICT', description: 'Good laptop', acquisitionCost: '1000.00', sourceOfFundsId: county, conditionId: condition.id });
+    expect(ok.source_of_funds_id).toBe(county);
+  });
+
+  it("lets a project's source of funds be changed, until the project is closed", async () => {
+    const id = await openProject(county);
+    const cost = await projects.addCost(db, id, { amount: 100000, description: 'IPC 1' }, ctx.user.id);
+    await db('projects.wip_cost').where({ id: cost.id }).update({ state: 'posted' });
+    expect((await projects.getProject(db, id)).funding[0].source_of_funds_name).toBe('County Revenue Fund');
+
+    await projects.updateProjectFunding(db, ctx, id, donor);
+    const after = await projects.getProject(db, id);
+    expect(after.source_of_funds_id).toBe(donor);
+    expect(after.funding[0].source_of_funds_name).toBe('Development partners'); // lines without their own source follow the project
+
+    const condition = await db('core.code_value').where({ set_code: 'condition' }).first('id');
+    await expect(projects.updateProjectFunding(db, ctx, id, condition.id)).rejects.toThrow(/source of funds/i);
+    await db('projects.wip_project').where({ id }).update({ state: 'capitalised' });
+    await expect(projects.updateProjectFunding(db, ctx, id, county)).rejects.toThrow(/cannot be changed/i);
+  });
 });

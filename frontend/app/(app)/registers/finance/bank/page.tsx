@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, ChevronRight } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -82,11 +82,7 @@ export default function BankListPage() {
             ),
           },
         ]}
-        actions={(r) => (
-          <Button size="sm" variant="ghost" onClick={() => router.push(`/registers/finance/bank/${r.id}`)}>
-            Open <ChevronRight className="size-3" />
-          </Button>
-        )}
+        onRowClick={(r) => router.push(`/registers/finance/bank/${r.id}`)}
         empty="No bank accounts recorded yet."
       />
 

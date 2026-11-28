@@ -3,7 +3,8 @@ import { db } from '../../platform/db.js';
 import { api } from '../../platform/http.js';
 import { idParam, pageQuery, moneyStr, dateStr } from '../../platform/schemas.js';
 import * as svc from './assets.service.js';
-import { CLASS_FIELDS, CLASS_STANDARD_FIELDS } from './class-fields.js';
+import { getAssetHistory } from './history.js';
+import { CLASS_DOCUMENTS, CLASS_FIELDS, CLASS_STANDARD_FIELDS, SUPPORTING_DOCUMENT } from './class-fields.js';
 
 const a = api('/assets');
 export const assetsRouter = a.router;
@@ -24,13 +25,19 @@ a.get('/assets', {
 a.get('/assets/:id', {
   summary: 'Asset detail with ledger, tag and latest verification',
   permission: 'assets.asset.view', params: idParam,
-  handler: ({ ctx, params }) => svc.getAsset(db, ctx, params.id),
+  handler: async ({ ctx, params }) => ({ ...(await svc.getAsset(db, ctx, params.id)), can_attach_documents: await svc.mayAttachToAsset(db, ctx, params.id) }),
 });
 
 // Class-specific registration fields, so the form and the server share one list.
 a.get('/class-fields', {
   summary: 'Extra registration fields for each asset class', permission: 'assets.asset.view',
-  handler: () => Object.fromEntries(Object.keys(CLASS_FIELDS).map((c) => [c, { fields: CLASS_FIELDS[c], standard: CLASS_STANDARD_FIELDS[c] }])),
+  handler: () => Object.fromEntries(Object.keys(CLASS_FIELDS).map((c) => [c, { fields: CLASS_FIELDS[c], standard: CLASS_STANDARD_FIELDS[c], documents: [...(CLASS_DOCUMENTS[c] ?? []), SUPPORTING_DOCUMENT] }])),
+});
+
+a.get('/assets/:id/history', {
+  summary: 'Everything that has happened to an asset, newest first',
+  permission: 'assets.asset.view', params: idParam,
+  handler: ({ ctx, params }) => getAssetHistory(db, ctx, params.id),
 });
 
 // ── registration documents ────────────────────────────────────────────────────
@@ -120,9 +127,12 @@ a.get('/transfers', {
   handler: async ({ query }) => {
     const page = query.page ?? 1;
     const pageSize = Math.min(query.pageSize ?? 50, 200);
-    const base = db('assets.transfer').modify((q) => { if (query.state) q.where('state', query.state); });
-    const [{ count }] = await base.clone().count('id as count');
-    const rows = await base.orderBy('created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+    const base = db('assets.transfer as t').modify((q) => { if (query.state) q.where('t.state', query.state); });
+    const [{ count }] = await base.clone().count('t.id as count');
+    const rows = await base.clone()
+      .leftJoin('core.org_unit as fu', 'fu.id', 't.from_dept_id').leftJoin('core.org_unit as tu', 'tu.id', 't.to_dept_id')
+      .select('t.*', 'fu.name as from_dept_name', 'tu.name as to_dept_name', svc.workflowInstanceOf(db, 'TRF', 't'))
+      .orderBy('t.created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
     return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
   },
 });
@@ -164,9 +174,11 @@ a.get('/disposals', {
   handler: async ({ query }) => {
     const page = query.page ?? 1;
     const pageSize = Math.min(query.pageSize ?? 50, 200);
-    const base = db('assets.disposal').modify((q) => { if (query.state) q.where('state', query.state); });
-    const [{ count }] = await base.clone().count('id as count');
-    const rows = await base.orderBy('created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+    const base = db('assets.disposal as d').modify((q) => { if (query.state) q.where('d.state', query.state); });
+    const [{ count }] = await base.clone().count('d.id as count');
+    const rows = await base.clone().leftJoin('assets.asset as a', 'a.id', 'd.asset_id')
+      .select('d.*', 'a.asset_no', 'a.description as asset_description', svc.workflowInstanceOf(db, 'DSP', 'd'))
+      .orderBy('d.created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
     return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
   },
 });
@@ -191,12 +203,14 @@ a.get('/losses', {
   handler: async ({ query }) => {
     const page = query.page ?? 1;
     const pageSize = Math.min(query.pageSize ?? 50, 200);
-    const base = db('assets.loss').modify((q) => {
-      if (query.state) q.where('state', query.state);
-      if (query.assetId) q.where('asset_id', query.assetId);
+    const base = db('assets.loss as l').modify((q) => {
+      if (query.state) q.where('l.state', query.state);
+      if (query.assetId) q.where('l.asset_id', query.assetId);
     });
-    const [{ count }] = await base.clone().count('id as count');
-    const rows = await base.orderBy('created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
+    const [{ count }] = await base.clone().count('l.id as count');
+    const rows = await base.clone().leftJoin('assets.asset as a', 'a.id', 'l.asset_id')
+      .select('l.*', 'a.asset_no', 'a.description as asset_description', svc.workflowInstanceOf(db, 'LOS', 'l'))
+      .orderBy('l.created_at', 'desc').limit(pageSize).offset((page - 1) * pageSize);
     return { data: rows, total: Number(count), page, pageSize, pages: Math.max(1, Math.ceil(Number(count) / pageSize)) };
   },
 });
@@ -231,13 +245,30 @@ a.get('/signouts', {
     assetId: z.string().uuid().optional(),
     ...pageQuery.shape,
   }),
-  handler: ({ query }) => svc.listSignOuts(db, query),
+  handler: ({ ctx, query }) => svc.listSignOuts(db, ctx, query),
+});
+
+// People search for the sign-out form: id, name, job title and department only,
+// scoped to the caller's departments, so creators need no iam.user.view.
+a.get('/signouts/borrowers', {
+  summary: 'Search people to sign an asset out to', permission: 'assets.signout.create',
+  query: z.object({
+    q: z.string().trim().max(100).optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  }),
+  handler: ({ ctx, query }) => svc.listBorrowers(db, ctx, query),
+});
+
+a.get('/signouts/borrowers/:id', {
+  summary: 'One borrower (for showing a chosen name)', permission: 'assets.signout.create',
+  params: idParam,
+  handler: ({ ctx, params }) => svc.getBorrower(db, ctx, params.id),
 });
 
 a.get('/signouts/:id', {
   summary: 'Sign-out detail', permission: 'assets.signout.create',
   params: idParam,
-  handler: ({ params }) => svc.getSignOut(db, params.id),
+  handler: ({ ctx, params }) => svc.getSignOut(db, ctx, params.id),
 });
 
 // ── routine maintenance log (RMN) ─────────────────────────────────────────────
@@ -323,6 +354,7 @@ a.post('/leases', {
   body: z.object({
     leaseType: z.enum(['in', 'out']),
     assetId: z.string().uuid().optional().nullable(),
+    ownerUnitId: z.string().uuid().optional().nullable(),
     lessorName: z.string().trim().optional().nullable(),
     lesseeName: z.string().trim().optional().nullable(),
     startDate: dateStr,
@@ -337,11 +369,11 @@ a.post('/leases', {
 a.get('/leases', {
   summary: 'Lease records', permission: 'assets.registration.create',
   query: z.object({ state: z.string().optional(), leaseType: z.string().optional(), ...pageQuery.shape }),
-  handler: ({ query }) => svc.listLeases(db, query),
+  handler: ({ ctx, query }) => svc.listLeases(db, ctx, query),
 });
 
 a.get('/leases/:id', {
   summary: 'Lease detail', permission: 'assets.registration.create',
   params: idParam,
-  handler: ({ params }) => svc.getLease(db, params.id),
+  handler: ({ ctx, params }) => svc.getLease(db, ctx, params.id),
 });

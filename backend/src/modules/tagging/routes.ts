@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { db } from '../../platform/db.js';
 import { api } from '../../platform/http.js';
-import { dateStr } from '../../platform/schemas.js';
+import { dateStr, idParam } from '../../platform/schemas.js';
 import * as svc from './tagging.service.js';
+import { getAsset } from '../assets/assets.service.js';
 
 const t = api('/tagging');
 export const taggingRouter = t.router;
@@ -41,18 +42,34 @@ t.get('/tags', {
 });
 
 // Look up an asset by scanning a tag code (mobile PWA)
+t.get('/tags/:id/qr.svg', {
+  summary: 'QR code image for a tag', permission: 'assets.asset.view', params: idParam, status: 200,
+  handler: async ({ ctx, params, res }) => {
+    const t = await svc.getTag(db, ctx, params.id);
+    res.setHeader('Content-Type', 'image/svg+xml');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.status(200).end(await svc.qrSvg(t.tag_code));
+  },
+});
+
+t.get('/tags/:id', {
+  summary: 'A tag with the details its label shows', permission: 'assets.asset.view', params: idParam,
+  handler: ({ ctx, params }) => svc.getTag(db, ctx, params.id),
+});
+
+t.post('/tags/:id/printed', {
+  summary: 'Record that a tag label was printed', permission: 'assets.tag.create', params: idParam, status: 204,
+  handler: async ({ ctx, params }) => { await db.transaction((trx) => svc.recordLabelPrinted(trx, ctx, params.id)); },
+});
+
 t.get('/tags/scan/:tagCode', {
   summary: 'Resolve a scanned tag code to an asset', permission: 'assets.asset.view',
   params: z.object({ tagCode: z.string() }),
-  handler: async ({ params }) => {
+  handler: async ({ ctx, params }) => {
     const tag = await db('tagging.asset_tag').where({ tag_code: params.tagCode, status: 'active' }).first();
     if (!tag) return null;
-    return db('assets.asset as a')
-      .leftJoin('core.org_unit as ou', 'ou.id', 'a.owner_unit_id')
-      .leftJoin('core.org_unit as lu', 'lu.id', 'a.location_unit_id')
-      .where('a.id', tag.asset_id)
-      .select('a.*', 'ou.name as owner_name', 'lu.name as location_name')
-      .first();
+    // A tag for an asset outside the caller's departments resolves to nothing, like an unknown tag.
+    try { return await getAsset(db, ctx, tag.asset_id); } catch { return null; }
   },
 });
 

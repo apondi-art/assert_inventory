@@ -16,6 +16,9 @@ export interface ClassField {
   unit?: string;
 }
 
+/** A document a class expects (title deed, log book…). `supporting` is the catch-all every class has. */
+export interface ClassDocument { docType: string; label: string; hint?: string }
+
 /** Standard columns a class asks for beyond the common ones; the value is the label to show. */
 export interface StandardFieldUse {
   serialNo?: string; makeModel?: string; acquisitionDate?: string; commissionedDate?: string;
@@ -26,7 +29,7 @@ export interface StandardFieldUse {
 export function useClassFields() {
   return useQuery({
     queryKey: ["asset-class-fields"],
-    queryFn: () => api.get<Record<string, { fields: ClassField[]; standard: StandardFieldUse }>>("/assets/class-fields"),
+    queryFn: () => api.get<Record<string, { fields: ClassField[]; standard: StandardFieldUse; documents: ClassDocument[] }>>("/assets/class-fields"),
     staleTime: 600_000,
   });
 }

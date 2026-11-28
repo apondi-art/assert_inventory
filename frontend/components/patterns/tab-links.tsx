@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 export function TabLinks({ items }: { items: { label: string; href: string }[] }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Sections" className="-mx-4 mb-5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-      <ul className="inline-flex gap-1 rounded-lg bg-muted p-1">
+    <nav aria-label="Sections" className="mb-5">
+      <ul className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1">
         {items.map((i) => {
           const active = pathname === i.href;
           return (

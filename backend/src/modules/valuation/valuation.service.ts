@@ -188,7 +188,12 @@ export async function createRevaluation(db: Db, ctx: Ctx, input: RevaluationInpu
     // Enrich lines with current NBV from assets
     const enriched = await Promise.all(input.lines.map(async (l) => {
       const asset = await db('assets.asset').where({ id: l.assetId }).first('nbv');
-      return { revaluation_id: rev.id, asset_id: l.assetId, current_nbv: asset?.nbv ?? 0, new_value: l.newValue };
+      if (!asset) throw notFound('Asset');
+      const current = Number(asset.nbv);
+      const next = Number(l.newValue);
+      if (!Number.isFinite(next) || next < 0) throw badRequest('New value must be zero or more');
+      if (input.docType === 'IMP' && next >= current) throw badRequest('An impairment must lower the value: the new value must be below the value now');
+      return { revaluation_id: rev.id, asset_id: l.assetId, current_nbv: asset.nbv, new_value: l.newValue };
     }));
     await db('valuation.revaluation_line').insert(enriched);
   }

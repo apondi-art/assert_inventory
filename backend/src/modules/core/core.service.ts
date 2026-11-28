@@ -119,6 +119,13 @@ export async function updateCodeValue(db: Db, ctx: Ctx, id: string, patch: { nam
   await audit(db, ctx, { action: 'update', objectType: `code:${before.set_code}`, objectId: id, before, after: patch });
 }
 
+/** Reject an id that is not an active value of the given code set (e.g. a condition saved as a source of funds). */
+export async function assertCodeValue(db: Db, setCode: string, id: string | null | undefined, label: string): Promise<void> {
+  if (!id) return;
+  const v = await db('core.code_value').where({ id, set_code: setCode, active: true }).first('id');
+  if (!v) throw badRequest(`Unknown ${label}`);
+}
+
 export async function codeValueId(db: Db, setCode: string, code: string): Promise<string> {
   const v = await db('core.code_value').where({ set_code: setCode, code: code.toUpperCase(), active: true }).first('id');
   if (!v) throw badRequest(`Unknown ${setCode} code "${code}"`);

@@ -4,6 +4,7 @@ import { ScanLine } from "lucide-react";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -13,6 +14,7 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 import { useAuth } from "@/components/providers/providers";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +30,7 @@ const TABS: { key: Tab; label: string }[] = [
 export default function TaggingPage() {
   const { can } = useAuth();
   const qc = useQueryClient();
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>("tags");
   const [openVerify, setOpenVerify] = useState(false);
   const [verForm, setVerForm] = useState({ assetId: "", result: "found", notes: "", faultDescription: "" });
@@ -101,8 +104,10 @@ export default function TaggingPage() {
             { key: "asset_no", label: "Asset no." },
             { key: "description", label: "Description" },
             { key: "class_code", label: "Class" },
-            { key: "issued_at", label: "Issued", render: (r: any) => r.issued_at?.slice(0, 10) },
+            { key: "issued_at", label: "Issued", render: (r: any) => formatDate(r.issued_at) },
           ]}
+          onRowClick={(r: any) => router.push(`/registers/tagging/labels/${r.id}`)}
+          actions={(r: any) => <Button size="sm" variant="outline" onClick={() => router.push(`/registers/tagging/labels/${r.id}`)}>Print label</Button>}
           empty="No active tags. Tags are issued after AMU approves a tag request."
         />
       )}
@@ -112,7 +117,7 @@ export default function TaggingPage() {
           rows={verQ.data ?? []}
           rowKey={(r: any) => r.id}
           columns={[
-            { key: "verified_at", label: "Date", render: (r: any) => r.verified_at?.slice(0, 10) },
+            { key: "verified_at", label: "Date", render: (r: any) => formatDate(r.verified_at) },
             { key: "asset_no", label: "Asset no." },
             { key: "description", label: "Description" },
             { key: "result", label: "Result", render: (r: any) => <StatusBadge status={r.result} /> },
@@ -147,7 +152,7 @@ export default function TaggingPage() {
             { key: "description", label: "Description" },
             { key: "is_replacement", label: "Replacement?", render: (r: any) => r.is_replacement ? "Yes" : "No" },
             { key: "state", label: "State", render: (r: any) => <StatusBadge status={r.state} /> },
-            { key: "created_at", label: "Created", render: (r: any) => r.created_at?.slice(0, 10) },
+            { key: "created_at", label: "Created", render: (r: any) => formatDate(r.created_at) },
             {
               key: "submit", label: "Submit",
               render: (r: any) => r.state === "draft" ? (
