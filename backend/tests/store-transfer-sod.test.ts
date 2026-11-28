@@ -38,4 +38,18 @@ describe('store transfers: storekeepers can raise them, and someone else posts (
     expect(posted.status, JSON.stringify(posted.body)).toBeLessThan(300);
     expect((await db('inventory.store_transfer').where({ id: t.body.id }).first()).state).toBe('posted');
   });
+
+  it('refuses to post a transfer with no recorded creator', async () => {
+    const msk = await loginAs(DEMO.msk);
+    const t = await msk.post('/api/v1/inventory/transfers').send({ fromStoreId: fromId, toStoreId: toId, reason: 'Orphan' });
+    expect(t.status).toBe(201);
+    expect((await msk.post(`/api/v1/inventory/transfers/${t.body.id}/lines`).send({ variantId, quantity: 1 })).status).toBe(201);
+    await db('inventory.store_transfer').where({ id: t.body.id }).update({ created_by: null });
+
+    const hamu = await loginAs(DEMO.hamu);
+    const res = await hamu.post(`/api/v1/inventory/transfers/${t.body.id}/post`).send({});
+    expect(res.status).toBe(403);
+    expect(JSON.stringify(res.body)).toMatch(/no recorded creator/);
+    expect((await db('inventory.store_transfer').where({ id: t.body.id }).first()).state).toBe('draft');
+  });
 });

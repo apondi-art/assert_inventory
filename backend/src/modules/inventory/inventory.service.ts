@@ -831,6 +831,9 @@ export async function postStoreTransfer(trx: Trx, transferId: string, ctx: Ctx):
   if (!transfer) throw notFound('Store transfer');
   if (transfer.state !== 'draft') throw invalidState('Transfer is not in draft state');
   // Segregation of duties: whoever raised the transfer cannot also post it.
+  // created_by is nullable at the column level, so fail closed when it is
+  // missing: without a known raiser the check cannot be satisfied.
+  if (!transfer.created_by) throw sodViolation('This transfer has no recorded creator, so it cannot be posted');
   if (transfer.created_by === ctx.user.id) throw sodViolation('You raised this transfer, so another storekeeper must post it');
 
   const lines = await trx('inventory.store_transfer_line').where({ transfer_id: transferId });
