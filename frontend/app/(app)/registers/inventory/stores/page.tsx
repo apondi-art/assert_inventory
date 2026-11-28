@@ -1,7 +1,8 @@
 "use client";
 
-import { Plus, Store } from "lucide-react";
+import { Plus, Store, Upload, BarChart2 } from "lucide-react";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ interface StoreRow {
 
 export default function InventoryStoresPage() {
   const { can } = useAuth();
+  const router = useRouter();
   const qc = useQueryClient();
 
   const [openNew, setOpenNew] = useState(false);
@@ -45,6 +47,8 @@ export default function InventoryStoresPage() {
   });
 
   const canCreate = can("inventory.store.create");
+  const canImport = can("imports.batch.create");
+  const canExport = can("reporting.dataset.export");
   const stores = storesQ.data ?? [];
   const depts = deptsQ.data ?? [];
   const deptRequired = form.storeType === "departmental";
@@ -57,11 +61,23 @@ export default function InventoryStoresPage() {
         title="Stores"
         description="County stores where stock is received, held, and issued from."
         actions={
-          canCreate && (
-            <Button onClick={() => { setForm({ code: "", name: "", storeType: "departmental", departmentId: "", location: "" }); setOpenNew(true); }}>
-              <Plus className="size-4" /> New store
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2">
+            {canExport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/reports/stores")}>
+                <BarChart2 className="size-4" /> Export
+              </Button>
+            )}
+            {canImport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/admin/imports")}>
+                <Upload className="size-4" /> Import
+              </Button>
+            )}
+            {canCreate && (
+              <Button onClick={() => { setForm({ code: "", name: "", storeType: "departmental", departmentId: "", location: "" }); setOpenNew(true); }}>
+                <Plus className="size-4" /> New store
+              </Button>
+            )}
+          </div>
         }
       />
 

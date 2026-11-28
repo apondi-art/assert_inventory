@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Tag } from "lucide-react";
+import { Plus, Tag, Upload, BarChart2 } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -52,6 +52,8 @@ export default function InventoryItemsPage() {
   });
 
   const canCreate = can("inventory.item.create");
+  const canImport = can("imports.batch.create");
+  const canExport = can("reporting.dataset.export");
   const categories = categoriesQ.data ?? [];
 
   const filteredItems = (itemsQ.data ?? []).filter((i) =>
@@ -67,16 +69,28 @@ export default function InventoryItemsPage() {
         title="Stock items"
         description="Item master: categories, items, and their variants (makes and models)."
         actions={
-          canCreate && (
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={() => { setCatForm({ code: "", name: "", description: "" }); setOpenNewCategory(true); }}>
-                <Tag className="size-4" /> New category
+          <div className="flex flex-wrap gap-2">
+            {canExport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/reports/inventory_items")}>
+                <BarChart2 className="size-4" /> Export
               </Button>
-              <Button onClick={() => { setItemForm({ code: "", name: "", categoryId: "", unitOfMeasure: "", description: "" }); setOpenNewItem(true); }}>
-                <Plus className="size-4" /> New item
+            )}
+            {canImport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/admin/imports")}>
+                <Upload className="size-4" /> Import
               </Button>
-            </div>
-          )
+            )}
+            {canCreate && (
+              <>
+                <Button variant="outline" onClick={() => { setCatForm({ code: "", name: "", description: "" }); setOpenNewCategory(true); }}>
+                  <Tag className="size-4" /> New category
+                </Button>
+                <Button onClick={() => { setItemForm({ code: "", name: "", categoryId: "", unitOfMeasure: "", description: "" }); setOpenNewItem(true); }}>
+                  <Plus className="size-4" /> New item
+                </Button>
+              </>
+            )}
+          </div>
         }
       />
 
