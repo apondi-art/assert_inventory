@@ -140,10 +140,19 @@ export function AttachmentPicker({ files, onChange, label = "Supporting document
   );
 }
 
-/** Attach the files chosen on a form to the record it created, and say how it went. */
+/**
+ * Attach the files chosen on a form to the record it created, and say how it went.
+ * Never throws: the record is already saved, so an upload failure must not reach the
+ * form's error banner (the user would think the form failed and save it twice).
+ */
 export async function attachAfterCreate(ownerType: string, ownerId: string, files: File[], saved: string): Promise<void> {
   if (!files.length) { toast.success(saved); return; }
-  const failed = await attachFiles(ownerType, ownerId, { supporting: files });
+  let failed: string[];
+  try {
+    failed = await attachFiles(ownerType, ownerId, { supporting: files });
+  } catch {
+    failed = files.map((f) => f.name);
+  }
   if (failed.length) toast.warning(`${saved} ${failed.length === files.length ? "The documents" : `${failed.length} of the documents`} could not be uploaded; attach them again from the record.`);
   else toast.success(`${saved} ${files.length === 1 ? "1 document attached." : `${files.length} documents attached.`}`);
 }

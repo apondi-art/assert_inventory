@@ -67,10 +67,64 @@ describe('supporting documents on forms across the system (#34)', () => {
     expect((await attach(health, 'finance.bank_account', acct.body.id)).status).toBe(403);
   });
 
+  it('takes documents on a project cost (WCO) while it is a draft, and shows them to its approvers', async () => {
+    const uid = (await ctxFor(DEMO.dasoHealth)).user.id;
+    const [project] = await db('projects.wip_project').insert({
+      state: 'active', name: 'Dispensary extension', project_type: 'building', owner_unit_id: await deptId('HEALTH'), created_by: uid,
+    }).returning('id');
+    const [cost] = await db('projects.wip_cost').insert({ project_id: project.id, amount: '250000.00', description: 'IPC 1', created_by: uid }).returning('id');
+    expect((await attach(health, 'projects.wip_cost', cost.id)).status).toBe(201);
+    await db('projects.wip_cost').where({ id: cost.id }).update({ state: 'returned' });
+    expect((await attach(health, 'projects.wip_cost', cost.id)).status).toBe(201);
+    await db('projects.wip_cost').where({ id: cost.id }).update({ state: 'in_approval' });
+    expect((await attach(health, 'projects.wip_cost', cost.id)).status).toBe(403);
+    const approver = await loginAs(DEMO.facc);
+    expect((await approver.get('/api/v1/attachments').query({ ownerType: 'projects.wip_cost', ownerId: cost.id })).body).toHaveLength(2);
+    expect(attachmentOwnerOf('WCO')).toBe('projects.wip_cost');
+  });
+
+  it('closes loss reports and owner changes to new documents once they go for approval', async () => {
+    const loss = await health.post('/api/v1/assets/losses').send({ assetId, incidentType: 'damage', incidentDate: '2026-11-20' });
+    expect(loss.status).toBe(201);
+    const own = await health.post('/api/v1/assets/owner-changes').send({ assetId, toUnitId: await deptId('WATER'), reason: 'Moved ward' });
+    expect(own.status).toBe(201);
+    for (const [table, id] of [['assets.loss', loss.body.id], ['assets.owner_change', own.body.id]]) {
+      expect((await attach(health, table, id)).status, table).toBe(201);
+      await db(table).where({ id }).update({ state: 'submitted' });
+      expect((await attach(health, table, id)).status, table).toBe(403);
+    }
+  });
+
+  it('lets valuers document a class revaluation (no single asset), only while it is a draft, and hides it from others', async () => {
+    const valuer = await loginAs(DEMO.val);
+    const [rev] = await db('valuation.revaluation').insert({
+      doc_type: 'RVL', state: 'draft', class_code: 'LAND', valuation_date: '2026-11-01', created_by: (await ctxFor(DEMO.val)).user.id,
+    }).returning('id');
+    expect((await attach(valuer, 'valuation.revaluation', rev.id)).status).toBe(201);
+    expect((await valuer.get('/api/v1/attachments').query({ ownerType: 'valuation.revaluation', ownerId: rev.id })).body).toHaveLength(1);
+    const outsider = await loginAs(DEMO.ict);
+    expect((await outsider.get('/api/v1/attachments').query({ ownerType: 'valuation.revaluation', ownerId: rev.id })).status).toBe(403);
+    await db('valuation.revaluation').where({ id: rev.id }).update({ state: 'in_approval' });
+    expect((await attach(valuer, 'valuation.revaluation', rev.id)).status).toBe(403);
+  });
+
+  it('lets the legal register document a lease of unregistered land, and a court case', async () => {
+    const legal = await loginAs(DEMO.facc);
+    const [lease] = await db('assets.lease').insert({ lease_type: 'in', start_date: '2026-01-01', description: 'Plot for a market, not yet registered' }).returning('id');
+    expect((await attach(legal, 'assets.lease', lease.id)).status).toBe(201);
+    expect((await health.get('/api/v1/attachments').query({ ownerType: 'assets.lease', ownerId: lease.id })).body).toHaveLength(1);
+    expect((await loginAs(DEMO.ict).then((a) => a.get('/api/v1/attachments').query({ ownerType: 'assets.lease', ownerId: lease.id }))).status).toBe(403);
+
+    const [cas] = await db('legal.litigation').insert({ case_ref: 'HCC 12/2026', description: 'Boundary dispute', plaintiff: 'A. Resident', claim_amount: '0' }).returning('id');
+    expect((await attach(legal, 'legal.litigation', cas.id)).status).toBe(201);
+    expect((await attach(health, 'legal.litigation', cas.id)).status).toBe(403);
+    expect((await health.get('/api/v1/attachments').query({ ownerType: 'legal.litigation', ownerId: cas.id })).body).toHaveLength(1);
+  });
+
   it('covers the forms reviewed, and tells the approval screen where each document type keeps its files', () => {
     expect(RECORD_OWNER_TYPES).toEqual(expect.arrayContaining([
       'tagging.verification', 'assets.maintenance_log', 'assets.signout', 'assets.disposal', 'assets.loss', 'assets.owner_change',
-      'valuation.revaluation', 'assets.lease', 'inventory.stocktake', 'inventory.store_transfer', 'projects.wip_project',
+      'valuation.revaluation', 'assets.lease', 'inventory.stocktake', 'inventory.store_transfer', 'projects.wip_project', 'projects.wip_cost',
       'legal.litigation', 'legal.guarantee', 'legal.stock_loss', 'finance.imprest', 'finance.payable', 'finance.bank_account',
     ]));
     expect(attachmentOwnerOf('DSP')).toBe('assets.disposal');

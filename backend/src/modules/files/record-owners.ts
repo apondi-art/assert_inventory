@@ -46,11 +46,15 @@ const ASSET_RECORDS: AssetRecord[] = [
   },
 ];
 
-/** Registers and documents not tied to one asset: permission to view the register, and to create in it. */
-const REGISTER_RECORDS: { table: string; view: string[]; attach: string[] }[] = [
+/**
+ * Registers and documents not tied to one asset: permission to view the register, and to create in it.
+ * `states` as for asset records: approval documents take documents only while editable.
+ */
+const REGISTER_RECORDS: { table: string; view: string[]; attach: string[]; states?: string[] }[] = [
   { table: 'inventory.stocktake', view: ['inventory.stocktake.view'], attach: ['inventory.stocktake.create'] },
   { table: 'inventory.store_transfer', view: ['inventory.store.view'], attach: ['inventory.transfer.create'] },
   { table: 'projects.wip_project', view: ['projects.wip.view'], attach: ['projects.wip.create'] },
+  { table: 'projects.wip_cost', view: ['projects.wip.view'], attach: ['projects.wip.create'], states: EDITABLE },
   ...['guarantee', 'litigation', 'stock_loss'].map((t) => ({ table: `legal.${t}`, view: ['registers.legal.view'], attach: ['registers.legal.create'] })),
   ...['bank_account', 'cash_float', 'imprest', 'receivable', 'payable', 'loan_receivable', 'loan_payable', 'investment', 'pension', 'accrual', 'contingent_liability']
     .map((t) => ({ table: `finance.${t}`, view: ['registers.financial.view'], attach: ['registers.financial.create'] })),
@@ -62,13 +66,22 @@ const DOCUMENT_OWNERS: Record<string, string> = {
   DSP: 'assets.disposal', LOS: 'assets.loss', OWN: 'assets.owner_change', LSE: 'assets.lease',
   RVL: 'valuation.revaluation', IMP: 'valuation.revaluation',
   GRN: 'inventory.grn', REQ: 'inventory.requisition', STK: 'inventory.stocktake',
-  WOP: 'projects.wip_project',
+  WOP: 'projects.wip_project', WCO: 'projects.wip_cost',
 };
 
 /** The owner types the API accepts, for the frontend and tests. */
 export const RECORD_OWNER_TYPES = [...ASSET_RECORDS.map((r) => r.table), ...REGISTER_RECORDS.map((r) => r.table)];
 
-const rowOf = (table: string, id: string, cols: string[]) => db(table).where({ id }).first(cols).catch(() => undefined);
+/**
+ * The record, or undefined when there is none. An id that is not a uuid cannot
+ * name a record, so Postgres's "invalid text representation" (22P02) also reads
+ * as missing; any other error (connection, schema) is real and is thrown.
+ */
+const rowOf = (table: string, id: string, cols: string[]) =>
+  db(table).where({ id }).first(cols).catch((e: { code?: string }) => {
+    if (e?.code === '22P02') return undefined;
+    throw e;
+  });
 
 export function registerRecordAttachmentOwners(): void {
   for (const r of ASSET_RECORDS) {
@@ -93,9 +106,14 @@ export function registerRecordAttachmentOwners(): void {
   }
   for (const r of REGISTER_RECORDS) {
     const exists = async (id: string) => !!(await rowOf(r.table, id, ['id']));
+    const editable = async (id: string) => {
+      if (!r.states) return exists(id);
+      const row = await rowOf(r.table, id, ['state']);
+      return !!row && r.states.includes(row.state);
+    };
     registerAttachmentOwner(r.table, {
       canView: async (ctx, id) => anyOf(ctx, [...r.view, ...r.attach]) && exists(id),
-      canAttach: async (ctx, id) => anyOf(ctx, r.attach) && exists(id),
+      canAttach: async (ctx, id) => anyOf(ctx, r.attach) && editable(id),
     });
   }
   for (const [code, owner] of Object.entries(DOCUMENT_OWNERS)) registerDocumentAttachments(code, owner);

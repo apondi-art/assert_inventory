@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { AssetPicker } from "@/components/patterns/pickers";
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { api } from "@/lib/api";
+import { AttachmentPicker, attachAfterCreate } from "@/components/patterns/attachments";
 import { todayEat } from "@/lib/format";
 
 const kes = (v: number) => v.toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -26,6 +26,7 @@ export function RevaluationDialog({ open, onOpenChange, assetId, onCreated }: {
 }) {
   const qc = useQueryClient();
   const [form, setForm] = useState({ docType: "RVL", assetId: "", newValue: "", valuationDate: todayEat(), valuerName: "", valuationBasis: "", notes: "" });
+  const [files, setFiles] = useState<File[]>([]);
   const chosen = assetId ?? form.assetId;
   const asset = useQuery({ queryKey: ["asset", chosen], queryFn: () => api.get<any>(`/assets/assets/${chosen}`), enabled: open && !!chosen });
   const current = asset.data ? Number(asset.data.nbv) : null;
@@ -39,14 +40,15 @@ export function RevaluationDialog({ open, onOpenChange, assetId, onCreated }: {
       description="Record a new value from a valuation report. It goes to the AMU for review, then to the Head of AMU to post."
       submitLabel="Save draft" disabled={!chosen || form.newValue === "" || Number(form.newValue) < 0 || impInvalid || !form.valuationDate}
       onSubmit={async () => {
-        await api.post("/valuation/revaluations", {
+        const rev = await api.post<{ id: string }>("/valuation/revaluations", {
           docType: form.docType, assetId: chosen, valuationDate: form.valuationDate, valuerName: form.valuerName || null,
           valuationBasis: form.valuationBasis || null, notes: form.notes || null,
           lines: [{ assetId: chosen, newValue: Number(form.newValue).toFixed(2) }],
         });
-        toast.success("Draft saved. Submit it for approval from the list.");
+        await attachAfterCreate("valuation.revaluation", rev.id, files, "Draft saved. Submit it for approval from the list.");
         qc.invalidateQueries({ queryKey: ["revaluations"] });
         setForm({ docType: "RVL", assetId: "", newValue: "", valuationDate: todayEat(), valuerName: "", valuationBasis: "", notes: "" });
+        setFiles([]);
         onCreated?.();
       }}>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -76,6 +78,7 @@ export function RevaluationDialog({ open, onOpenChange, assetId, onCreated }: {
       <Field label="Notes" htmlFor="rv-notes">
         <Input id="rv-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
       </Field>
+      <AttachmentPicker files={files} onChange={setFiles} hint="Optional. The valuation report, photos." />
     </FormDialog>
   );
 }
