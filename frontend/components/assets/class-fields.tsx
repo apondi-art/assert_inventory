@@ -89,7 +89,9 @@ function GpsInput({ id, value, onChange }: { id: string; value: string; onChange
         setLocating(false);
         const round = (n: number) => String(Number(n.toFixed(6)));
         onChange(`${round(pos.coords.latitude)}, ${round(pos.coords.longitude)}`);
-        toast.success(`Location captured (accurate to about ${Math.round(pos.coords.accuracy)} m).`);
+        const metres = Math.round(pos.coords.accuracy);
+        if (metres > 50) toast.warning(`Location captured, but only accurate to about ${metres} m. Move to open ground and try again, or type the coordinates.`);
+        else toast.success(`Location captured (accurate to about ${metres} m).`);
       },
       (err) => {
         setLocating(false);
@@ -105,6 +107,7 @@ function GpsInput({ id, value, onChange }: { id: string; value: string; onChange
         aria-label="Use my current location" title="Use my current location">
         <LocateFixed className={locating ? "size-4 animate-pulse" : "size-4"} />
       </Button>
+      <span className="sr-only" role="status" aria-live="polite">{locating ? "Finding your location…" : ""}</span>
     </div>
   );
 }

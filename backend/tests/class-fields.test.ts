@@ -3,6 +3,7 @@ import { db, deptId, loginAs, DEMO, prepare, ctxFor } from './helpers.js';
 import { CLASS_FIELDS, CLASS_STANDARD_FIELDS, parseClassAttrs, parseGps, allClassFields } from '../src/modules/assets/class-fields.js';
 import { ASSET_CLASSES, postRegistration } from '../src/modules/assets/assets.service.js';
 import { registerAssetHandlers } from '../src/modules/assets/handlers.js';
+import { moveFreeTextGps, up as moveLandGpsText } from '../src/modules/assets/migrations/20270103_1000_assets_land_gps_free_text.js';
 
 describe('class-specific asset fields', () => {
   it('defines fields for every asset class', () => {
@@ -63,6 +64,14 @@ describe('class-specific asset fields', () => {
     expect(() => parseClassAttrs('ROAD', { gps_start: 12 }, false)).toThrow();
   });
 
+  it('rejects free-text LAND gps, which used to be allowed (old values are moved by a migration)', () => {
+    // Deliberate break: LAND gps was free text before it became a point.
+    expect(() => parseClassAttrs('LAND', { gps: 'near the river' }, false)).toThrow(/not valid/i);
+    expect(moveFreeTextGps({ gps: 'near the river', title_no: 'T/1' })).toEqual({ title_no: 'T/1', nearest_town: 'near the river' });
+    expect(moveFreeTextGps({ gps: ' near the river ', nearest_town: 'Kisumu' })).toEqual({ nearest_town: 'Kisumu; near the river' });
+    for (const keep of [{ gps: '-0.0917, 34.768' }, { gps: '' }, { title_no: 'T/1' }]) expect(moveFreeTextGps(keep), JSON.stringify(keep)).toBeNull();
+  });
+
   it('checks the end chainage is not before the start', () => {
     expect(parseClassAttrs('ROAD', { chainage_start: '2.35', chainage_end: '14.8' }, false)).toEqual({ chainage_start: 2.35, chainage_end: 14.8 });
     expect(parseClassAttrs('ROAD', { chainage_start: 3, chainage_end: 3 }, false)).toEqual({ chainage_start: 3, chainage_end: 3 });
@@ -113,6 +122,28 @@ describe('class-specific asset fields over the API', () => {
 
     const rows = await db('assets.asset as a').whereRaw("a.attrs->>'chassis_no' = ?", ['CH-778']).count('* as n').first();
     expect(Number(rows!.n)).toBe(1);
+  });
+
+  it('moves free-text gps on open LAND registrations into nearest town, so they can be submitted again', async () => {
+    const officer = await loginAs(DEMO.dasoHealth);
+    const uid = (await ctxFor(DEMO.dasoHealth)).user.id;
+    const attrs = { title_no: 'KISUMU/BLOCK 9/1', ownership_document: 'Title deed', gps: 'near the river' };
+    const [draft] = await db('assets.registration').insert({
+      doc_type: 'REG', state: 'draft', owner_unit_id: healthId, class_code: 'LAND', description: 'Old draft plot', acquisition_cost: '100000.00',
+      attrs: JSON.stringify(attrs), created_by: uid,
+    }).returning('*');
+    const [posted] = await db('assets.registration').insert({
+      doc_type: 'REG', state: 'posted', owner_unit_id: healthId, class_code: 'LAND', description: 'Old posted plot', acquisition_cost: '100000.00',
+      attrs: JSON.stringify(attrs), created_by: uid,
+    }).returning('*');
+    expect((await officer.post(`/api/v1/workflow/documents/REG/${draft.id}/submit`).set('Idempotency-Key', 'cf-gps-1').send({})).status).toBe(400);
+
+    await moveLandGpsText(db);
+
+    const fixed = await db('assets.registration').where({ id: draft.id }).first();
+    expect(fixed.attrs).toEqual({ title_no: 'KISUMU/BLOCK 9/1', ownership_document: 'Title deed', nearest_town: 'near the river' });
+    expect((await db('assets.registration').where({ id: posted.id }).first()).attrs.gps).toBe('near the river');
+    expect((await officer.post(`/api/v1/workflow/documents/REG/${draft.id}/submit`).set('Idempotency-Key', 'cf-gps-2').send({})).status).toBeLessThan(300);
   });
 
   it('will not submit a registration whose mandatory class details are missing (e.g. a draft raised by a GRN)', async () => {
