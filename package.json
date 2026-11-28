@@ -10,7 +10,7 @@
     "db:down": "docker compose -f docker-compose.dev.yml down",
     "db:nuke": "docker compose -f docker-compose.dev.yml down -v",
     "db:reset": "npm --prefix backend run db:reset",
-    "test": "npm --prefix backend test",
+    "test": "npm --prefix backend test && npm --prefix frontend test",
     "lint": "npm --prefix backend run lint && npm --prefix frontend run lint",
     "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
     "check": "npm run lint && npm run typecheck && npm test && npm --prefix frontend run check:contrast"
