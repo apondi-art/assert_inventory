@@ -27,7 +27,9 @@ export function createApp(): express.Express {
   const app = express();
   const c = config();
   app.disable('x-powered-by');
-  app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+  // In production (Render, Fly, etc.) the app sits behind a load-balancer: trust one
+  // upstream proxy hop so req.ip and req.secure reflect the real client, not the LB.
+  app.set('trust proxy', c.NODE_ENV === 'production' ? 1 : 'loopback, linklocal, uniquelocal');
 
   app.use(requestId);
   app.use(pinoHttp({ logger, genReqId: (req) => (req as { id?: string }).id ?? '', autoLogging: { ignore: (req) => req.url === '/api/health' } }));

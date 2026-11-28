@@ -1,5 +1,8 @@
 # Operations
 
+For the initial hosting setup (Vercel + Supabase + Render) and the ongoing migration
+workflow see **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
+
 - **Health**: `GET /api/health` (liveness), `GET /api/ready` (database + storage).
 - **Logs**: JSON (pino) to stdout with `request_id`; secrets and cookies redacted.
 - **Jobs** (pg-boss): SLA reminders/escalation (5 min), audit partitions (daily), audit chain verification (daily, alerts HAMU/ICT/IA), attachment expiry alerts, export expiry, session/idempotency purge, email outbox (10 s).
