@@ -9,7 +9,7 @@ import { loadAuthUser } from '../iam/user-loader.js';
 import { can } from '../iam/permissions.js';
 import { downloadFile } from '../files/files.service.js';
 import { getDataset, listDatasets } from './datasets.js';
-import { describeDataset, querySchema, runQuery } from './query.js';
+import { describeDataset, filterOptions, optionsSchema, querySchema, runQuery } from './query.js';
 import { globalSearch } from './search.js';
 import * as svc from './reporting.service.js';
 import * as treasury from './treasury.service.js';
@@ -30,6 +30,11 @@ r.get('/datasets/:key', {
     if (!d || !can(ctx.user, d.viewPermission)) throw notFound('Dataset');
     return describeDataset(d, ctx);
   },
+});
+
+r.post('/datasets/:key/options', {
+  summary: 'The values a column can be filtered by, with counts', status: 200, params: z.object({ key: z.string() }), body: optionsSchema,
+  handler: ({ ctx, params, body }) => filterOptions(db, ctx, params.key, body),
 });
 
 // The one query endpoint every list screen uses (guide §12.1).

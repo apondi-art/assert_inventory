@@ -5,7 +5,7 @@ import type { Db } from '../../platform/db.js';
 import { badRequest, forbidden, notFound } from '../../platform/errors.js';
 import { can } from '../iam/permissions.js';
 import { audit } from '../audit/audit.service.js';
-import { ColumnDef, DatasetDef, getDataset } from './datasets.js';
+import { ColumnDef, DatasetDef, filterKind, getDataset, mainFilters } from './datasets.js';
 
 const filterSchema = z.object({
   field: z.string(),
@@ -248,11 +248,44 @@ export async function runQuery(db: Db, ctx: Ctx, input: QueryInput, opts: { noPa
   return { dataset: ds.key, columns: outCols, rows, total: totalRows, totals, page: q.page, pageSize, pages: Math.max(1, Math.ceil(totalRows / pageSize)), link: ds.link, pk: ds.pk };
 }
 
+export const optionsSchema = z.object({
+  column: z.string(),
+  /** Text typed into the list of values. */
+  search: z.string().trim().max(200).optional(),
+  /** What the list is already narrowed by, so counts match what the user is looking at. */
+  query: querySchema.pick({ filters: true, search: true, as_at: true }).partial().default({}),
+  limit: z.number().int().min(1).max(200).default(50),
+});
+export type OptionsInput = z.infer<typeof optionsSchema>;
+
+/**
+ * The distinct values of one column, for a tick-list filter. Same permission and scope rules as the
+ * query itself. The column's own filter is left out so the user can add to what is already ticked.
+ */
+export async function filterOptions(db: Db, ctx: Ctx, key: string, input: OptionsInput) {
+  const ds = getDataset(key);
+  if (!ds) throw notFound('Dataset');
+  if (!can(ctx.user, ds.viewPermission)) throw forbidden();
+  const c = colOf(ds, ctx, input.column);
+  if (c.mask === 'pii' && !can(ctx.user, 'reporting.dataset.export_pii')) throw forbidden(`You cannot list the values of "${c.label}"`);
+  if (filterKind(c) !== 'choices') throw badRequest(`"${c.label}" is not filtered by choosing values`);
+  const { filters = [], search, as_at } = input.query;
+  const q = querySchema.parse({ dataset: key, search, as_at, filters: filters.filter((f) => f.field !== c.key) });
+  const qb = build(db, ctx, ds, q).whereRaw(`(${c.sql}) IS NOT NULL AND (${c.sql})::text <> ''`);
+  if (input.search) qb.whereRaw(`(${c.sql})::text ILIKE ? ESCAPE '\\'`, [`%${esc(input.search)}%`]);
+  const rows = (await qb.select(db.raw(`(${c.sql})::text AS value, count(*)::int AS count`)).groupByRaw('1').orderByRaw('1').limit(input.limit + 1)) as { value: string; count: number }[];
+  return { options: rows.slice(0, input.limit), more: rows.length > input.limit };
+}
+
 export function describeDataset(ds: DatasetDef, ctx: Ctx) {
+  const visible = ds.columns.filter((c) => !c.permission || can(ctx.user, c.permission));
+  const kind = (c: ColumnDef) => (c.mask === 'pii' && filterKind(c) === 'choices' && !can(ctx.user, 'reporting.dataset.export_pii') ? 'text' : filterKind(c));
   return {
+    mainFilters: mainFilters(ds).filter((k) => visible.some((c) => c.key === k && kind(c) !== 'none')),
     key: ds.key, label: ds.label, module: ds.module, description: ds.description, defaultColumns: ds.defaultColumns, defaultSort: ds.defaultSort, dateFields: ds.dateFields ?? [],
     searchable: !!ds.searchColumns?.length, supportsAsAt: !!ds.asAt, link: ds.link,
-    columns: ds.columns.filter((c) => !c.permission || can(ctx.user, c.permission)).map((c) => ({
+    columns: visible.map((c) => ({
+      filterKind: kind(c),
       key: c.key, label: c.label, type: c.type, enumValues: c.enumValues, filterable: c.filterable !== false, sortable: c.sortable !== false, groupable: c.groupable ?? (c.type === 'text' || c.type === 'enum' || c.type === 'relation'),
       ops: OPS[c.type], masked: c.mask === 'pii',
     })),

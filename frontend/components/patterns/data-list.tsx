@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ArrowUpDown, BookmarkPlus, Columns3, Download, Filter, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, BookmarkPlus, Columns3, Download, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,36 +16,19 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/patterns/empty-state";
-import { PeriodPicker, PeriodRangePicker, periodLabel, type PeriodRangeValue } from "@/components/patterns/period-picker";
+import { FilterBar, FilterSheet } from "@/components/patterns/filter-bar";
+import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { ApiError, api, downloadFrom, errorMessage, request } from "@/lib/api";
 import { formatDate, formatDateTime, formatMoney, formatNumber, humanize } from "@/lib/format";
 import type { DatasetColumn, DatasetDef, QueryFilter, QueryResult, QueryState } from "@/lib/types";
+import { useListUrl } from "@/lib/use-list-url";
 import { useAuth } from "@/components/providers/providers";
 import { cn } from "@/lib/utils";
 
-const OP_LABELS: Record<string, string> = {
-  eq: "is", ne: "is not", contains: "contains", starts_with: "starts with", in: "is any of", not_in: "is none of", empty: "is empty", not_empty: "is not empty",
-  "<": "less than", "<=": "at most", ">": "more than", ">=": "at least", between: "between", on: "on", before: "before", after: "after",
-  preset: "in a period (month, quarter, year)", period_range: "between periods",
-};
-function describe(f: QueryFilter, col?: DatasetColumn) {
-  let v: string;
-  if (f.op === "period_range") {
-    const pr = f.value as PeriodRangeValue | undefined;
-    v = pr ? `${pr.fromLabel} – ${pr.toLabel}` : "";
-  } else if (Array.isArray(f.value)) {
-    v = (f.value as unknown[]).join(" – ");
-  } else if (f.op === "preset") {
-    v = periodLabel(String(f.value));
-  } else {
-    v = String(f.value ?? "");
-  }
-  return `${col?.label ?? f.field} ${OP_LABELS[f.op] ?? f.op}${["empty", "not_empty"].includes(f.op) ? "" : ` ${v}`}`;
-}
-
 export function renderCell(col: { key: string; type: string }, v: unknown): React.ReactNode {
   if (v === null || v === undefined || v === "") return <span className="text-muted-foreground">—</span>;
+  if (col.key === "class_code" && ASSET_CLASS_LABEL[String(v)]) return ASSET_CLASS_LABEL[String(v)];
   switch (col.type) {
     case "money": return <span className="tabular">{formatMoney(v as string)}</span>;
     case "number": return <span className="tabular">{formatNumber(v as string)}</span>;
@@ -55,73 +38,6 @@ export function renderCell(col: { key: string; type: string }, v: unknown): Reac
     case "enum": return col.key === "status" || col.key === "state" ? <StatusBadge status={String(v)} /> : humanize(String(v));
     default: return String(v);
   }
-}
-
-function FilterEditor({ columns, onAdd }: { columns: DatasetColumn[]; onAdd: (f: QueryFilter) => void }) {
-  const cols = columns.filter((c) => c.filterable && c.ops.length);
-  const [field, setField] = useState(cols[0]?.key ?? "");
-  const col = cols.find((c) => c.key === field);
-  const [op, setOp] = useState(col?.ops[0] ?? "eq");
-  const [a, setA] = useState("");
-  const [b, setB] = useState("");
-  const [many, setMany] = useState<string[]>([]);
-  const [periodRange, setPeriodRange] = useState<PeriodRangeValue | null>(null);
-  useEffect(() => { setOp(col?.ops[0] ?? "eq"); setA(""); setB(""); setMany([]); setPeriodRange(null); }, [field]);
-  if (!col) return null;
-  const needsValue = !["empty", "not_empty"].includes(op);
-  const isDate = col.type === "date" || col.type === "datetime";
-  const valid = !needsValue || (op === "period_range" ? !!periodRange?.fromDate && !!periodRange?.toDate : op === "between" ? !!a && !!b : op === "in" || op === "not_in" ? (col.type === "enum" ? many.length > 0 : !!a) : !!a || col.type === "boolean");
-  function add() {
-    let value: unknown = a;
-    if (op === "period_range") value = periodRange;
-    else if (op === "between") value = [a, b];
-    else if (op === "in" || op === "not_in") value = col!.type === "enum" ? many : a.split(",").map((s) => s.trim()).filter(Boolean);
-    else if (col!.type === "boolean") value = a === "true";
-    else if (col!.type === "number" || col!.type === "money") value = Number(a);
-    onAdd({ field, op, ...(needsValue ? { value } : {}) });
-  }
-  return (
-    <div className="grid gap-3">
-      <div className="grid gap-1.5">
-        <Label>Column</Label>
-        <SimpleSelect value={field} onChange={setField} options={cols.map((c) => ({ value: c.key, label: c.label }))} />
-      </div>
-      <div className="grid gap-1.5">
-        <Label>Condition</Label>
-        <SimpleSelect value={op} onChange={setOp} options={col.ops.map((o) => ({ value: o, label: OP_LABELS[o] ?? o }))} />
-      </div>
-      {needsValue && (
-        <div className="grid gap-1.5">
-          {op !== "preset" && op !== "period_range" && <Label>Value</Label>}
-          {op === "period_range" ? (
-            <PeriodRangePicker value={periodRange} onChange={setPeriodRange} />
-          ) : op === "preset" ? (
-            <PeriodPicker value={a} onChange={setA} />
-          ) : col.type === "boolean" ? (
-            <SimpleSelect value={a} onChange={setA} options={[{ value: "true", label: "Yes" }, { value: "false", label: "No" }]} />
-          ) : col.type === "enum" && (op === "in" || op === "not_in") ? (
-            <div className="grid max-h-40 gap-1.5 overflow-y-auto rounded-md border p-2">
-              {col.enumValues?.map((v) => (
-                <label key={v} className="flex items-center gap-2 text-sm">
-                  <Checkbox checked={many.includes(v)} onCheckedChange={(c) => setMany((m) => (c ? [...m, v] : m.filter((x) => x !== v)))} /> {humanize(v)}
-                </label>
-              ))}
-            </div>
-          ) : col.type === "enum" ? (
-            <SimpleSelect value={a} onChange={setA} options={(col.enumValues ?? []).map((v) => ({ value: v, label: humanize(v) }))} />
-          ) : op === "between" ? (
-            <div className="grid grid-cols-2 gap-2">
-              <Input aria-label="From" type={isDate ? "date" : "number"} value={a} onChange={(e) => setA(e.target.value)} />
-              <Input aria-label="To" type={isDate ? "date" : "number"} value={b} onChange={(e) => setB(e.target.value)} />
-            </div>
-          ) : (
-            <Input type={isDate ? "date" : col.type === "number" || col.type === "money" ? "number" : "text"} value={a} onChange={(e) => setA(e.target.value)} placeholder={op === "in" ? "Comma-separated" : undefined} />
-          )}
-        </div>
-      )}
-      <Button size="sm" disabled={!valid} onClick={add}>Add filter</Button>
-    </div>
-  );
 }
 
 export interface DataListProps {
@@ -136,7 +52,8 @@ export interface DataListProps {
   emptyTitle?: string;
 }
 
-/** One list component for every dataset: search, filters, columns, sort, saved views, totals, export. */
+/** One list component for every dataset: search, filters, columns, sort, saved views, totals, export.
+ *  Unless `compact`, what is on screen is kept in the address bar. */
 export function DataList({ dataset, initialFilters = [], rowHref, actions, pageSize = 25, compact, emptyTitle = "Nothing here yet" }: DataListProps) {
   const router = useRouter();
   const qc = useQueryClient();
@@ -144,11 +61,19 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
   const def = useQuery({ queryKey: ["dataset", dataset], queryFn: () => api.get<DatasetDef>(`/reporting/datasets/${dataset}`), staleTime: 5 * 60_000 });
   const [state, setState] = useState<QueryState>({ dataset, filters: initialFilters, page: 1, page_size: pageSize });
   const [searchText, setSearchText] = useState("");
-  const [filterOpen, setFilterOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [viewName, setViewName] = useState("");
 
-  useEffect(() => { const t = setTimeout(() => setState((s) => ({ ...s, search: searchText || undefined, page: 1 })), 300); return () => clearTimeout(t); }, [searchText]);
+  const ready = useListUrl(!compact, state, pageSize, (saved) => {
+    setState((s) => ({ ...s, ...saved, filters: saved.filters ?? [] }));
+    setSearchText(saved.search ?? "");
+  });
+
+  // typing searches after a short pause; an unchanged search must not send the user back to page 1
+  useEffect(() => {
+    const t = setTimeout(() => setState((s) => ((s.search ?? "") === searchText ? s : { ...s, search: searchText || undefined, page: 1 })), 300);
+    return () => clearTimeout(t);
+  }, [searchText]);
 
   const d = def.data;
   const cols = state.columns ?? d?.defaultColumns;
@@ -157,7 +82,7 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
   const result = useQuery({
     queryKey: ["query", query],
     queryFn: ({ signal }) => request<QueryResult>("/reporting/query", { method: "POST", body: query, signal }),
-    enabled: !!d,
+    enabled: !!d && ready,
     placeholderData: (p) => p,
   });
   const views = useQuery({ queryKey: ["views", dataset], queryFn: () => api.get<any[]>("/reporting/views", { dataset }), enabled: can("reporting.view.create") });
@@ -196,6 +121,8 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
   const shown = (cols ?? []).map((k) => colDefs.get(k)).filter(Boolean) as DatasetColumn[];
   const res = result.data;
   const hasFilters = state.filters.length > 0 || !!state.search;
+  const setFilters = (filters: QueryFilter[]) => setState((s) => ({ ...s, filters, page: 1 }));
+  const clearAll = () => { setSearchText(""); setState((s) => ({ ...s, filters: [], search: undefined, page: 1 })); };
 
   const toggleSort = (key: string) =>
     setState((s) => {
@@ -209,19 +136,14 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
       {!compact && (
         <div className="flex flex-wrap items-center gap-2">
           {d?.searchable && (
-            <div className="relative min-w-52 flex-1 sm:max-w-xs">
+            <div className="relative min-w-52 flex-1 basis-full sm:max-w-xs sm:basis-0">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-              <Input aria-label="Search this list" placeholder="Search…" value={searchText} onChange={(e) => setSearchText(e.target.value)} className="h-9 bg-card pl-8" />
+              <Input aria-label="Search this list" placeholder="Search…" value={searchText} onChange={(e) => setSearchText(e.target.value)} className="h-11 bg-card pl-8 md:h-9" />
             </div>
           )}
-          <Popover open={filterOpen} onOpenChange={setFilterOpen}>
-            <PopoverTrigger render={<Button variant="outline" size="sm" className="h-9 gap-1.5 bg-card"><Filter className="size-4" /> Filter{state.filters.length ? ` (${state.filters.length})` : ""}</Button>} />
-            <PopoverContent align="start" className="w-80">
-              {d && <FilterEditor columns={d.columns} onAdd={(f) => { setState((s) => ({ ...s, filters: [...s.filters, f], page: 1 })); setFilterOpen(false); }} />}
-            </PopoverContent>
-          </Popover>
+          {d && <FilterSheet def={d} query={query} onChange={setFilters} onClear={clearAll} canClear={hasFilters} total={result.data?.total} className="flex-1 md:hidden" />}
           <Popover>
-            <PopoverTrigger render={<Button variant="outline" size="sm" className="h-9 gap-1.5 bg-card"><Columns3 className="size-4" /> Columns</Button>} />
+            <PopoverTrigger render={<Button variant="outline" size="sm" className="h-11 min-w-11 gap-1.5 bg-card md:h-9"><Columns3 className="size-4" /> <span className="sr-only md:not-sr-only">Columns</span></Button>} />
             <PopoverContent align="start" className="max-h-80 w-64 overflow-y-auto">
               <div className="grid gap-1.5">
                 {d?.columns.map((c) => (
@@ -237,13 +159,13 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
           <div className="ml-auto flex items-center gap-2">
             {can("reporting.view.create") && (
               <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-9 gap-1.5 bg-card"><BookmarkPlus className="size-4" /> Views</Button>} />
+                <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-11 min-w-11 gap-1.5 bg-card md:h-9"><BookmarkPlus className="size-4" /> <span className="sr-only md:not-sr-only">Views</span></Button>} />
                 <DropdownMenuContent align="end" className="w-56">
                   <DropdownMenuGroup>
                     <DropdownMenuLabel>Saved views</DropdownMenuLabel>
                     {views.data?.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">None yet</p>}
                     {views.data?.map((v) => (
-                      <DropdownMenuItem key={v.id} onClick={() => setState({ ...(v.definition as QueryState), dataset, page: 1, page_size: pageSize })}>{v.name}<span className="ml-auto text-xs text-muted-foreground">{v.visibility}</span></DropdownMenuItem>
+                      <DropdownMenuItem key={v.id} onClick={() => { const def = v.definition as QueryState; setSearchText(def.search ?? ""); setState({ ...def, filters: def.filters ?? [], dataset, page: 1, page_size: pageSize }); }}>{v.name}<span className="ml-auto text-xs text-muted-foreground">{v.visibility}</span></DropdownMenuItem>
                     ))}
                   </DropdownMenuGroup>
                   <DropdownMenuSeparator />
@@ -253,7 +175,7 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
             )}
             {can("reporting.dataset.export") && (
               <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-9 gap-1.5 bg-card"><Download className="size-4" /> Export</Button>} />
+                <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-11 min-w-11 gap-1.5 bg-card md:h-9"><Download className="size-4" /> <span className="sr-only md:not-sr-only">Export</span></Button>} />
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={() => void doExport("xlsx")}>Excel (.xlsx)</DropdownMenuItem>
                   <DropdownMenuItem onClick={() => void doExport("csv")}>CSV</DropdownMenuItem>
@@ -276,19 +198,7 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
         </DialogContent>
       </Dialog>
 
-      {hasFilters && (
-        <div className="flex flex-wrap items-center gap-1.5" aria-label="Active filters">
-          {state.search && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-xs text-accent-foreground">Search “{state.search}”
-              <button aria-label="Clear search" onClick={() => setSearchText("")}><X className="size-3" /></button></span>
-          )}
-          {state.filters.map((f, i) => (
-            <span key={i} className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-xs text-accent-foreground">{describe(f, colDefs.get(f.field))}
-              <button aria-label={`Remove filter ${describe(f, colDefs.get(f.field))}`} onClick={() => setState((s) => ({ ...s, filters: s.filters.filter((_, j) => j !== i), page: 1 }))}><X className="size-3" /></button></span>
-          ))}
-          <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setSearchText(""); setState((s) => ({ ...s, filters: [], search: undefined, page: 1 })); }}>Clear all</Button>
-        </div>
-      )}
+      {!compact && d && <FilterBar def={d} query={query} onChange={setFilters} onClear={clearAll} canClear={hasFilters} />}
 
       <div className={cn("overflow-hidden rounded-xl border bg-card transition-opacity", result.isFetching && res && "opacity-70")}>
         {/* Phones: one card per row (title + the key facts) instead of a sideways-scrolling table */}

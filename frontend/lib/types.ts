@@ -120,6 +120,8 @@ export interface DatasetColumn {
   groupable: boolean;
   ops: string[];
   masked: boolean;
+  /** How the filter bar asks for a value. */
+  filterKind: "choices" | "date" | "range" | "text" | "none";
 }
 export interface DatasetDef {
   key: string;
@@ -132,6 +134,8 @@ export interface DatasetDef {
   searchable: boolean;
   supportsAsAt: boolean;
   link?: string;
+  /** Columns offered as filter buttons above the list. */
+  mainFilters: string[];
   columns: DatasetColumn[];
 }
 export interface QueryFilter {
