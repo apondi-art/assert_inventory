@@ -115,6 +115,7 @@ export const NAV: NavEntry[] = [
       { section: "System setup", label: "Financial periods", href: "/admin/periods", icon: CalendarClock, perm: ["core.period.view"] },
       { section: "System setup", label: "Number series", href: "/admin/number-series", icon: Hash, perm: ["core.series.view"] },
       { section: "System setup", label: "Workflows", href: "/admin/workflow", icon: GitBranch, perm: ["workflow.route.view"] },
+      { section: "System setup", label: "Download rules", href: "/admin/download-rules", icon: ShieldCheck, perm: ["reporting.download_rule.configure"] },
       { section: "System setup", label: "Treasury templates", href: "/admin/treasury", icon: FileSpreadsheet, perm: ["reporting.treasury.create"] },
       { section: "System setup", label: "Notification texts", href: "/admin/notifications", icon: Bell, perm: ["notifications.template.view"] },
       { section: "Oversight", label: "Imports", href: "/admin/imports", icon: Upload, perm: ["imports.batch.view", "imports.batch.create"] },

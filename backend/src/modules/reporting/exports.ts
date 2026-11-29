@@ -44,6 +44,10 @@ export function buildCsv(res: QueryResult): Buffer {
   return Buffer.from('﻿' + lines.join('\r\n') + '\r\n', 'utf8'); // UTF-8 with BOM so Excel opens it correctly
 }
 
+export type Orientation = 'portrait' | 'landscape';
+/** Used when the person does not choose: more than five columns need the wider page. */
+export const defaultOrientation = (columns: number): Orientation => (columns > 5 ? 'landscape' : 'portrait');
+
 export interface ExportMeta {
   title: string;
   reference: string;
@@ -51,6 +55,10 @@ export interface ExportMeta {
   filtersText: string[];
   asAt?: string;
   generatedAt: Date;
+  /** A look at the file before it is requested: every page says so. */
+  preview?: boolean;
+  /** PDF page; `defaultOrientation` when not given. */
+  orientation?: Orientation;
 }
 
 export async function buildXlsx(res: QueryResult, meta: ExportMeta): Promise<Buffer> {
@@ -98,9 +106,37 @@ export async function buildXlsx(res: QueryResult, meta: ExportMeta): Promise<Buf
 
 const CREST = path.resolve(import.meta.dirname, '../../../assets/crest.png');
 
+/** A cell holds one line: a height of one line makes pdfkit cut the rest off with "…" instead of wrapping over the next row. */
+const ONE_LINE = { height: 9, ellipsis: true } as const;
+
+/**
+ * Column widths for a page `usable` points wide, from what each column needs to show everything.
+ * With room to spare it is shared out; without, the widest columns are levelled down until the rest
+ * fit whole, so numbers and codes are never the ones cut short.
+ */
+export function fitColumns(needed: number[], usable: number): number[] {
+  const total = needed.reduce((a, b) => a + b, 0);
+  if (total <= usable) return needed.map((w) => (w * usable) / total);
+  const rising = [...needed].sort((a, b) => a - b);
+  let left = usable;
+  let cap = 0;
+  for (let i = 0; i < rising.length; i++) {
+    cap = left / (rising.length - i);
+    if (rising[i]! > cap) break;
+    left -= rising[i]!;
+  }
+  return needed.map((w) => Math.min(w, cap));
+}
+
+/** How a value is printed in the PDF. */
+const pdfText = (v: unknown, type: string): string => {
+  const raw = iso(v, type);
+  return raw === null || raw === undefined ? '' : type === 'money' ? Number(raw).toLocaleString('en-KE', { minimumFractionDigits: 2 }) : type === 'boolean' ? (raw ? 'Yes' : 'No') : String(raw);
+};
+
 export function buildPdf(res: QueryResult, meta: ExportMeta): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', layout: res.columns.length > 5 ? 'landscape' : 'portrait', margin: 36, bufferPages: true, info: { Title: meta.title, Author: meta.userName, Creator: 'Kisumu County IAMRS' } });
+    const doc = new PDFDocument({ size: 'A4', layout: meta.orientation ?? defaultOrientation(res.columns.length), margin: 36, bufferPages: true, info: { Title: meta.title, Author: meta.userName, Creator: 'Kisumu County IAMRS' } });
     const chunks: Buffer[] = [];
     doc.on('data', (c: Buffer) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -109,11 +145,15 @@ export function buildPdf(res: QueryResult, meta: ExportMeta): Promise<Buffer> {
     const left = doc.page.margins.left;
     const usable = doc.page.width - left - doc.page.margins.right;
     const bottom = () => doc.page.height - doc.page.margins.bottom - 34;
-    const widths = (() => {
-      const w = res.columns.map((c) => Math.max(8, c.width ?? 14));
-      const sum = w.reduce((a, b) => a + b, 0);
-      return w.map((x) => (x / sum) * usable);
-    })();
+    // the first few hundred rows are enough to judge how wide each column wants to be
+    const widths = fitColumns(res.columns.map((c) => {
+      doc.font('Helvetica-Bold').fontSize(7);
+      const total = res.totals[c.key];
+      let w = Math.max(doc.widthOfString(c.label), total === undefined ? 0 : doc.widthOfString(pdfText(total, c.type)));
+      doc.font('Helvetica');
+      for (const r of res.rows.slice(0, 300)) w = Math.max(w, doc.widthOfString(pdfText(r[c.key], c.type)));
+      return w + 8;
+    }), usable);
 
     const drawHeader = () => {
       let y = 36;
@@ -131,7 +171,7 @@ export function buildPdf(res: QueryResult, meta: ExportMeta): Promise<Buffer> {
       const h = 16;
       doc.rect(left, y, usable, h).fill('#062B40');
       doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(7);
-      res.columns.forEach((c, i) => { doc.text(c.label, x + 3, y + 5, { width: widths[i]! - 6, lineBreak: false, ellipsis: true }); x += widths[i]!; });
+      res.columns.forEach((c, i) => { doc.text(c.label, x + 3, y + 5, { width: widths[i]! - 6, ...ONE_LINE }); x += widths[i]!; });
       return y + h;
     };
 
@@ -144,9 +184,8 @@ export function buildPdf(res: QueryResult, meta: ExportMeta): Promise<Buffer> {
       doc.fillColor('#0F172A');
       let x = left;
       res.columns.forEach((c, i) => {
-        const raw = iso(r[c.key], c.type);
-        const text = raw === null || raw === undefined ? '' : c.type === 'money' ? Number(raw).toLocaleString('en-KE', { minimumFractionDigits: 2 }) : c.type === 'boolean' ? (raw ? 'Yes' : 'No') : String(raw);
-        doc.text(text, x + 3, y + 3.5, { width: widths[i]! - 6, lineBreak: false, ellipsis: true, align: isNum(c.type) ? 'right' : 'left' });
+        const text = pdfText(r[c.key], c.type);
+        doc.text(text, x + 3, y + 3.5, { width: widths[i]! - 6, ...ONE_LINE, align: isNum(c.type) ? 'right' : 'left' });
         x += widths[i]!;
       });
       y += 13;
@@ -175,7 +214,14 @@ export function buildPdf(res: QueryResult, meta: ExportMeta): Promise<Buffer> {
     const range = doc.bufferedPageRange();
     for (let i = range.start; i < range.start + range.count; i++) {
       doc.switchToPage(i);
+      if (meta.preview) {
+        const [cx, cy] = [doc.page.width / 2, doc.page.height / 2];
+        doc.save().rotate(-30, { origin: [cx, cy] }).fillColor('#B91C1C').opacity(0.18).font('Helvetica-Bold').fontSize(42)
+          .text('PREVIEW - NOT APPROVED', cx - 300, cy - 21, { width: 600, align: 'center', lineBreak: false }).restore();
+      }
       const fy = doc.page.height - 30;
+      // the footer sits inside the bottom margin, where pdfkit would otherwise start a new page for it
+      doc.page.margins.bottom = 0;
       doc.font('Helvetica').fontSize(7).fillColor('#64748B')
         .text(`Generated by ${meta.userName} on ${meta.generatedAt.toLocaleString('en-KE', { timeZone: 'Africa/Nairobi' })}  ·  ${meta.reference}  ·  Confidential — County Government of Kisumu`, left, fy, { width: usable - 70, lineBreak: false });
       doc.text(`Page ${i + 1} of ${range.count}`, left + usable - 70, fy, { width: 70, align: 'right', lineBreak: false });
@@ -184,22 +230,27 @@ export function buildPdf(res: QueryResult, meta: ExportMeta): Promise<Buffer> {
   });
 }
 
-function describeFilters(q: QueryInput, ds: { columns: { key: string; label: string }[] }): string[] {
-  const lbl = (k: string) => ds.columns.find((c) => c.key === k)?.label ?? k;
-  const out = q.filters.map((f) => `${lbl(f.field)} ${f.op} ${Array.isArray(f.value) ? (f.value as unknown[]).join(' – ') : String(f.value ?? '')}`);
+/** The search and filters of a query in words, for the file's details and the approval screen. */
+export function describeFilters(q: QueryInput, ds?: { columns: { key: string; label: string }[] }): string[] {
+  const out = (q.filters ?? []).map((f) => {
+    const label = ds?.columns.find((c) => c.key === f.field)?.label ?? f.field;
+    const v = f.value;
+    const value = Array.isArray(v) ? v.join(', ') : v && typeof v === 'object' ? Object.values(v).join(' to ') : String(v ?? '');
+    return `${label} ${f.op.replace(/_/g, ' ')} ${f.op === 'between' && Array.isArray(v) ? v.join(' – ') : value}`.trim();
+  });
   if (q.search) out.unshift(`Search "${q.search}"`);
   return out;
 }
 
 /** Build a file from the SAME query that drew the screen, so the export always matches what the user filtered. */
-export async function buildExport(db: Db, ctx: Ctx, input: QueryInput, format: ExportFormat, opts: { background?: boolean } = {}): Promise<BuiltExport> {
+export async function buildExport(db: Db, ctx: Ctx, input: QueryInput, format: ExportFormat, opts: { background?: boolean; orientation?: Orientation } = {}): Promise<BuiltExport> {
   const ds = getDataset(input.dataset);
   if (!ds) throw badRequest('Unknown dataset');
   if (!can(ctx.user, 'reporting.dataset.export')) throw forbidden('You do not have permission to export');
   const res = await runQuery(db, ctx, { ...input, page: 1 }, { noPaging: true, maxRows: MAX_EXPORT_ROWS });
   if (res.total > MAX_EXPORT_ROWS) throw badRequest(`This selection has ${res.total} rows; narrow the filters to at most ${MAX_EXPORT_ROWS}.`);
   const reference = await nextNumber(db, 'REPORT', { YEAR: new Date().getUTCFullYear() });
-  const meta: ExportMeta = { title: ds.label, reference, userName: ctx.user.fullName, filtersText: describeFilters(input, ds), asAt: input.as_at, generatedAt: new Date() };
+  const meta: ExportMeta = { title: ds.label, reference, userName: ctx.user.fullName, filtersText: describeFilters(input, ds), asAt: input.as_at, generatedAt: new Date(), orientation: opts.orientation };
   const stamp = toDateOnly(meta.generatedAt);
   const base = `${ds.key}-${stamp}`;
   let built: BuiltExport;

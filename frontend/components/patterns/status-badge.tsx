@@ -27,6 +27,8 @@ const MAP: Record<string, { tone: Tone; icon: React.ComponentType<{ className?: 
   validated: { tone: "info", icon: CheckCircle2 },
   read: { tone: "info", icon: CircleDashed },
   queued: { tone: "neutral", icon: Clock },
+  preparing: { tone: "info", icon: Clock },
+  ready: { tone: "success", icon: CheckCircle2 },
   running: { tone: "info", icon: Clock },
   returned: { tone: "warning", icon: RotateCcw },
   warning: { tone: "warning", icon: AlertTriangle },

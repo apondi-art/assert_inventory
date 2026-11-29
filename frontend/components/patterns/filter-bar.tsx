@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { CheckList } from "@/components/patterns/check-list";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { PeriodPicker, PeriodRangePicker, periodLabel, type PeriodRangeValue } from "@/components/patterns/period-picker";
 import { api, errorMessage } from "@/lib/api";
@@ -110,17 +111,8 @@ function Choices({ dataset, column, current, query, set }: EditorProps) {
           <Input aria-label={`Search ${column.label}`} placeholder="Search…" value={text} onChange={(e) => setText(e.target.value)} className="h-10 pl-8" />
         </div>
       )}
-      <ul className="max-h-64 overflow-y-auto" aria-label={`${column.label} values`}>
-        {shown.map((o) => (
-          <li key={o.value}>
-            <label className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-md px-1.5 hover:bg-muted">
-              <Checkbox checked={picked.includes(o.value)} onCheckedChange={(c) => toggle(o.value, !!c)} />
-              <span className="min-w-0 flex-1 break-words py-1">{valueLabel(column, o.value)}</span>
-              <span className="tabular text-xs text-muted-foreground">{o.count.toLocaleString("en-KE")}</span>
-            </label>
-          </li>
-        ))}
-      </ul>
+      <CheckList label={`${column.label} values`} className="max-h-64" picked={picked} onToggle={toggle}
+        options={shown.map((o) => ({ value: o.value, label: valueLabel(column, o.value), count: o.count }))} />
       {q.isLoading && <p className="px-1.5 py-2 text-muted-foreground">Loading…</p>}
       {q.error && <p role="alert" className="px-1.5 text-destructive">{errorMessage(q.error)}</p>}
       {q.data && shown.length === 0 && <p className="px-1.5 py-2 text-muted-foreground">No matching values.</p>}

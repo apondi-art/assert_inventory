@@ -50,6 +50,15 @@ function WorkflowsPage() {
   const [docType, setDocType] = useState("REG");
   const [amount, setAmount] = useState("");
   const [dept, setDept] = useState("");
+  /** Conditions for "Download a report" only. */
+  const [report, setReport] = useState("");
+  const [personal, setPersonal] = useState(false);
+  const [minRows, setMinRows] = useState("");
+  const [asker, setAsker] = useState("");
+  const isDownload = docType === "EXP";
+  const reports = useQuery({ queryKey: ["datasets"], queryFn: () => api.get<{ key: string; label: string }[]>("/reporting/datasets"), enabled: can("reporting.report.view") });
+  const reportName = (key: string) => reports.data?.find((d) => d.key === key)?.label ?? key;
+  const resetDownload = () => { setReport(""); setPersonal(false); setMinRows(""); setAsker(""); };
   /** Conditions this dialog does not edit (e.g. "no department"); kept so saving does not drop them. */
   const [extra, setExtra] = useState<Record<string, unknown>>({});
   const [steps, setSteps] = useState<StepDraft[]>([blank()]);
@@ -74,11 +83,11 @@ function WorkflowsPage() {
 
   const conditionWords = (r: Route) => {
     const c = r.conditions ?? {};
-    return [c.amount_gte ? `value is at least KES ${Number(c.amount_gte).toLocaleString("en-KE")}` : "", c.department?.length ? `for ${owners.data.find((o) => o.id === c.department[0])?.name ?? "one department"}` : "", c.asset_class?.length ? `asset class ${c.asset_class.join(", ")}` : "", c.no_department ? "it belongs to no department (the Main County Store)" : ""].filter(Boolean).join(" and ");
+    return [c.amount_gte ? `value is at least KES ${Number(c.amount_gte).toLocaleString("en-KE")}` : "", c.department?.length ? `for ${owners.data.find((o) => o.id === c.department[0])?.name ?? "one department"}` : "", c.asset_class?.length ? `asset class ${c.asset_class.join(", ")}` : "", c.no_department ? (r.document_type === "EXP" ? "the person asking belongs to no department" : "it belongs to no department (the Main County Store)") : "", c.dataset?.length ? `the report is ${c.dataset.map(reportName).join(", ")}` : "", c.personal_data ? "the file has personal data" : "", c.rows_gte ? `it has at least ${Number(c.rows_gte).toLocaleString("en-KE")} rows` : "", c.requester_role?.length ? `asked for by ${names(c.requester_role)}` : ""].filter(Boolean).join(" and ");
   };
 
   const edit = (r: Route) => {
-    setDocType(r.document_type); setName(r.name); setAmount(r.conditions?.amount_gte ?? ""); setDept(r.conditions?.department?.[0] ?? ""); { const rest = { ...(r.conditions ?? {}) }; delete rest.amount_gte; delete rest.department; setExtra(rest); }
+    setDocType(r.document_type); setName(r.name); setAmount(r.conditions?.amount_gte ?? ""); setDept(r.conditions?.department?.[0] ?? ""); setReport(r.conditions?.dataset?.[0] ?? ""); setPersonal(!!r.conditions?.personal_data); setMinRows(r.conditions?.rows_gte ? String(r.conditions.rows_gte) : ""); setAsker(r.conditions?.requester_role?.[0] ?? ""); { const rest = { ...(r.conditions ?? {}) }; delete rest.amount_gte; delete rest.department; if (r.document_type === "EXP") { delete rest.dataset; delete rest.personal_data; delete rest.rows_gte; delete rest.requester_role; } setExtra(rest); }
     setSteps(r.steps.map((s) => ({ name: s.name, roles: s.approver_roles.join(","), scope: s.scope_rule, kind: s.action_kind, sla: s.sla_hours, canReturn: s.can_return, esign: s.esign_required })));
     setDlg(true);
   };
@@ -90,7 +99,7 @@ function WorkflowsPage() {
       <PageHeader
         title="Workflows"
         description="The whole process for each asset transaction: who starts it, who approves each step, and what happens at the end."
-        actions={can("workflow.route.configure") ? <Button onClick={() => { setName(""); setAmount(""); setDept(""); setExtra({}); setSteps([blank()]); setDlg(true); }}><Plus className="size-4" /> Add a variation</Button> : undefined}
+        actions={can("workflow.route.configure") ? <Button onClick={() => { setName(""); setAmount(""); setDept(""); resetDownload(); setExtra({}); setSteps([blank()]); setDlg(true); }}><Plus className="size-4" /> Add a variation</Button> : undefined}
       />
       <Tabs defaultValue="workflows">
         <TabsList>
@@ -169,15 +178,30 @@ function WorkflowsPage() {
       <FormDialog open={dlg} onOpenChange={setDlg} title="Approval steps" description="Saving creates a new version. Requests already in approval are not affected." disabled={name.trim().length < 2 || steps.some((s) => s.name.trim().length < 2)}
         onSubmit={async () => {
           const conditions: Record<string, unknown> = { ...extra };
-          if (amount) conditions.amount_gte = amount;
+          if (amount && !isDownload) conditions.amount_gte = amount;
           if (dept) { conditions.department = [dept]; delete conditions.no_department; } // a department and "no department" can never both be true
+          if (isDownload) {
+            if (report) conditions.dataset = [report];
+            if (personal) conditions.personal_data = true;
+            if (minRows) conditions.rows_gte = Number(minRows);
+            if (asker) conditions.requester_role = [asker];
+          }
           await api.post("/workflow/routes", { documentType: docType, name, conditions, steps: steps.map((s, i) => ({ name: s.name, roles: s.roles.split(",").map((r) => r.trim()).filter(Boolean), scope: s.scope, kind: s.kind, sla: s.sla, canReturn: s.canReturn, esign: s.esign, seq: i + 1 })) });
           toast.success("Saved as a new version"); qc.invalidateQueries({ queryKey: ["routes"] });
         }}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Asset transaction"><SearchableSelect value={docType} onChange={setDocType} options={(types.data ?? []).map((t) => ({ value: t.code, label: t.name }))} /></Field>
           <Field label="Name of this variation" htmlFor="rn" required hint="Keep the same name to replace it with a new version"><Input id="rn" value={name} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label="Only when value is at least (KES)" htmlFor="ra" hint="Adds steps for high-value asset transactions"><Input id="ra" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          {isDownload ? (
+            <>
+              <Field label="Only for report"><SearchableSelect value={report} onChange={setReport} placeholder="Any report" options={[{ value: "", label: "Any report" }, ...(reports.data ?? []).map((d) => ({ value: d.key, label: d.label }))]} /></Field>
+              <Field label="Only when asked for by"><SearchableSelect value={asker} onChange={setAsker} placeholder="Any role" options={[{ value: "", label: "Any role" }, ...labels.options]} /></Field>
+              <Field label="Only at this many rows or more" htmlFor="rr"><Input id="rr" type="number" min={1} value={minRows} onChange={(e) => setMinRows(e.target.value)} /></Field>
+              <label className="flex min-h-11 items-center gap-2 text-sm"><Checkbox checked={personal} onCheckedChange={(c) => setPersonal(!!c)} /> Only when the file has personal data</label>
+            </>
+          ) : (
+            <Field label="Only when value is at least (KES)" htmlFor="ra" hint="Adds steps for high-value asset transactions"><Input id="ra" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          )}
           <Field label="Only for department"><SimpleSelect value={dept} onChange={setDept} placeholder="Any department" options={[{ value: "", label: "Any department" }, ...owners.data.map((o) => ({ value: o.id, label: o.name }))]} /></Field>
         </div>
         <div className="grid gap-3">

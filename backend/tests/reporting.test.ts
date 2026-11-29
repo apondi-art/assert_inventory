@@ -2,8 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
 import { registerPlatformDatasets } from '../src/modules/reporting/platform-datasets.js';
 import { registerPlatformSearch } from '../src/modules/reporting/search.js';
-import { registerPlatformTiles, processExportJob } from '../src/modules/reporting/reporting.service.js';
-import { csvSafe, fillTreasuryTemplate } from '../src/modules/reporting/exports.js';
+import { registerPlatformTiles } from '../src/modules/reporting/reporting.service.js';
+import { buildExport, csvSafe, fillTreasuryTemplate, fitColumns } from '../src/modules/reporting/exports.js';
 import { presetRange } from '../src/modules/reporting/query.js';
 import { runJobNow, defineJob } from '../src/platform/jobs.js';
 import { ctxFor, db, DEMO, loginAs, prepare, stepUp } from './helpers.js';
@@ -103,29 +103,27 @@ describe('universal query', () => {
 });
 
 describe('exports', () => {
+  const build = async (format: 'csv' | 'xlsx' | 'pdf', query: Record<string, unknown> = {}) => buildExport(db, await ctxFor(DEMO.hamu), { dataset: 'users', filters: [], page: 1, page_size: 50, ...query }, format);
+
   it('CSV: UTF-8 BOM, header row, and formula-injection guard', async () => {
     expect(csvSafe('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`);
     expect(csvSafe('+254700000000')).toBe("'+254700000000");
     expect(csvSafe('-5', true)).toBe('-5'); // numbers are not prefixed
-    const a = await loginAs(DEMO.hamu);
-    const r = await a.post('/api/v1/reporting/exports').send({ query: { dataset: 'users', page_size: 50 }, format: 'csv' }).buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on('data', (d) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); });
-    expect(r.status).toBe(200);
-    expect(r.headers['content-type']).toMatch(/text\/csv/);
-    const buf = r.body as Buffer;
-    expect(buf.subarray(0, 3).toString('hex')).toBe('efbbbf');
-    const lines = buf.toString('utf8').replace('﻿', '').trim().split('\r\n');
+    const r = await build('csv');
+    expect(r.mime).toMatch(/text\/csv/);
+    expect(r.data.subarray(0, 3).toString('hex')).toBe('efbbbf');
+    const lines = r.data.toString('utf8').replace('\uFEFF', '').trim().split('\r\n');
     expect(lines[0]).toBe('Name,Email,Roles,Home unit,Status,MFA,Last sign-in');
+    const a = await loginAs(DEMO.hamu);
     const total = (await a.post('/api/v1/reporting/query').send({ dataset: 'users' })).body.total;
     expect(lines.length - 1).toBe(total); // export has exactly the rows of the filtered query
-    expect(r.headers['x-report-reference']).toMatch(/^RPT-\d{4}-\d{6}$/);
+    expect(r.reference).toMatch(/^RPT-\d{4}-\d{6}$/);
   });
 
   it('Excel: formatted table with frozen header, filters, and a second sheet listing filters and user', async () => {
-    const a = await loginAs(DEMO.hamu);
-    const r = await a.post('/api/v1/reporting/exports').send({ query: { dataset: 'users', filters: [{ field: 'status', op: 'eq', value: 'active' }] }, format: 'xlsx' }).buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on('data', (d) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); });
-    expect(r.status).toBe(200);
+    const r = await build('xlsx', { filters: [{ field: 'status', op: 'eq', value: 'active' }] });
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(r.body as unknown as ArrayBuffer);
+    await wb.xlsx.load(r.data as unknown as ArrayBuffer);
     const ws = wb.worksheets[0]!;
     expect(ws.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 });
     expect(ws.autoFilter).toBeTruthy();
@@ -138,37 +136,26 @@ describe('exports', () => {
   });
 
   it('PDF: valid document with crest, reference and page numbers', async () => {
-    const a = await loginAs(DEMO.hamu);
-    const r = await a.post('/api/v1/reporting/exports').send({ query: { dataset: 'users', columns: ['full_name', 'email', 'status'] }, format: 'pdf' }).buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on('data', (d) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); });
-    expect(r.status).toBe(200);
-    const buf = r.body as Buffer;
-    expect(buf.subarray(0, 5).toString()).toBe('%PDF-');
-    expect(buf.length).toBeGreaterThan(5000);
+    const r = await build('pdf', { columns: ['full_name', 'email', 'status'] });
+    expect(r.data.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(r.data.length).toBeGreaterThan(5000);
   });
 
-  it('every export is logged and audited; roles without export permission are refused', async () => {
+  it('PDF: short columns are shown in full and only the widest are cut', () => {
+    expect(fitColumns([50, 100, 50], 400)).toEqual([100, 200, 100]); // room to spare: shared out in proportion
+    expect(fitColumns([80, 500, 40], 300)).toEqual([80, 180, 40]); // the long one gives way
+    expect(fitColumns([80, 500, 400, 40], 320)).toEqual([80, 100, 100, 40]); // two long ones end up level
+    expect(fitColumns([200, 200], 300)).toEqual([150, 150]);
+  });
+
+  it('PDF: the footer does not spill onto blank pages of its own', async () => {
+    const r = await build('pdf', { columns: ['full_name', 'email'], filters: [{ field: 'email', op: 'eq', value: DEMO.hamu }] });
+    expect(r.data.toString('latin1').match(/\/Type \/Page\b/g)).toHaveLength(1);
+  });
+
+  it('every export is logged and audited', async () => {
     expect((await db('reporting.export_log')).length).toBeGreaterThan(2);
     expect((await db('audit.audit_event').where({ action: 'export' })).length).toBeGreaterThan(2);
-    const df = await loginAs(DEMO.df);
-    expect((await df.post('/api/v1/reporting/exports').send({ query: { dataset: 'users' }, format: 'csv' })).status).toBe(403);
-  });
-
-  it('large exports run as background jobs, notify the user and expire after 24 hours', async () => {
-    // lower the sync threshold by queueing a job directly the way requestExport does
-    const hamu = await ctxFor(DEMO.hamu);
-    const [job] = await db('reporting.export_job').insert({ user_id: hamu.user.id, dataset: 'users', query: JSON.stringify({ dataset: 'users', filters: [], page: 1, page_size: 50 }), format: 'csv' }).returning('id');
-    await processExportJob(db, job.id, async () => hamu);
-    const a = await loginAs(DEMO.hamu);
-    const st = await a.get(`/api/v1/reporting/exports/${job.id}`);
-    expect(st.body.status).toBe('done');
-    const dl = await a.get(`/api/v1/reporting/exports/${job.id}/download`);
-    expect(dl.status).toBe(200);
-    expect(dl.headers['content-disposition']).toMatch(/users-\d{4}-\d{2}-\d{2}\.csv/);
-    expect(await db('notifications.notification').where({ user_id: hamu.user.id, event_type: 'export_ready' }).first()).toBeTruthy();
-    await db('reporting.export_job').where({ id: job.id }).update({ expires_at: new Date(Date.now() - 1000) });
-    expect((await a.get(`/api/v1/reporting/exports/${job.id}/download`)).status).toBe(410);
-    // someone else cannot fetch it
-    expect((await (await loginAs(DEMO.amuo)).get(`/api/v1/reporting/exports/${job.id}`)).status).toBe(404);
   });
 
   it('fills a Treasury master template, keeping the header and the Prepared / Checked / Authorized block', async () => {

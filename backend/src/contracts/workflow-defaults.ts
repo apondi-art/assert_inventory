@@ -168,4 +168,10 @@ export const DOCUMENT_TYPES: DocTypeDef[] = [
     description: 'Accepting the differences found in a physical count.', start: 'Counts the items and records the differences.', outcome: 'Stock is corrected to the count.' },
   { code: 'REV', name: 'Reverse a posted transaction', module: 'assets', prefix: 'assets.registration', group: A, steps: [hamu('Head of AMU approval of reversal')], startedBy: ['AMUO'],
     description: 'Undoing something already posted, with equal and opposite entries.', start: 'Names the posted transaction and the reason.', outcome: 'Equal and opposite entries are posted in the current open period; the original stays visible.' },
+  { code: 'EXP', name: 'Download a report', module: 'reporting', prefix: 'reporting.export', group: R,
+    steps: [{ name: 'Approval of the download', roles: ['DACO', 'HAMU'], scope: 'initiator_department', kind: 'approve', sla: 24, esign: false }],
+    variants: [{ name: 'no department', conditions: { no_department: true }, steps: [{ name: 'AMU approval of the download', roles: ['HAMU', 'AMUO'], scope: 'county', kind: 'approve', sla: 24, esign: false }] }],
+    description: 'Taking records out of the system as an Excel, CSV or PDF file.', startedBy: ['HAMU', 'AMUO', 'DACO', 'DASO', 'VAL', 'MSK', 'DSK', 'CUST', 'PROC', 'FACC', 'IA'],
+    start: 'Filters a report, previews it, says why the file is needed and requests the download. Downloads covered by a download rule skip approval.',
+    outcome: 'The requester can download that exact file for 24 hours. Each download is recorded.' },
 ];

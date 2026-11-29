@@ -19,6 +19,7 @@ import { registerAssetHandlers } from './modules/assets/handlers.js';
 import { registerValuationHandlers } from './modules/valuation/handlers.js';
 import { registerTaggingHandlers } from './modules/tagging/handlers.js';
 import { registerInventoryHandlers } from './modules/inventory/inventory.handlers.js';
+import { registerReportingHandlers } from './modules/reporting/export-requests.handlers.js';
 import { registerAssetDatasets, registerAssetTiles } from './modules/assets/datasets.js';
 import { registerValuationJobs } from './modules/valuation/jobs.js';
 import { registerAssetExitChecks } from './modules/assets/exit-checks.js';
@@ -47,6 +48,7 @@ export async function bootstrap(): Promise<void> {
   registerValuationHandlers();
   registerTaggingHandlers();
   registerInventoryHandlers();
+  registerReportingHandlers();
   registerAssetExitChecks();
   registerPlatformDatasets();
   registerAssetDatasets();
