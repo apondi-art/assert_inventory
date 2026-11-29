@@ -5,7 +5,7 @@ import type { Db } from '../../platform/db.js';
 import { badRequest, forbidden, notFound } from '../../platform/errors.js';
 import { can } from '../iam/permissions.js';
 import { audit } from '../audit/audit.service.js';
-import { ColumnDef, DatasetDef, filterKind, getDataset, mainFilters } from './datasets.js';
+import { ColumnDef, DatasetDef, canView, filterKind, getDataset, mainFilters } from './datasets.js';
 
 const filterSchema = z.object({
   field: z.string(),
@@ -184,7 +184,7 @@ export async function runQuery(db: Db, ctx: Ctx, input: QueryInput, opts: { noPa
   const q = querySchema.parse(input);
   const ds = getDataset(q.dataset);
   if (!ds) throw notFound('Dataset');
-  if (!can(ctx.user, ds.viewPermission)) throw forbidden();
+  if (!canView(ds, ctx.user)) throw forbidden();
   const base = build(db, ctx, ds, q);
 
   const keys = (q.columns?.length ? q.columns : ds.defaultColumns).filter((k, i, a) => a.indexOf(k) === i);
@@ -265,7 +265,7 @@ export type OptionsInput = z.infer<typeof optionsSchema>;
 export async function filterOptions(db: Db, ctx: Ctx, key: string, input: OptionsInput) {
   const ds = getDataset(key);
   if (!ds) throw notFound('Dataset');
-  if (!can(ctx.user, ds.viewPermission)) throw forbidden();
+  if (!canView(ds, ctx.user)) throw forbidden();
   const c = colOf(ds, ctx, input.column);
   if (c.mask === 'pii' && !can(ctx.user, 'reporting.dataset.export_pii')) throw forbidden(`You cannot list the values of "${c.label}"`);
   if (filterKind(c) !== 'choices') throw badRequest(`"${c.label}" is not filtered by choosing values`);

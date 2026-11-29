@@ -8,7 +8,7 @@ import { notFound, badRequest, unauthorized, forbidden } from '../../platform/er
 import { loadAuthUser } from '../iam/user-loader.js';
 import { can } from '../iam/permissions.js';
 import { downloadFile } from '../files/files.service.js';
-import { getDataset, listDatasets } from './datasets.js';
+import { canView, getDataset, listDatasets } from './datasets.js';
 import { describeDataset, filterOptions, optionsSchema, querySchema, runQuery } from './query.js';
 import { globalSearch } from './search.js';
 import * as svc from './reporting.service.js';
@@ -21,13 +21,13 @@ const templateUpload = multer({ storage: multer.memoryStorage(), limits: { fileS
 
 r.get('/datasets', {
   summary: 'Datasets you can query, with their columns and filter operators', permission: 'reporting.report.view',
-  handler: ({ ctx }) => listDatasets().filter((d) => can(ctx.user, d.viewPermission)).map((d) => describeDataset(d, ctx)),
+  handler: ({ ctx }) => listDatasets().filter((d) => canView(d, ctx.user)).map((d) => describeDataset(d, ctx)),
 });
 r.get('/datasets/:key', {
   summary: 'One dataset definition', permission: 'reporting.report.view', params: z.object({ key: z.string() }),
   handler: ({ ctx, params }) => {
     const d = getDataset(params.key);
-    if (!d || !can(ctx.user, d.viewPermission)) throw notFound('Dataset');
+    if (!d || !canView(d, ctx.user)) throw notFound('Dataset');
     return describeDataset(d, ctx);
   },
 });
@@ -139,7 +139,7 @@ r.post('/treasury/templates/:code/export', {
 
 r.get('/treasury/packs', {
   summary: 'List quarterly treasury packs',
-  permission: 'reporting.treasury.create',
+  permission: ['reporting.treasury.create', 'reporting.treasury.export'],
   handler: ({ ctx }) => treasury.listPacks(db, ctx),
 });
 

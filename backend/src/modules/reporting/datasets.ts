@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import type { Ctx } from '../../platform/context.js';
-import { scopeFor } from '../iam/permissions.js';
+import { can, scopeFor } from '../iam/permissions.js';
 
 /**
  * The universal query model (guide §12.1). Every list, register, ledger and report is a DATASET
@@ -42,6 +42,8 @@ export interface DatasetDef {
   from: string;
   /** The `module.object.view` permission that opens the dataset. */
   viewPermission: string;
+  /** Others who may open it, e.g. whoever approves what the report lists. Not for datasets with a `scope`, which follows `viewPermission`. */
+  alsoViewedBy?: string[];
   columns: ColumnDef[];
   defaultColumns: string[];
   defaultSort?: { field: string; dir: 'asc' | 'desc' }[];
@@ -100,6 +102,8 @@ export function mainFilters(d: DatasetDef): string[] {
   // a date filter is worth more than the fourth category
   return date ? [...picked.slice(0, MAX_MAIN_FILTERS - 1), date] : picked.slice(0, MAX_MAIN_FILTERS);
 }
+
+export const canView = (d: DatasetDef, user: Ctx['user']): boolean => [d.viewPermission, ...(d.alsoViewedBy ?? [])].some((p) => can(user, p));
 
 /** Helper for the common "department scope" rule. */
 export function deptScope(column: string, permission: string) {

@@ -7,7 +7,7 @@ import { storeGenerated } from '../files/files.service.js';
 import { notify } from '../notifications/notifications.service.js';
 import { enqueue } from '../../platform/jobs.js';
 import { blobStore, decryptBlob } from '../../platform/storage.js';
-import { listDatasets, getDataset } from './datasets.js';
+import { canView, listDatasets, getDataset } from './datasets.js';
 import { runQuery, QueryInput } from './query.js';
 import { buildXlsx, buildPdf, fillTreasuryTemplate, ExportMeta } from './exports.js';
 import { nextNumber } from '../core/core.service.js';
@@ -246,7 +246,7 @@ export async function processPack(
     // Collect all datasets the user can see
     // The audit trail and approvals queue are internal records, not Treasury registers.
     const NOT_FOR_TREASURY = new Set(['audit', 'approvals']);
-    const datasets = listDatasets().filter((d) => !NOT_FOR_TREASURY.has(d.key) && can(packCtx.user, d.viewPermission));
+    const datasets = listDatasets().filter((d) => !NOT_FOR_TREASURY.has(d.key) && canView(d, packCtx.user));
 
     const zip = new JSZip();
     const failures: string[] = [];

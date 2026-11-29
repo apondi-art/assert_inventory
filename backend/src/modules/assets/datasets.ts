@@ -140,6 +140,7 @@ export function registerAssetDatasets(): void {
     from: `valuation.dep_run r
       LEFT JOIN core.period p ON p.id = r.period_id`,
     viewPermission: 'valuation.depreciation.review',
+    alsoViewedBy: ['valuation.depreciation.validate_post'],
     pk: 'r.id',
     columns: [
       { key: 'doc_no', label: 'Doc no.', type: 'text', sql: 'r.doc_no', width: 18 },
@@ -166,6 +167,7 @@ export function registerAssetDatasets(): void {
       LEFT JOIN core.org_unit ou ON ou.id = a.owner_unit_id
       LEFT JOIN core.period p ON p.id = dr.period_id`,
     viewPermission: 'valuation.depreciation.review',
+    alsoViewedBy: ['valuation.depreciation.validate_post'],
     pk: 'dl.id',
     searchColumns: ['asset_no', 'description', 'doc_no'],
     columns: [
@@ -195,6 +197,7 @@ export function registerAssetDatasets(): void {
     description: 'Active and historical depreciation rates by asset class',
     from: `valuation.rate r`,
     viewPermission: 'valuation.rate.create',
+    alsoViewedBy: ['valuation.rate.approve'],
     pk: 'r.id',
     searchColumns: ['class_code'],
     columns: [
@@ -485,6 +488,7 @@ export function registerAssetDatasets(): void {
       JOIN assets.asset a ON a.id = rl.asset_id
       LEFT JOIN core.org_unit ou ON ou.id = a.owner_unit_id`,
     viewPermission: 'valuation.revaluation.create',
+    alsoViewedBy: ['valuation.revaluation.validate_post'],
     pk: 'rl.id',
     searchColumns: ['asset_no', 'description', 'doc_no'],
     columns: [
