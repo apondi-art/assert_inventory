@@ -5,7 +5,6 @@ import { FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
-import { TabLinks } from "@/components/patterns/tab-links";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api, downloadFrom, errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -15,9 +14,8 @@ export default function ExportsPage() {
   const q = useQuery({ queryKey: ["exports"], queryFn: () => api.get<any[]>("/reporting/exports"), refetchInterval: 5000 });
   return (
     <>
-      <PageHeader title="Exports" description="Large exports run in the background. Download links expire after 24 hours." />
-      <TabLinks items={[{ label: "Reports and lists", href: "/reports" }, { label: "My exports", href: "/exports" }]} />
-      {q.data?.length === 0 && <EmptyState icon={FileSpreadsheet} title="No background exports" description="Exports over 5,000 rows are prepared in the background and listed here." />}
+      <PageHeader title="My downloads" description="Large exports are prepared in the background and listed here for 24 hours. Smaller ones download straight away." />
+      {q.data?.length === 0 && <EmptyState icon={FileSpreadsheet} title="Nothing waiting" description="Exports over 5,000 rows appear here when they are ready." />}
       <ul className="grid gap-2">
         {q.data?.map((j) => (
           <li key={j.id} className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
