@@ -15,6 +15,7 @@ import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+import { SerialPicker } from "@/components/inventory/serials";
 import { ApprovalStatus } from "@/components/workflow/approval-status";
 
 interface ReqLine {
@@ -27,6 +28,7 @@ interface ReqLine {
   qty_requested: string;
   qty_issued: string;
   qty_balance: string;
+  serial_tracked: boolean;
 }
 
 interface IssueRow {
@@ -57,6 +59,7 @@ interface VariantOption {
   name: string;
   item_name: string;
   unit_of_measure: string;
+  serial_tracked: boolean;
 }
 
 const EDITABLE = ["draft", "returned"];
@@ -74,6 +77,8 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
   const [variantSearch, setVariantSearch] = useState("");
   // issueQtys: map of requisitionLineId → qty to issue this time
   const [issueQtys, setIssueQtys] = useState<Record<string, string>>({});
+  // issueSerials: map of requisitionLineId → serials handed over (serial-tracked items only)
+  const [issueSerials, setIssueSerials] = useState<Record<string, string[]>>({});
   const [dialog, setDialog] = useState<null | "submit" | "recall">(null);
 
   const q = useQuery<ReqDetail>({
@@ -96,7 +101,7 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
         const detail = await api.get<any>(`/inventory/items/${item.id}`);
         for (const v of detail.variants ?? []) {
           if (!variantSearch || v.name.toLowerCase().includes(variantSearch.toLowerCase()) || item.name.toLowerCase().includes(variantSearch.toLowerCase())) {
-            results.push({ id: v.id, code: v.code, name: v.name, item_name: item.name, unit_of_measure: item.unit_of_measure });
+            results.push({ id: v.id, code: v.code, name: v.name, item_name: item.name, unit_of_measure: item.unit_of_measure, serial_tracked: !!v.serial_tracked });
           }
         }
       }
@@ -141,7 +146,12 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
   // build issue lines from non-zero issue qty entries
   const issueLines = req?.lines
     .filter((l) => Number(issueQtys[l.id] ?? 0) > 0)
-    .map((l) => ({ requisitionLineId: l.id, variantId: l.variant_id, qtyIssued: Number(issueQtys[l.id]) })) ?? [];
+    .map((l) => ({
+      requisitionLineId: l.id, variantId: l.variant_id, qtyIssued: Number(issueQtys[l.id]),
+      ...(l.serial_tracked && { serialNos: issueSerials[l.id] ?? [] }),
+    })) ?? [];
+  // Serial-tracked lines need whole units and at most one serial per unit. The server checks enough are named.
+  const serialsReady = issueLines.every((l) => !("serialNos" in l) || (Number.isInteger(l.qtyIssued) && l.serialNos!.length <= l.qtyIssued));
 
   if (q.isLoading) return <div className="p-8 text-muted-foreground">Loading…</div>;
   if (!req) return <div className="p-8 text-destructive">Requisition not found.</div>;
@@ -176,7 +186,7 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
               </Button>
             )}
             {isIssuable && canIssue && (
-              <Button onClick={() => { setIssueQtys({}); setOpenIssue(true); }}>
+              <Button onClick={() => { setIssueQtys({}); setIssueSerials({}); setOpenIssue(true); }}>
                 <PackageCheck className="size-4" /> Issue stock
               </Button>
             )}
@@ -370,16 +380,18 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
         title="Issue stock"
         description="Enter how many to issue for each item. You can issue less than the full outstanding amount — the remainder stays open for a future issue."
         submitLabel="Post issue note"
-        disabled={issueLines.length === 0}
+        disabled={issueLines.length === 0 || !serialsReady}
         onSubmit={async () => {
           await api.post(`/inventory/requisitions/${id}/issues`, { lines: issueLines });
           toast.success("Issue note posted. Stock balances updated.");
           qc.invalidateQueries({ queryKey: ["inventory-requisition", id] });
+          qc.invalidateQueries({ queryKey: ["inventory-serials"] });
         }}
       >
         <div className="rounded-lg border divide-y text-sm">
           {req.lines.filter((l) => Number(l.qty_balance) > 0).map((l) => (
-            <div key={l.id} className="grid grid-cols-3 items-center gap-3 px-3 py-2">
+            <div key={l.id} className="px-3 py-2">
+            <div className="grid grid-cols-3 items-center gap-3">
               <div className="col-span-2">
                 <div className="font-medium">{l.item_name}</div>
                 <div className="text-xs text-muted-foreground">{l.variant_name} · outstanding: {Number(l.qty_balance).toLocaleString()} {l.unit_of_measure}</div>
@@ -393,7 +405,17 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
                 value={issueQtys[l.id] ?? ""}
                 onChange={(e) => setIssueQtys({ ...issueQtys, [l.id]: e.target.value })}
                 className="text-right"
+                aria-label={`Quantity of ${l.variant_name} to issue`}
               />
+            </div>
+            {l.serial_tracked && Number(issueQtys[l.id] ?? 0) > 0 && (
+              <div className="mt-2">
+                <div className="mb-1 text-xs text-muted-foreground">Tick the serial numbers handed over</div>
+                <SerialPicker variantId={l.variant_id} storeId={req.store_id}
+                  count={Number.isInteger(Number(issueQtys[l.id])) ? Number(issueQtys[l.id]) : 0}
+                  value={issueSerials[l.id] ?? []} onChange={(v) => setIssueSerials({ ...issueSerials, [l.id]: v })} />
+              </div>
+            )}
             </div>
           ))}
           {req.lines.every((l) => Number(l.qty_balance) === 0) && (

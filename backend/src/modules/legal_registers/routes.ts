@@ -3,6 +3,7 @@ import { api } from '../../platform/http.js';
 import { db } from '../../platform/db.js';
 import { idParam } from '../../platform/schemas.js';
 import * as svc from './legal.service.js';
+import { MAX_SERIALS_PER_LINE } from '../inventory/serials.js';
 import { registerDataset, deptScope, deptTreeScope } from '../reporting/datasets.js';
 
 const a = api('/legal');
@@ -193,6 +194,8 @@ a.post('/stock-losses', {
     policeRef: z.string().trim().optional().nullable(),
     ownerUnitId: z.string().uuid().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
+    /** Serial-tracked items: the recorded units written off. */
+    serialNos: z.array(z.string().trim().max(100)).max(MAX_SERIALS_PER_LINE).optional(),
   }),
   handler: ({ ctx, body }) => svc.createStockLoss(db, body, ctx.user.id),
 });

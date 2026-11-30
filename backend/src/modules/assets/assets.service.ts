@@ -228,6 +228,8 @@ export interface DraftRegistrationInput {
   cost: string;
   ownerUnitId: string;
   acquisitionDate?: string | Date | null;
+  /** The unit's serial number, when the stock item is tracked by serial (from a GRN). */
+  serialNo?: string | null;
   /** Where the draft came from, stored in attrs.source for traceability. */
   source: { module: string; [key: string]: unknown };
 }
@@ -256,6 +258,7 @@ export async function createDraftRegistration(db: Db, ctx: Ctx, input: DraftRegi
     description,
     acquisitionCost: cost,
     acquisitionDate,
+    serialNo: input.serialNo ?? null,
     attrs: { source: input.source },
   });
   return { id: reg.id };

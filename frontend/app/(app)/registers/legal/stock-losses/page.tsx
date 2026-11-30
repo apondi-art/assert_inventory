@@ -13,6 +13,7 @@ import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { StorePicker, StoreItemPicker } from "@/components/patterns/pickers";
+import { SerialPicker } from "@/components/inventory/serials";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
 
@@ -58,6 +59,8 @@ export default function StockLossesListPage() {
     storeId: "", variantId: "", lossDate: "", lossType: "damage",
     quantity: "", policeRef: "", ownerUnitId: "", notes: "",
   });
+  // Serial-tracked items: the units written off (the picker shows only for those).
+  const [serials, setSerials] = useState<string[]>([]);
 
   const deptsQ = useQuery<{ id: string; name: string }[]>({
     queryKey: ["core-depts"],
@@ -75,7 +78,7 @@ export default function StockLossesListPage() {
   const canCreate = can("registers.legal.create");
   const rows = q.data ?? [];
   const formOk = form.storeId.trim().length > 0 && form.variantId.trim().length > 0 &&
-    Number(form.quantity) > 0 && form.lossType;
+    Number(form.quantity) > 0 && form.lossType && serials.length <= Number(form.quantity);
 
   return (
     <>
@@ -84,7 +87,7 @@ export default function StockLossesListPage() {
         description="Inventory items lost, damaged, or expired. Approved write-offs reduce stock balances."
         actions={
           canCreate && (
-            <Button onClick={() => { setForm({ storeId: "", variantId: "", lossDate: "", lossType: "damage", quantity: "", policeRef: "", ownerUnitId: "", notes: "" }); setOpenNew(true); }}>
+            <Button onClick={() => { setForm({ storeId: "", variantId: "", lossDate: "", lossType: "damage", quantity: "", policeRef: "", ownerUnitId: "", notes: "" }); setSerials([]); setOpenNew(true); }}>
               <Plus className="size-4" /> Record Loss
             </Button>
           )
@@ -133,6 +136,7 @@ export default function StockLossesListPage() {
             policeRef: form.policeRef || null,
             ownerUnitId: form.ownerUnitId || null,
             notes: form.notes || null,
+            ...(serials.length && { serialNos: serials }),
           });
           toast.success("Stock loss recorded.");
           qc.invalidateQueries({ queryKey: ["legal-stock-losses"] });
@@ -141,10 +145,10 @@ export default function StockLossesListPage() {
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Store" htmlFor="sl-store" required>
-            <StorePicker id="sl-store" value={form.storeId} onChange={(v) => setForm({ ...form, storeId: v, variantId: v === form.storeId ? form.variantId : "" })} />
+            <StorePicker id="sl-store" value={form.storeId} onChange={(v) => { setForm({ ...form, storeId: v, variantId: v === form.storeId ? form.variantId : "" }); if (v !== form.storeId) setSerials([]); }} />
           </Field>
           <Field label="Item" htmlFor="sl-variant" required>
-            <StoreItemPicker id="sl-variant" storeId={form.storeId} value={form.variantId} onChange={(v) => setForm({ ...form, variantId: v })} />
+            <StoreItemPicker id="sl-variant" storeId={form.storeId} value={form.variantId} onChange={(v) => { setForm({ ...form, variantId: v }); setSerials([]); }} />
           </Field>
           <Field label="Loss date" htmlFor="sl-date">
             <Input id="sl-date" type="date" value={form.lossDate} onChange={(e) => setForm({ ...form, lossDate: e.target.value })} />
@@ -179,6 +183,10 @@ export default function StockLossesListPage() {
             />
           </Field>
         </div>
+        {form.storeId && form.variantId && Number(form.quantity) > 0 && (
+          <SerialPicker variantId={form.variantId} storeId={form.storeId}
+            count={Number.isInteger(Number(form.quantity)) ? Number(form.quantity) : 0} value={serials} onChange={setSerials} />
+        )}
         <Field label="Notes" htmlFor="sl-notes">
           <Input id="sl-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional" />
         </Field>
