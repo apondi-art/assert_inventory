@@ -94,7 +94,10 @@ export function ClassFieldInputs({ fields, values, onChange }: {
         const id = `cf-${f.key}`;
         const label = f.unit && f.unit !== "KES" ? `${f.label} (${f.unit})` : f.unit === "KES" ? `${f.label} (KES)` : f.label;
         return (
-          <Field key={f.key} label={label} htmlFor={id} required={f.required} hint={f.hint}>
+          // content-start: a field beside a taller one keeps its hint under its own box.
+          // A list of corners is tall, so it gets a row of its own.
+          <Field key={f.key} label={label} htmlFor={id} required={f.required} hint={f.hint}
+            className={f.type === "gps_list" ? "content-start sm:col-span-2" : "content-start"}>
             {f.type === "gps" ? (
               <GpsInput id={id} value={values[f.key] ?? ""} onChange={(v) => onChange(f.key, v)} />
             ) : f.type === "gps_list" ? (
@@ -213,7 +216,7 @@ export function GpsListInput({ id, value, onChange, points }: {
   const set = (next: string[]) => onChange(next.length <= points.shown && next.every((r) => r.trim() === "") ? "" : next.join("\n"));
   const problems = gpsListProblems(value, points).filter((p) => !/is not a point/.test(p)); // each row shows its own
   return (
-    <div className="space-y-2" id={id}>
+    <div className="max-w-xl space-y-2" id={id}>
       <GpsHelp />
       {rows.map((r, i) => (
         <div key={i} className="flex items-start gap-2">
