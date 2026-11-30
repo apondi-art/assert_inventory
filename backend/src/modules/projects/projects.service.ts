@@ -233,8 +233,8 @@ export async function listCosts(db: Db, projectId: string) {
 export async function addCost(db: Db, projectId: string, input: CostInput, userId: string): Promise<{ id: string }> {
   const project = await db('projects.wip_project').where({ id: projectId }).first('id', 'state');
   if (!project) throw notFound('Project');
-  if (!['approved', 'active'].includes(project.state)) {
-    throw invalidState('Project must be approved or active before adding costs');
+  if (!['draft', 'approved', 'active'].includes(project.state)) {
+    throw invalidState('Project must be draft, approved or active before adding costs');
   }
   await assertFundingSource(db, input.sourceOfFundsId);
 

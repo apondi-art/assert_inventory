@@ -100,7 +100,9 @@ export function registerLegalImporters(): void {
     },
 
     async cancel(trx, ids) {
-      await trx('legal.guarantee').whereIn('id', ids).where('state', 'active').update({ state: 'cancelled' });
+      const progressed = await trx('legal.guarantee').whereIn('id', ids).whereNot('state', 'active').count('id as n').first();
+      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some guarantee records have already been processed');
+      await trx('legal.guarantee').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
     readme: () => [
@@ -190,6 +192,7 @@ export function registerLegalImporters(): void {
           defendant: row.defendant ? String(row.defendant).trim() : undefined,
           claimAmount: Number(row.claim_amount),
           nextHearingDate: row.next_hearing_date ? String(row.next_hearing_date) : null,
+          status: row.status ? String(row.status).trim().toLowerCase() : undefined,
           ownerUnitId,
           notes: row.notes ? String(row.notes).trim() : `Imported from batch ${env.batch.batchNo}`,
         },
@@ -199,7 +202,9 @@ export function registerLegalImporters(): void {
     },
 
     async cancel(trx, ids) {
-      await trx('legal.litigation').whereIn('id', ids).where('status', 'active').update({ status: 'withdrawn' });
+      const progressed = await trx('legal.litigation').whereIn('id', ids).whereNot('status', 'active').count('id as n').first();
+      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some litigation records have already been updated beyond the initial active state');
+      await trx('legal.litigation').whereIn('id', ids).update({ status: 'withdrawn' });
     },
 
     readme: () => [
@@ -270,6 +275,25 @@ export function registerLegalImporters(): void {
         issues.push({ col: 'Unit cost (KES)', severity: 'error' as const, message: 'Unit cost cannot be negative' });
       }
 
+      // Check that the quantity being written off does not exceed the stock on hand
+      if (qty > 0 && storeCode && variantCode) {
+        const store = await trx('inventory.store').whereRaw('UPPER(code) = ?', [storeCode]).first('id');
+        const variant = await trx('inventory.item_variant').whereRaw('UPPER(code) = ?', [variantCode]).first('id');
+        if (store && variant) {
+          const bal = await trx('inventory.stock_balance')
+            .where({ store_id: store.id, variant_id: variant.id })
+            .first('quantity');
+          const onHand = bal ? Number(bal.quantity) : 0;
+          if (qty > onHand) {
+            issues.push({
+              col: 'Quantity',
+              severity: 'error' as const,
+              message: `Quantity (${qty}) exceeds stock on hand (${onHand})`,
+            });
+          }
+        }
+      }
+
       const lossType = String(row.loss_type ?? '').trim().toLowerCase();
       if (lossType === 'theft' && !row.police_ref) {
         issues.push({ col: 'Police ref.', severity: 'warning' as const, message: 'Police reference number is recommended for theft losses' });
@@ -303,6 +327,7 @@ export function registerLegalImporters(): void {
           lossDate: row.loss_date ? String(row.loss_date) : undefined,
           lossType: String(row.loss_type).trim().toLowerCase(),
           quantity: Number(row.quantity),
+          unitCost: row.unit_cost != null ? Number(row.unit_cost) : undefined,
           policeRef: row.police_ref ? String(row.police_ref).trim() : null,
           ownerUnitId,
           notes: row.notes ? String(row.notes).trim() : `Imported from batch ${env.batch.batchNo}`,
@@ -313,7 +338,9 @@ export function registerLegalImporters(): void {
     },
 
     async cancel(trx, ids) {
-      await trx('legal.stock_loss').whereIn('id', ids).where('state', 'pending').update({ state: 'rejected' });
+      const progressed = await trx('legal.stock_loss').whereIn('id', ids).whereNot('state', 'pending').count('id as n').first();
+      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some stock loss records have already been approved or rejected');
+      await trx('legal.stock_loss').whereIn('id', ids).update({ state: 'rejected' });
     },
 
     readme: () => [

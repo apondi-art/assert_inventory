@@ -51,7 +51,7 @@ export default function PayablesListPage() {
   });
 
   const canCreate = can("registers.financial.create");
-  const canImport = can("imports.batch.create");
+  const canImport = can("imports.batch.create") && canCreate;
   const canExport = can("reporting.dataset.export");
   const rows = q.data ?? [];
   const formOk = form.supplierName.trim().length >= 2 && Number(form.amount) > 0;

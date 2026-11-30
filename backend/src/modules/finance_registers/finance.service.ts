@@ -46,7 +46,7 @@ export interface ImprestDetail extends ImprestRow {
 }
 
 export interface ImprestInput {
-  staffId: string;
+  staffId?: string | null;
   staffName: string;
   staffNo?: string | null;
   amount: number;
@@ -400,16 +400,18 @@ export async function getImprest(db: Db, ctx: Ctx, id: string): Promise<ImprestD
 }
 
 export async function createImprest(db: Db, input: ImprestInput, userId: string): Promise<{ id: string }> {
-  const existing = await db('finance.imprest')
-    .where({ staff_id: input.staffId })
-    .whereNotIn('state', ['surrendered', 'cancelled'])
-    .first('id');
-  if (existing) throw invalidState('This staff member already has an outstanding imprest — the previous one must be surrendered before a new one can be issued');
+  if (input.staffId) {
+    const existing = await db('finance.imprest')
+      .where({ staff_id: input.staffId })
+      .whereNotIn('state', ['surrendered', 'cancelled'])
+      .first('id');
+    if (existing) throw invalidState('This staff member already has an outstanding imprest — the previous one must be surrendered before a new one can be issued');
+  }
 
   const id = newId();
   await db('finance.imprest').insert({
     id,
-    staff_id: input.staffId,
+    staff_id: input.staffId ?? null,
     staff_name: input.staffName,
     staff_no: input.staffNo ?? null,
     amount: input.amount,

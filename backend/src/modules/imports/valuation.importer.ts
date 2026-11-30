@@ -77,7 +77,9 @@ export function registerValuationImporters(): void {
     },
 
     async cancel(trx, ids) {
-      await trx('valuation.rate').whereIn('id', ids).where('state', 'draft').update({ state: 'cancelled' });
+      const progressed = await trx('valuation.rate').whereIn('id', ids).whereNot('state', 'draft').count('id as n').first();
+      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some depreciation rate records have already been approved');
+      await trx('valuation.rate').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
     readme: () => [
@@ -96,7 +98,7 @@ export function registerValuationImporters(): void {
 
   registerImporter({
     register: 'REVALUATION_LINE',
-    label: 'Revaluation / impairment lines',
+    label: 'Revaluation lines',
     module: 'valuation',
     sheetNames: ['Revaluation', 'Revaluation Lines', 'Impairment', 'Valuation Report'],
     permission: 'valuation.revaluation.create',
@@ -117,7 +119,7 @@ export function registerValuationImporters(): void {
 
       const assetCode = String(row.asset_code ?? '').trim().toUpperCase();
       if (assetCode) {
-        const asset = await trx('assets.asset').whereRaw('UPPER(code) = ?', [assetCode]).first('id', 'nbv');
+        const asset = await trx('assets.asset').whereRaw('UPPER(asset_no) = ?', [assetCode]).first('id', 'nbv');
         if (!asset) {
           issues.push({ col: 'Asset code', severity: 'error' as const, message: `Asset "${assetCode}" not found` });
         } else {
@@ -137,7 +139,7 @@ export function registerValuationImporters(): void {
 
     async toDraft(trx, row, env) {
       const assetCode = String(row.asset_code).trim().toUpperCase();
-      const asset = await trx('assets.asset').whereRaw('UPPER(code) = ?', [assetCode]).first('id');
+      const asset = await trx('assets.asset').whereRaw('UPPER(asset_no) = ?', [assetCode]).first('id');
       if (!asset) throw new Error(`Asset "${assetCode}" not found`);
 
       const rev = await createRevaluation(
@@ -158,7 +160,9 @@ export function registerValuationImporters(): void {
     },
 
     async cancel(trx, ids) {
-      await trx('valuation.revaluation').whereIn('id', ids).where('state', 'draft').update({ state: 'cancelled' });
+      const progressed = await trx('valuation.revaluation').whereIn('id', ids).whereNot('state', 'draft').count('id as n').first();
+      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some revaluation records have already been approved');
+      await trx('valuation.revaluation').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
     readme: () => [

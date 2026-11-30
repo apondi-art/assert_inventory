@@ -14,7 +14,7 @@ export function registerProjectDatasets(): void {
       LEFT JOIN core.code_value sf ON sf.id = p.source_of_funds_id`,
     viewPermission: 'projects.wip.view',
     pk: 'p.id',
-    link: '/projects/wip/{id}',
+    link: '/registers/projects/{id}',
     searchColumns: ['project_name', 'contractor_name', 'contract_ref', 'doc_no', 'location'],
     columns: [
       { key: 'doc_no',                   label: 'Doc no.',              type: 'text',   sql: 'p.doc_no',                       width: 18 },

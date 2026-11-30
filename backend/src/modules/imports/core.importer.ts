@@ -1,5 +1,6 @@
 import { registerImporter } from './registry.js';
-import { createOrgUnit, setExchangeRate } from '../core/core.service.js';
+import { createOrgUnit, setExchangeRate, ALLOWED_PARENTS } from '../core/core.service.js';
+import type { OrgKind } from '../core/core.service.js';
 
 const ORG_KINDS = ['county', 'department', 'municipality', 'directorate', 'subcounty', 'ward', 'station', 'building', 'room', 'store'] as const;
 
@@ -48,14 +49,23 @@ export function registerCoreImporters(): void {
 
       const parentCode = row.parent_code ? String(row.parent_code).trim().toUpperCase() : null;
       if (parentCode) {
-        const inDb = await trx('core.org_unit').whereRaw('UPPER(code) = ?', [parentCode]).first('id');
+        const parentInDb = await trx('core.org_unit').whereRaw('UPPER(code) = ?', [parentCode]).first('id', 'kind');
         const inBatch = env.batchValues.get('ORG_UNIT.code')?.has(parentCode.toLowerCase());
-        if (!inDb && !inBatch) {
+        if (!parentInDb && !inBatch) {
           issues.push({
             col: 'Parent code',
             severity: 'error' as const,
             message: `Parent unit "${parentCode}" not found — add it earlier in this sheet (parent rows must come before child rows)`,
           });
+        } else if (parentInDb && kind) {
+          const parentKind = parentInDb.kind as OrgKind;
+          if (!ALLOWED_PARENTS[kind as OrgKind]?.includes(parentKind)) {
+            issues.push({
+              col: 'Parent code',
+              severity: 'error' as const,
+              message: `A ${kind} cannot sit under a ${parentKind}. Allowed parents: ${(ALLOWED_PARENTS[kind as OrgKind] ?? []).filter(Boolean).join(', ') || 'none'}`,
+            });
+          }
         }
       }
 
@@ -150,19 +160,16 @@ export function registerCoreImporters(): void {
         String(row.rate_date),
         String(row.rate),
       );
-      // setExchangeRate does upsert — return a composite key as synthetic id
+      // setExchangeRate does upsert — return the uuid id column added in migration 20261130_1050
       const record = await trx('core.exchange_rate')
         .where({ currency, rate_date: String(row.rate_date) })
-        .first('currency', 'rate_date');
-      return `${record.currency}:${record.rate_date}`;
+        .first('id');
+      return record.id as string;
     },
 
     async cancel(trx, ids) {
-      // Exchange rates have no soft-delete — delete the rows directly
-      for (const compositeId of ids) {
-        const [currency, rateDate] = compositeId.split(':');
-        await trx('core.exchange_rate').where({ currency, rate_date: rateDate }).delete();
-      }
+      // Exchange rates have no soft-delete — delete the rows directly by their uuid
+      await trx('core.exchange_rate').whereIn('id', ids).delete();
     },
 
     readme: () => [

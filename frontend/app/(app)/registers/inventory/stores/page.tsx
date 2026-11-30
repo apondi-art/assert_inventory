@@ -47,7 +47,7 @@ export default function InventoryStoresPage() {
   });
 
   const canCreate = can("inventory.store.create");
-  const canImport = can("imports.batch.create");
+  const canImport = can("imports.batch.create") && canCreate;
   const canExport = can("reporting.dataset.export");
   const stores = storesQ.data ?? [];
   const depts = deptsQ.data ?? [];

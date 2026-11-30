@@ -68,7 +68,7 @@ export default function LitigationListPage() {
   const depts = deptsQ.data ?? [];
 
   const canCreate = can("registers.legal.create");
-  const canImport = can("imports.batch.create");
+  const canImport = can("imports.batch.create") && canCreate;
   const canExport = can("reporting.dataset.export");
   const rows = q.data ?? [];
   const formOk = form.caseRef.trim().length >= 1 && form.description.trim().length >= 2 &&

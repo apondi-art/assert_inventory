@@ -65,7 +65,7 @@ export default function GuaranteesListPage() {
   const depts = deptsQ.data ?? [];
 
   const canCreate = can("registers.legal.create");
-  const canImport = can("imports.batch.create");
+  const canImport = can("imports.batch.create") && canCreate;
   const canExport = can("reporting.dataset.export");
   const rows = q.data ?? [];
   const formOk = form.description.trim().length >= 2 && form.beneficiaryName.trim().length >= 2 &&

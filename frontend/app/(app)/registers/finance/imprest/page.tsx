@@ -92,7 +92,7 @@ export default function ImprestListPage() {
   });
 
   const canCreate = can("registers.financial.create");
-  const canImport = can("imports.batch.create");
+  const canImport = can("imports.batch.create") && canCreate;
   const canExport = can("reporting.dataset.export");
   const rows = q.data ?? [];
   const depts = deptsQ.data ?? [];

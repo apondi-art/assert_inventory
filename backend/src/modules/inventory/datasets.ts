@@ -1,4 +1,4 @@
-import { registerDataset, deptScope, deptTreeScope } from '../reporting/datasets.js';
+import { registerDataset, deptScope } from '../reporting/datasets.js';
 import { scopeFor } from '../iam/permissions.js';
 
 /** Reporting datasets for the inventory module. */
@@ -14,7 +14,7 @@ export function registerInventoryDatasets(): void {
       JOIN inventory.item_category c ON c.id = i.category_id`,
     viewPermission: 'inventory.item.view',
     pk: 'i.id',
-    link: '/inventory/items/{id}',
+    link: '/registers/inventory/items/{id}',
     searchColumns: ['item_code', 'item_name', 'category_name'],
     columns: [
       { key: 'item_code',       label: 'Item code',         type: 'text',    sql: 'i.code',              width: 18 },
@@ -143,18 +143,17 @@ export function registerInventoryDatasets(): void {
       JOIN inventory.item_variant v ON v.id = gl.variant_id
       JOIN inventory.item i ON i.id = v.item_id
       JOIN inventory.store s ON s.id = g.store_id
-      LEFT JOIN core.org_unit d ON d.id = s.department_id
-      LEFT JOIN core.code_value sup ON sup.id = g.supplier_id`,
+      LEFT JOIN core.org_unit d ON d.id = s.department_id`,
     viewPermission: 'inventory.grn.view',
     pk: 'gl.id',
     searchColumns: ['doc_no', 'item_name', 'variant_code', 'store_code'],
     columns: [
       { key: 'doc_no',         label: 'GRN no.',          type: 'text',    sql: 'g.doc_no',        width: 18 },
-      { key: 'grn_date',       label: 'Date',             type: 'date',    sql: 'g.grn_date',      width: 12 },
+      { key: 'grn_date',       label: 'Date',             type: 'date',    sql: 'g.received_on',   width: 12 },
       { key: 'store_code',     label: 'Store code',       type: 'text',    sql: 's.code',          width: 16 },
       { key: 'store_name',     label: 'Store',            type: 'text',    sql: 's.name',          width: 24 },
       { key: 'department',     label: 'Department',       type: 'text',    sql: 'd.name',          width: 24 },
-      { key: 'supplier',       label: 'Supplier',         type: 'text',    sql: 'sup.name',        width: 28 },
+      { key: 'supplier',       label: 'Supplier',         type: 'text',    sql: 'g.supplier_name', width: 28 },
       { key: 'item_code',      label: 'Item code',        type: 'text',    sql: 'i.code',          width: 18 },
       { key: 'item_name',      label: 'Item',             type: 'text',    sql: 'i.name',          width: 28 },
       { key: 'variant_code',   label: 'Variant code',     type: 'text',    sql: 'v.code',          width: 22 },
@@ -163,7 +162,7 @@ export function registerInventoryDatasets(): void {
       { key: 'unit_cost',      label: 'Unit cost (KES)',  type: 'money',   sql: 'gl.unit_cost',    width: 16 },
       { key: 'line_value',     label: 'Line value (KES)', type: 'money',   sql: 'gl.line_value',   width: 16 },
       { key: 'grn_state',      label: 'State',            type: 'enum',    sql: 'g.state',
-        enumValues: ['draft','submitted','in_approval','approved','posted','cancelled'],              width: 12 },
+        enumValues: ['draft','submitted','in_approval','posted','returned','rejected','cancelled'],   width: 12 },
     ],
     defaultColumns: ['doc_no', 'grn_date', 'store_name', 'supplier', 'item_name', 'variant_code', 'qty_received', 'unit_cost', 'line_value'],
     defaultSort: [{ field: 'grn_date', dir: 'desc' }],
@@ -221,8 +220,8 @@ export function registerInventoryDatasets(): void {
     label: 'Stock transfer orders',
     module: 'inventory',
     description: 'Inter-store stock transfers with line detail',
-    from: `inventory.sto t
-      JOIN inventory.sto_line tl ON tl.sto_id = t.id
+    from: `inventory.store_transfer t
+      JOIN inventory.store_transfer_line tl ON tl.transfer_id = t.id
       JOIN inventory.item_variant v ON v.id = tl.variant_id
       JOIN inventory.item i ON i.id = v.item_id
       JOIN inventory.store fs ON fs.id = t.from_store_id
@@ -242,7 +241,7 @@ export function registerInventoryDatasets(): void {
       { key: 'qty',          label: 'Qty transferred',  type: 'number', sql: 'tl.quantity',       width: 14 },
       { key: 'reason',       label: 'Reason',           type: 'text',   sql: 't.reason',          width: 28 },
       { key: 'state',        label: 'State',            type: 'enum',   sql: 't.state',
-        enumValues: ['draft','submitted','approved','posted','cancelled'],                           width: 12 },
+        enumValues: ['draft','posted','cancelled'],                                                  width: 12 },
     ],
     defaultColumns: ['doc_no', 'transfer_date', 'from_store', 'to_store', 'item_name', 'variant_name', 'qty', 'state'],
     defaultSort: [{ field: 'transfer_date', dir: 'desc' }],
@@ -255,8 +254,8 @@ export function registerInventoryDatasets(): void {
     label: 'Physical stock takes',
     module: 'inventory',
     description: 'Stock count results with variance analysis',
-    from: `inventory.stk st
-      JOIN inventory.stk_line sl ON sl.stk_id = st.id
+    from: `inventory.stocktake st
+      JOIN inventory.stocktake_line sl ON sl.stocktake_id = st.id
       JOIN inventory.item_variant v ON v.id = sl.variant_id
       JOIN inventory.item i ON i.id = v.item_id
       JOIN inventory.store s ON s.id = st.store_id
@@ -280,7 +279,7 @@ export function registerInventoryDatasets(): void {
       { key: 'unit_cost',    label: 'Unit cost (KES)',  type: 'money',  sql: 'sl.unit_cost',       width: 16 },
       { key: 'variance_value',label:'Variance value (KES)',type:'money',sql: '(sl.counted_qty - sl.system_qty) * sl.unit_cost', width: 18 },
       { key: 'state',        label: 'State',            type: 'enum',   sql: 'st.state',
-        enumValues: ['open','counting','submitted','approved','posted','cancelled'],                  width: 12 },
+        enumValues: ['draft','submitted','in_approval','posted','returned','rejected','cancelled'],   width: 12 },
     ],
     defaultColumns: ['doc_no', 'count_date', 'store_name', 'item_name', 'variant_name', 'system_qty', 'counted_qty', 'variance', 'variance_value'],
     defaultSort: [{ field: 'count_date', dir: 'desc' }],

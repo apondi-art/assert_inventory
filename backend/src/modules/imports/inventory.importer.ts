@@ -230,6 +230,14 @@ export function registerInventoryImporters(): void {
         });
       }
 
+      if (capFlag && !row.asset_class_code) {
+        issues.push({
+          col: 'Asset class',
+          severity: 'error' as const,
+          message: 'Asset class is required when "Capitalise?" is Yes',
+        });
+      }
+
       if (row.asset_class_code) {
         const cls = String(row.asset_class_code).trim().toUpperCase();
         if (!ASSET_CLASS_VALUES.includes(cls)) {

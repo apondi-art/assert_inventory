@@ -91,7 +91,7 @@ export default function ProjectsListPage() {
 
   const sources = useCodes("source_of_funds");
   const canCreate = can("projects.wip.create");
-  const canImport = can("imports.batch.create");
+  const canImport = can("imports.batch.create") && canCreate;
   const canExport = can("reporting.dataset.export");
   const projects = projectsQ.data ?? [];
   const depts = deptsQ.data ?? [];

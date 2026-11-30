@@ -73,7 +73,6 @@ export function registerFinanceImporters(): void {
       const imprest = await createImprest(
         trx as never,
         {
-          staffId: env.ctx.user.id,
           staffName: String(row.staff_name).trim(),
           staffNo: row.staff_no ? String(row.staff_no).trim() : null,
           amount: Number(row.amount),
@@ -90,7 +89,9 @@ export function registerFinanceImporters(): void {
     },
 
     async cancel(trx, ids) {
-      await trx('finance.imprest').whereIn('id', ids).where('state', 'outstanding').update({ state: 'cancelled' });
+      const progressed = await trx('finance.imprest').whereIn('id', ids).whereNot('state', 'outstanding').count('id as n').first();
+      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some imprest records have already been processed');
+      await trx('finance.imprest').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
     readme: () => [
@@ -179,7 +180,9 @@ export function registerFinanceImporters(): void {
     },
 
     async cancel(trx, ids) {
-      await trx('finance.payable').whereIn('id', ids).where('state', 'open').update({ state: 'cancelled' });
+      const progressed = await trx('finance.payable').whereIn('id', ids).whereNot('state', 'open').count('id as n').first();
+      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some payable records have already been processed');
+      await trx('finance.payable').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
     readme: () => [
@@ -266,7 +269,9 @@ export function registerFinanceImporters(): void {
     },
 
     async cancel(trx, ids) {
-      await trx('finance.receivable').whereIn('id', ids).where('state', 'open').update({ state: 'cancelled' });
+      const progressed = await trx('finance.receivable').whereIn('id', ids).whereNot('state', 'open').count('id as n').first();
+      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some receivable records have already been processed');
+      await trx('finance.receivable').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
     readme: () => [

@@ -52,7 +52,7 @@ export default function InventoryItemsPage() {
   });
 
   const canCreate = can("inventory.item.create");
-  const canImport = can("imports.batch.create");
+  const canImport = can("imports.batch.create") && canCreate;
   const canExport = can("reporting.dataset.export");
   const categories = categoriesQ.data ?? [];
 

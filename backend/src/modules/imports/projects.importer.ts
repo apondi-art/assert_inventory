@@ -94,7 +94,9 @@ export function registerProjectImporters(): void {
     },
 
     async cancel(trx, ids) {
-      await trx('projects.wip_project').whereIn('id', ids).where('state', 'draft').update({ state: 'cancelled' });
+      const progressed = await trx('projects.wip_project').whereIn('id', ids).whereNot('state', 'draft').count('id as n').first();
+      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some WIP project records have already been approved');
+      await trx('projects.wip_project').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
     readme: () => [
@@ -187,7 +189,9 @@ export function registerProjectImporters(): void {
     },
 
     async cancel(trx, ids) {
-      await trx('projects.wip_cost').whereIn('id', ids).where('state', 'draft').update({ state: 'cancelled' });
+      const progressed = await trx('projects.wip_cost').whereIn('id', ids).whereNot('state', 'draft').count('id as n').first();
+      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some WIP cost records have already been approved');
+      await trx('projects.wip_cost').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
     readme: () => [
