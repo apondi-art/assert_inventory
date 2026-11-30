@@ -84,19 +84,24 @@ async function replaceIfUntouched(knex: Knex, fix: Fix): Promise<boolean> {
 
 export async function up(knex: Knex): Promise<void> {
   // A fresh database has no routes yet: the reference seed installs the fixed defaults after migrating.
-  for (const fix of FIXES) await replaceIfUntouched(knex, fix);
+  // One transaction, so a crash can never leave a document type without an active route.
+  await knex.transaction(async (trx) => {
+    for (const fix of FIXES) await replaceIfUntouched(trx, fix);
+  });
 }
 
 export async function down(knex: Knex): Promise<void> {
   // Put the old route back only if the fixed one is still active, unedited and has never been used.
-  for (const fix of FIXES) {
-    const active = await knex('workflow.route').where({ document_type: fix.documentType, name: fix.routeName, is_active: true }).first();
-    if (!active || active.created_by || !same(await stepsOf(knex, active.id), fix.to)) continue;
-    if (await knex('workflow.instance').where({ route_id: active.id }).first('id')) continue;
-    const previous = await knex('workflow.route').where({ document_type: fix.documentType, name: fix.routeName }).where('version', '<', active.version).orderBy('version', 'desc').first();
-    if (!previous || !same(await stepsOf(knex, previous.id), fix.from)) continue;
-    await knex('workflow.step').where({ route_id: active.id }).del();
-    await knex('workflow.route').where({ id: active.id }).del();
-    await knex('workflow.route').where({ id: previous.id }).update({ is_active: true, active_to: null });
-  }
+  await knex.transaction(async (trx) => {
+    for (const fix of FIXES) {
+      const active = await trx('workflow.route').where({ document_type: fix.documentType, name: fix.routeName, is_active: true }).first();
+      if (!active || active.created_by || !same(await stepsOf(trx, active.id), fix.to)) continue;
+      if (await trx('workflow.instance').where({ route_id: active.id }).first('id')) continue;
+      const previous = await trx('workflow.route').where({ document_type: fix.documentType, name: fix.routeName }).where('version', '<', active.version).orderBy('version', 'desc').first();
+      if (!previous || !same(await stepsOf(trx, previous.id), fix.from)) continue;
+      await trx('workflow.step').where({ route_id: active.id }).del();
+      await trx('workflow.route').where({ id: active.id }).del();
+      await trx('workflow.route').where({ id: previous.id }).update({ is_active: true, active_to: null });
+    }
+  });
 }
