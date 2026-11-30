@@ -1056,7 +1056,11 @@ export async function postStocktake(trx: Trx, stocktakeId: string, ctx: Ctx): Pr
   const st = await trx('inventory.stocktake').where({ id: stocktakeId }).first();
   if (!st) throw notFound('Stock-take');
 
-  const lines = await trx('inventory.stocktake_line').where({ stocktake_id: stocktakeId });
+  const lines = await trx('inventory.stocktake_line as l')
+    .join('inventory.item_variant as v', 'v.id', 'l.variant_id')
+    .join('inventory.item as i', 'i.id', 'v.item_id')
+    .where({ 'l.stocktake_id': stocktakeId })
+    .select('l.*', 'i.name as item_name', 'v.name as variant_name');
 
   const store = await trx('inventory.store').where({ id: st.store_id }).first();
   const deptCode = store?.department_id
@@ -1069,9 +1073,27 @@ export async function postStocktake(trx: Trx, stocktakeId: string, ctx: Ctx): Pr
   const fyCode = fy?.code ?? new Date(st.count_date).getFullYear().toString();
   const docNo = await nextNumber(trx, 'STK', { DEPT: deptCode, FY: fyCode });
 
+  // Stock can move between the count and posting (a delivery, an issue). The count found
+  // `variance` more or fewer units than the books showed then, so that variance is applied to
+  // the balance as it is now, rather than overwriting it with the counted quantity.
   // Check every line before any balance moves: a shortfall's named units are measured against the store as it is.
+  const balances = new Map<string, { quantity: number; unit_cost: number } | undefined>();
   for (const line of lines) {
-    if (Number(line.counted_qty) !== Number(line.system_qty)) await checkStocktakeSerials(trx, st.store_id, line, line.serial_nos);
+    const variance = Number(line.counted_qty) - Number(line.system_qty);
+    if (variance === 0) continue;
+    const bal = await trx('inventory.stock_balance')
+      .where({ variant_id: line.variant_id, store_id: st.store_id })
+      .forUpdate()
+      .first();
+    const current = Number(bal?.quantity ?? 0);
+    if (current + variance < 0) {
+      throw invalidState(
+        `${line.item_name} (${line.variant_name}): the count is ${-variance} short, but only ${current} are in the store now ` +
+        `(stock was issued or moved after the count). Recall the stock-take and count again.`,
+      );
+    }
+    balances.set(line.id, bal && { quantity: current, unit_cost: Number(bal.unit_cost) });
+    await checkStocktakeSerials(trx, st.store_id, line, line.serial_nos);
   }
 
   for (const line of lines) {
@@ -1082,14 +1104,18 @@ export async function postStocktake(trx: Trx, stocktakeId: string, ctx: Ctx): Pr
     if (variance < 0) await missingSerials(trx, serialArgs);
     else await foundSerials(trx, serialArgs);
 
-    const mac = Number(line.unit_cost);
-    const newQty = Number(line.counted_qty);
+    const bal = balances.get(line.id);
+    const mac = bal ? bal.unit_cost : Number(line.unit_cost);
+    const newQty = (bal?.quantity ?? 0) + variance;
     const newValue = Math.round(newQty * mac * 100) / 100;
 
-    // update stock balance to counted quantity
-    await trx('inventory.stock_balance')
-      .where({ variant_id: line.variant_id, store_id: st.store_id })
-      .update({ quantity: newQty, updated_at: trx.fn.now() });
+    if (bal) {
+      await trx('inventory.stock_balance')
+        .where({ variant_id: line.variant_id, store_id: st.store_id })
+        .update({ quantity: newQty, updated_at: trx.fn.now() });
+    } else {
+      await trx('inventory.stock_balance').insert({ id: newId(), variant_id: line.variant_id, store_id: st.store_id, quantity: newQty, unit_cost: mac });
+    }
 
     // stock ledger entry for the adjustment
     await trx('inventory.stock_ledger').insert({

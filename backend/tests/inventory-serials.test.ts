@@ -219,6 +219,42 @@ describe('inventory: serial numbers for stock items', () => {
     expect(fd2).toMatchObject({ status: 'in_stock', store_id: s.id, removed_on: null });
   });
 
+  it('a stock-take posted after stock moved applies its variance to the balance as it is then', async () => {
+    const phone = await trackedVariant('Moving phone');
+    const s = await store('Moving store');
+    await receive(phone.id, s.id, 5, serials('MV', 5));
+
+    // Count 5 as 3 and name the 2 missing, then 2 more arrive before the count is posted.
+    const stk = await inv.createStocktake(db, { storeId: s.id, countDate: '2026-11-25' }, uid);
+    const line = (await inv.getStocktake(db, stk.id)).lines[0];
+    await inv.updateStocktakeLine(db, line.id, 3, null, ['MV-0004', 'MV-0005']);
+    await receive(phone.id, s.id, 2, ['MV-0006', 'MV-0007']);
+    expect(await inStore(phone.id, s.id)).toEqual({ balance: 7, serialsInStock: 7 });
+
+    await db.transaction((trx) => inv.postStocktake(trx, stk.id, ctx));
+    expect(await inStore(phone.id, s.id)).toEqual({ balance: 5, serialsInStock: 5 });
+    const adj = await db('inventory.stock_ledger').where({ reference_id: stk.id }).first();
+    expect(adj.movement_type).toBe('ADJ');
+    expect(Number(adj.running_qty)).toBe(5);
+    expect(Number(adj.qty_out)).toBe(2);
+  });
+
+  it('refuses to post a stock-take whose shortfall is more than the store now holds', async () => {
+    const s = await store('Emptied store');
+    const caseV = await inv.createVariant(db, { itemId, code: `SER-V${++n}`, name: 'Spare case' }, uid);
+    await receive(caseV.id, s.id, 5);
+    const stk = await inv.createStocktake(db, { storeId: s.id, countDate: '2026-11-25' }, uid);
+    const line = (await inv.getStocktake(db, stk.id)).lines[0];
+    await inv.updateStocktakeLine(db, line.id, 3, null);
+    // 4 are written off before the count is posted, leaving 1: taking 2 more would go below zero.
+    const loss = await legal.createStockLoss(db, { storeId: s.id, variantId: caseV.id, lossType: 'damage', quantity: 4, lossDate: '2026-11-26' }, uid);
+    await legal.approveStockLoss(db, loss.id, (await ctxFor(DEMO.hamu)).user.id);
+
+    await expect(db.transaction((trx) => inv.postStocktake(trx, stk.id, ctx)))
+      .rejects.toThrow(/Phone \(Spare case\): the count is 2 short, but only 1 are in the store now/);
+    expect(Number((await inv.getStockBalance(db, caseV.id, s.id))?.quantity)).toBe(1);
+  });
+
   it('a capitalised unit takes its serial into its draft asset registration', async () => {
     const grn = await inv.createGrn(db, { storeId: storeA.id, supplierName: 'Dell', receivedOn: '2026-11-22' }, uid);
     await inv.addGrnLine(db, grn.id, { variantId: capTracked.id, quantity: 2, unitCost: 120000, serialNos: ['DL-A', 'DL-B'] });

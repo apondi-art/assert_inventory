@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, use, useState } from "react";
+import { Fragment, use, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Send, Undo2, CheckCircle2, AlertTriangle } from "lucide-react";
 import Link from "next/link";
@@ -57,6 +57,11 @@ export default function StocktakeDetailPage({ params }: { params: Promise<{ id: 
   const [dialog, setDialog] = useState<null | "submit" | "recall">(null);
   // found serials being typed: map of lineId → text (saved on blur)
   const [foundText, setFoundText] = useState<Record<string, string>>({});
+  // missing serials ticked but not yet saved and reloaded: map of lineId → serials.
+  // Saves run one at a time per line; ticks made meanwhile wait and the newest list is sent next.
+  const [ticked, setTicked] = useState<Record<string, string[]>>({});
+  const saving = useRef<Record<string, boolean>>({});
+  const queued = useRef<Record<string, string[] | undefined>>({});
 
   const q = useQuery<StocktakeDetail>({
     queryKey: ["inventory-stocktake", id],
@@ -88,6 +93,36 @@ export default function StocktakeDetailPage({ params }: { params: Promise<{ id: 
     }
     setPending((p) => { const n = { ...p }; delete n[lineId]; return n; });
     qc.invalidateQueries({ queryKey: ["inventory-stocktake", id] });
+  };
+
+  const clearTicked = (lineId: string) => setTicked((t) => { const n = { ...t }; delete n[lineId]; return n; });
+
+  const tickSerials = async (lineId: string, countedQty: string, serials: string[]) => {
+    setTicked((t) => ({ ...t, [lineId]: serials }));
+    queued.current[lineId] = serials;
+    if (saving.current[lineId]) return;
+    saving.current[lineId] = true;
+    try {
+      let next: string[] | undefined;
+      while ((next = queued.current[lineId]) !== undefined) {
+        queued.current[lineId] = undefined;
+        try {
+          await api.patch(`/inventory/stocktakes/${id}/lines/${lineId}`, { countedQty: Number(countedQty), serialNos: next });
+        } catch (e) {
+          toast.error(errorMessage(e));
+          queued.current[lineId] = undefined;
+          clearTicked(lineId);
+          await qc.invalidateQueries({ queryKey: ["inventory-stocktake", id] });
+          return;
+        }
+      }
+      await qc.invalidateQueries({ queryKey: ["inventory-stocktake", id] });
+      // Show the saved list once it has loaded, unless more ticks came in meanwhile.
+      if (queued.current[lineId] === undefined) clearTicked(lineId);
+    } finally {
+      saving.current[lineId] = false;
+      if (queued.current[lineId] !== undefined) void tickSerials(lineId, countedQty, queued.current[lineId]!);
+    }
   };
 
   const stk = q.data;
@@ -226,7 +261,7 @@ export default function StocktakeDetailPage({ params }: { params: Promise<{ id: 
                         <div className="max-w-2xl">
                           <div className="mb-1 text-xs text-muted-foreground">Tick the serial numbers of the {(-savedVariance).toLocaleString()} unit(s) not found</div>
                           <SerialPicker variantId={line.variant_id} storeId={stk.store_id} count={-savedVariance}
-                            value={line.serial_nos ?? []} onChange={(v) => saveLine(line.id, line.counted_qty, v)} />
+                            value={ticked[line.id] ?? line.serial_nos ?? []} onChange={(v) => tickSerials(line.id, line.counted_qty, v)} />
                         </div>
                       ) : (
                         <div className="max-w-md">
