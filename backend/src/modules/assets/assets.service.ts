@@ -593,12 +593,22 @@ export interface DisposalInput {
   disposalDate?: string | null; notes?: string | null;
 }
 
+/** States in which a disposal or loss can still go on to post. `returned` counts: it can be resubmitted. */
+const LIVE_REQUEST_STATES = ['draft', 'submitted', 'in_approval', 'returned', 'approved'];
+
+/** An asset that is disposed or written off is gone: nothing may post against it again. */
+function assertNotRetired(asset: { lifecycle_status: string }): void {
+  if (['disposed', 'written_off'].includes(asset.lifecycle_status)) {
+    throw invalidState(`Asset is already ${asset.lifecycle_status.replace(/_/g, ' ')}`);
+  }
+}
+
 export async function createDisposal(db: Db, ctx: Ctx, input: DisposalInput) {
   const asset = await db('assets.asset').where({ id: input.assetId }).first();
   if (!asset) throw notFound('Asset');
-  if (asset.lifecycle_status === 'disposed') throw invalidState('Asset is already disposed');
+  assertNotRetired(asset);
   const existing = await db('assets.disposal').where({ asset_id: input.assetId })
-    .whereIn('state', ['draft','submitted','in_approval','approved']).first();
+    .whereIn('state', LIVE_REQUEST_STATES).first();
   if (existing) throw conflict('A disposal request already exists for this asset');
   const [d] = await db('assets.disposal').insert({
     state: 'draft', asset_id: input.assetId,
@@ -611,11 +621,23 @@ export async function createDisposal(db: Db, ctx: Ctx, input: DisposalInput) {
   return d;
 }
 
-export async function markHeldForDisposal(trx: Trx, dispId: string, ctx: Ctx): Promise<void> {
+/**
+ * On submission: the asset is held for disposal. `userId` is whoever submitted (null if unknown).
+ * Only an active asset can be held; one already held is this disposal being resubmitted.
+ * Return, rejection and recall set the asset back to active, so a status they can't restore
+ * (impaired, for one) is refused here rather than lost later.
+ */
+export async function markHeldForDisposal(trx: Trx, dispId: string, userId: string | null): Promise<void> {
   const d = await trx('assets.disposal').where({ id: dispId }).first();
   if (!d) throw notFound('Disposal');
+  const asset = await trx('assets.asset').where({ id: d.asset_id }).forUpdate().first();
+  if (!asset) throw notFound('Asset');
+  if (asset.lifecycle_status === 'held_for_disposal') return; // resubmitted
+  if (asset.lifecycle_status !== 'active') {
+    throw invalidState(`An asset that is ${asset.lifecycle_status.replace(/_/g, ' ')} cannot be submitted for disposal`);
+  }
   await trx('assets.asset').where({ id: d.asset_id }).update({
-    lifecycle_status: 'held_for_disposal', updated_by: ctx.user.id, row_version: trx.raw('row_version + 1'),
+    lifecycle_status: 'held_for_disposal', updated_by: userId, row_version: trx.raw('row_version + 1'),
   });
 }
 
@@ -625,6 +647,7 @@ export async function postDisposal(trx: Trx, dispId: string, actualProceeds: str
   if (!d) throw notFound('Disposal');
   const asset = await trx('assets.asset').where({ id: d.asset_id }).forUpdate().first();
   if (!asset) throw notFound('Asset');
+  assertNotRetired(asset);
   const proceeds = Number(actualProceeds ?? d.expected_proceeds ?? 0);
   const gainLoss = proceeds - Number(asset.nbv);
   await trx('assets.disposal').where({ id: dispId }).update({
@@ -653,8 +676,9 @@ export interface LossInput {
 export async function createLoss(db: Db, ctx: Ctx, input: LossInput) {
   const asset = await db('assets.asset').where({ id: input.assetId }).first();
   if (!asset) throw notFound('Asset');
+  assertNotRetired(asset);
   const existing = await db('assets.loss').where({ asset_id: input.assetId })
-    .whereIn('state', ['draft','submitted','in_approval','approved']).first();
+    .whereIn('state', LIVE_REQUEST_STATES).first();
   if (existing) throw conflict('A loss report already exists for this asset');
   const [l] = await db('assets.loss').insert({
     state: 'draft', asset_id: input.assetId, incident_type: input.incidentType,
@@ -671,6 +695,7 @@ export async function postLoss(trx: Trx, lossId: string, ctx: Ctx): Promise<void
   if (!l) throw notFound('Loss');
   const asset = await trx('assets.asset').where({ id: l.asset_id }).forUpdate().first();
   if (!asset) throw notFound('Asset');
+  assertNotRetired(asset);
   await trx('assets.loss').where({ id: lossId }).update({
     nbv_at_loss: asset.nbv, updated_by: ctx.user.id, row_version: trx.raw('row_version + 1'),
   });
