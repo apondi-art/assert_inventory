@@ -13,6 +13,7 @@ import { RevaluationDialog } from "@/components/assets/revaluation-dialog";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { useAuth } from "@/components/providers/providers";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 const money = (v: unknown) => (v != null && v !== "" ? Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 }) : null);
 const day = (v?: string | null) => (v ? formatDate(v) : null);
@@ -79,7 +80,9 @@ export default function RevaluationsPage() {
           { label: "Notes", value: sel.notes, wide: true }, { label: "Created", value: day(sel.created_at) },
         ] : []}
         footer={sel && <RecordFooter assetId={sel.asset_id} workflowInstanceId={sel.workflow_instance_id} submit={{ type: sel.doc_type, id: sel.id, queryKey: ["revaluations"], draft: ["draft", "returned"].includes(sel.state), onDone: () => setSel(null) }} />}
-      />
+      >
+        {sel && <RecordAttachments ownerType="valuation.revaluation" ownerId={sel.id} attach={["valuation.revaluation.create"]} editable={["draft", "returned"].includes(sel.state)} hint="Valuation report." />}
+      </RecordDialog>
 
       <RevaluationDialog open={openNew} onOpenChange={setOpenNew} />
     </>

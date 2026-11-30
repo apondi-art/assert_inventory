@@ -16,6 +16,7 @@ import { api } from "@/lib/api";
 import { RecordDialog } from "@/components/patterns/record-dialog";
 import { RecordFooter } from "@/components/assets/record-footer";
 import { formatDate } from "@/lib/format";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 export default function SignoutsPage() {
   const qc = useQueryClient();
@@ -149,7 +150,9 @@ export default function SignoutsPage() {
             {!sel.returned_at && <Button size="sm" onClick={() => { setOpenReturn(sel.id); setReturnForm({ returnNotes: "", returnedConditionId: "" }); setSel(null); }}>Record return</Button>}
           </RecordFooter>
         )}
-      />
+      >
+        {sel && <RecordAttachments ownerType="assets.signout" ownerId={sel.id} attach={["assets.signout.create"]} hint="Signed sign-out form, condition photos." />}
+      </RecordDialog>
 
       {/* Record return dialog */}
       <FormDialog

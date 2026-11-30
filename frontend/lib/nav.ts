@@ -100,7 +100,7 @@ export const NAV: NavEntry[] = [
   {
     label: "Reports", icon: Table2, items: [
       { label: "Reports", href: "/reports", icon: Table2, perm: ["reporting.report.view"], also: ["/exports"], except: ["/reports/treasury-pack"] },
-      { label: "Treasury return", href: "/reports/treasury-pack", icon: Archive, perm: ["reporting.treasury.create"] },
+      { label: "Treasury return", href: "/reports/treasury-pack", icon: Archive, perm: ["reporting.treasury.create", "reporting.treasury.export"] },
       { label: "Exports", href: "/exports", icon: FileDown, perm: ["reporting.report.view"] },
     ],
   },

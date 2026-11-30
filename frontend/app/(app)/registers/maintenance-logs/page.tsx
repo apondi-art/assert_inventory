@@ -14,6 +14,7 @@ import { api } from "@/lib/api";
 import { RecordDialog } from "@/components/patterns/record-dialog";
 import { RecordFooter } from "@/components/assets/record-footer";
 import { formatDate } from "@/lib/format";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 const money = (v: unknown) =>
   v == null ? "—" : Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2 });
@@ -121,7 +122,9 @@ export default function MaintenanceLogsPage() {
           { label: "What was done", value: sel.description, wide: true }, { label: "Notes", value: sel.notes, wide: true },
         ] : []}
         footer={sel && <RecordFooter assetId={sel.asset_id} />}
-      />
+      >
+        {sel && <RecordAttachments ownerType="assets.maintenance_log" ownerId={sel.id} attach={["assets.registration.create"]} hint="Job card, invoice, before and after photos." />}
+      </RecordDialog>
     </>
   );
 }

@@ -16,6 +16,7 @@ import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
 import { SerialChips, SerialPicker } from "@/components/inventory/serials";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 interface TransferLine {
   id: string;
@@ -268,6 +269,7 @@ export default function StoreTransferDetailPage({ params }: { params: Promise<{ 
           </Field>
         )}
       </FormDialog>
+      <RecordAttachments ownerType="inventory.store_transfer" ownerId={id} attach={["inventory.transfer.create"]} hint="Signed delivery or issue voucher." className="mt-6 rounded-xl border bg-card p-5" />
     </>
   );
 }

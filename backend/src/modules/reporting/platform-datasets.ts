@@ -16,7 +16,7 @@ export function registerPlatformDatasets(): void {
       { key: 'phone', label: 'Phone', type: 'text', sql: 'u.phone', mask: 'pii', width: 16 },
       { key: 'status', label: 'Status', type: 'enum', sql: 'u.status', enumValues: ['pending', 'active', 'locked', 'deactivated'], width: 12 },
       { key: 'department', label: 'Home unit', type: 'text', sql: 'hu.name', width: 28 },
-      { key: 'roles', label: 'Roles', type: 'text', sql: `(SELECT string_agg(ro.name, ', ' ORDER BY ro.name) FROM iam.user_roles r JOIN iam.roles ro ON ro.code = r.role_code WHERE r.user_id = u.id AND r.revoked_at IS NULL)`, sortable: false, width: 20 },
+      { key: 'roles', label: 'Roles', type: 'text', filter: 'text', sql: `(SELECT string_agg(ro.name, ', ' ORDER BY ro.name) FROM iam.user_roles r JOIN iam.roles ro ON ro.code = r.role_code WHERE r.user_id = u.id AND r.revoked_at IS NULL)`, sortable: false, width: 20 },
       { key: 'mfa_enabled', label: 'MFA', type: 'boolean', sql: 'u.mfa_enabled', width: 8 },
       { key: 'last_login_at', label: 'Last sign-in', type: 'datetime', sql: 'u.last_login_at', width: 18 },
       { key: 'created_at', label: 'Created', type: 'datetime', sql: 'u.created_at', width: 18 },

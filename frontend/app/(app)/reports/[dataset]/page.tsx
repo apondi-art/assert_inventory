@@ -14,10 +14,12 @@ function Inner() {
   const def = useQuery({ queryKey: ["dataset", dataset], queryFn: () => api.get<DatasetDef>(`/reporting/datasets/${dataset}`) });
   const initial: QueryFilter[] = [];
   for (const [k, v] of sp.entries()) if (k.startsWith("f.")) initial.push({ field: k.slice(2), op: "eq", value: v });
+  // the list rewrites its own `s` parameter, so only a different report or drill-down link starts it afresh
+  const preset = JSON.stringify(initial);
   return (
     <>
       <PageHeader title={def.data?.label ?? "Report"} description={def.data?.description} />
-      <DataList key={dataset + sp.toString()} dataset={dataset} initialFilters={initial} />
+      <DataList key={dataset + preset} dataset={dataset} initialFilters={initial} />
     </>
   );
 }

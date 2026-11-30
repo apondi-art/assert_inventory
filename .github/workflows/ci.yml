@@ -51,7 +51,7 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
   frontend:
-    name: Frontend — lint, types, contrast, build
+    name: Frontend — lint, types, tests, contrast, build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -66,6 +66,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm test
       - name: WCAG 2.1 AA contrast of the design tokens
         run: npm run check:contrast
       - run: npm run build

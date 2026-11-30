@@ -13,6 +13,7 @@ import { Field } from "@/components/patterns/field";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 interface ReceivableDetail {
   id: string;
@@ -156,6 +157,7 @@ export default function ReceivableDetailPage({ params }: { params: Promise<{ id:
           <Input id="rec-notes" value={rForm.notes} onChange={(e) => setRForm({ ...rForm, notes: e.target.value })} placeholder="Optional" />
         </Field>
       </FormDialog>
+      <RecordAttachments ownerType="finance.receivable" ownerId={id} attach={["registers.financial.create"]} hint="Invoices, demand letters, receipts." className="mt-6 rounded-xl border bg-card p-5" />
     </>
   );
 }

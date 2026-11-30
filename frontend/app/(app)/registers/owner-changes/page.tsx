@@ -17,6 +17,7 @@ import { api } from "@/lib/api";
 import { RecordDialog } from "@/components/patterns/record-dialog";
 import { RecordFooter } from "@/components/assets/record-footer";
 import { formatDate } from "@/lib/format";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 export default function OwnerChangesPage() {
   const qc = useQueryClient();
@@ -95,7 +96,9 @@ export default function OwnerChangesPage() {
           { label: "Created", value: formatDate(sel.created_at) },
         ] : []}
         footer={sel && <RecordFooter assetId={sel.asset_id} workflowInstanceId={sel.workflow_instance_id} submit={{ type: "OWN", id: sel.id, queryKey: ["owner-changes"], draft: ["draft", "returned"].includes(sel.state), onDone: () => setSel(null) }} />}
-      />
+      >
+        {sel && <RecordAttachments ownerType="assets.owner_change" ownerId={sel.id} attach={["assets.transfer.create"]} editable={["draft", "returned"].includes(sel.state)} hint="Approval letter or handover form." />}
+      </RecordDialog>
 
       <FormDialog
         open={open}
