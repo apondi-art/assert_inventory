@@ -101,7 +101,7 @@ export function ClassFieldInputs({ fields, values, onChange }: {
 }
 
 /** A "latitude, longitude" text box with a button that fills it from the device's location. */
-function GpsInput({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+export function GpsInput({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
   const [locating, setLocating] = useState(false);
   const locate = () => {
     if (!("geolocation" in navigator)) { toast.error("This browser cannot share its location. Type the coordinates instead."); return; }
@@ -134,7 +134,7 @@ function GpsInput({ id, value, onChange }: { id: string; value: string; onChange
 }
 
 /** Link that opens a "lat, lng" point on OpenStreetMap; plain text when the value is not a point. */
-function GpsValue({ value }: { value: string }) {
+export function GpsValue({ value }: { value: string }) {
   const p = gpsPoint(value);
   if (!p) return <>{value}</>;
   const href = `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=17/${p.lat}/${p.lng}`;
