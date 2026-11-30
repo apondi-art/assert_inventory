@@ -5,7 +5,7 @@ import { processEmailOutbox, notify, usersWithRoles } from './notifications/noti
 import { processSla } from './workflow/engine.js';
 import { verifyChain } from './audit/audit.service.js';
 import { readBatch } from './imports/service.js';
-import { expireExports, markFailed, prepareExport } from './reporting/export-requests.js';
+import { abandonLegacyExport, expireExports, markFailed, prepareExport, purgeUncollected } from './reporting/export-requests.js';
 import { processPack } from './reporting/treasury.service.js';
 import { loadAuthUser } from './iam/user-loader.js';
 import type { Ctx } from '../platform/context.js';
@@ -43,14 +43,17 @@ export function registerPlatformJobs(): void {
       }
     }
   }, { cron: '0 6 * * *' });
-  defineJob('reporting.export', async (data: { requestId: string }) => {
+  defineJob('reporting.export', async (data: { requestId?: string; jobId?: string }, attempt) => {
+    // queued by the previous release, which downloaded without approval
+    if (!data.requestId) { if (data.jobId) await abandonLegacyExport(db, data.jobId); return; }
     const r = await db('reporting.export_request').where({ id: data.requestId }).first();
     if (!r) return;
     try {
       const ctx = await jobContext(r.user_id, `export-${r.id}`, 'export-job');
       await db.transaction((trx) => prepareExport(trx, ctx, r.id));
     } catch (err) {
-      await markFailed(db, r.id, err);
+      // the request stays "preparing" while the queue still has retries
+      if (attempt.last) await markFailed(db, r.id, err);
       throw err;
     }
   });
@@ -58,7 +61,7 @@ export function registerPlatformJobs(): void {
   defineJob('reporting.treasury_pack', async (data: { packId: string }) => {
     await processPack(db, data.packId, (userId) => jobContext(userId, `treasury-pack-${data.packId}`, 'treasury-pack-job'));
   });
-  defineJob('reporting.expire_exports', async () => { await expireExports(db); }, { cron: '10 * * * *' });
+  defineJob('reporting.expire_exports', async () => { await expireExports(db); await purgeUncollected(db); }, { cron: '10 * * * *' });
   defineJob('notifications.outbox', async () => { await processEmailOutbox(db, 100); }, { cron: '* * * * *' });
   defineJob('idempotency.purge', async () => { await db('platform.idempotency_key').where('created_at', '<', db.raw(`now() - interval '2 days'`)).del(); }, { cron: '15 3 * * *' });
   defineJob('sessions.purge', async () => { await db('iam.sessions').where('expires_at', '<', db.raw(`now() - interval '30 days'`)).del(); }, { cron: '45 3 * * *' });

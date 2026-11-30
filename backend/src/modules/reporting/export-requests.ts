@@ -8,7 +8,7 @@ import { eatStamp } from '../../utils/conventions.js';
 import { audit } from '../audit/audit.service.js';
 import { blobStore, decryptBlob } from '../../platform/storage.js';
 import { storeGenerated } from '../files/files.service.js';
-import { can } from '../iam/permissions.js';
+import { can, scopeFor } from '../iam/permissions.js';
 import { notify } from '../notifications/notifications.service.js';
 import * as engine from '../workflow/engine.js';
 import { canView, getDataset, type DatasetDef } from './datasets.js';
@@ -25,7 +25,14 @@ export const DOWNLOAD_HOURS = 24;
 const PREVIEW_ROWS = 50;
 const MIME: Record<ExportFormat, string> = { csv: 'text/csv; charset=utf-8', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf: 'application/pdf' };
 
-const departmentsOf = (ctx: Ctx) => [...new Set(ctx.user.grants.filter((g) => g.scopeType === 'department').flatMap((g) => g.scopeIds))];
+/** The departments this user may export for. With more than one, they say which a request is for. */
+const departmentsOf = (ctx: Ctx) => scopeFor(ctx.user, 'reporting.dataset.export').departmentIds;
+
+function departmentFor(ctx: Ctx, chosen: string | null | undefined) {
+  const all = departmentsOf(ctx);
+  if (chosen && !all.includes(chosen)) throw forbidden('You can only request a download for your own department');
+  return { all, id: chosen ?? (all.length === 1 ? all[0]! : null) };
+}
 
 function datasetFor(ctx: Ctx, key: string): DatasetDef {
   if (!can(ctx.user, 'reporting.dataset.export')) throw forbidden('You do not have permission to export');
@@ -36,18 +43,21 @@ function datasetFor(ctx: Ctx, key: string): DatasetDef {
 }
 
 /** What download rules and approval routes are matched against. */
-const factsFor = (ctx: Ctx, ds: DatasetDef, format: string, rows: number, personalData: boolean): RequestFacts =>
-  ({ userId: ctx.user.id, roles: ctx.user.roles, departmentIds: departmentsOf(ctx), dataset: ds.key, module: ds.module, format, rows, personalData });
+const factsFor = (ctx: Ctx, ds: DatasetDef, format: string, rows: number, personalData: boolean, departmentId: string | null): RequestFacts =>
+  ({ userId: ctx.user.id, roles: ctx.user.roles, departmentIds: departmentId ? [departmentId] : [], dataset: ds.key, module: ds.module, format, rows, personalData });
 
 /** Run the query as this user and work out what a request for it would involve. */
-async function examine(db: Db, ctx: Ctx, input: QueryInput, format: ExportFormat) {
+async function examine(db: Db, ctx: Ctx, input: QueryInput, format: ExportFormat, chosen?: string | null) {
   const ds = datasetFor(ctx, input.dataset);
   const result = await runQuery(db, ctx, { ...input, group_by: undefined, aggregates: undefined, page: 1, page_size: PREVIEW_ROWS });
   if (result.total > MAX_EXPORT_ROWS) throw badRequest(`This selection has ${result.total} rows; narrow the filters to at most ${MAX_EXPORT_ROWS}.`);
   // masked values are not personal data; it counts only when this user would receive them unmasked
   const personalData = can(ctx.user, 'reporting.dataset.export_pii') && result.columns.some((c) => ds.columns.find((d) => d.key === c.key)?.mask === 'pii');
-  const facts = factsFor(ctx, ds, format, result.total, personalData);
-  return { ds, result, facts, rule: await findRule(db, facts) };
+  const department = departmentFor(ctx, chosen);
+  const facts = factsFor(ctx, ds, format, result.total, personalData, department.id);
+  const rule = await findRule(db, facts);
+  // the approver depends on the department, so it must be known unless a rule releases the file anyway
+  return { ds, result, facts, rule, department, needsDepartment: !rule && !department.id && department.all.length > 1 };
 }
 
 /** What the approval engine routes on. */
@@ -87,21 +97,25 @@ async function sampleFile(ds: DatasetDef, ctx: Ctx, input: QueryInput, result: Q
 
 /**
  * What asking would get: the start of the file, and whether it needs approval. Creates no file,
- * request, log entry or reference number; PDF pages are stamped as a preview.
+ * request, export log entry or reference number; PDF pages are stamped as a preview. As on any
+ * list, seeing unmasked personal data is still written to the audit trail.
  */
-export async function previewExport(db: Db, ctx: Ctx, input: QueryInput, format: ExportFormat, orientation?: Orientation) {
-  const { ds, result, facts, rule } = await examine(db, ctx, input, format);
+export async function previewExport(db: Db, ctx: Ctx, input: QueryInput, format: ExportFormat, orientation?: Orientation, departmentId?: string | null) {
+  const { ds, result, facts, rule, department, needsDepartment } = await examine(db, ctx, input, format, departmentId);
+  const choices: { id: string; name: string }[] = department.all.length > 1 ? await db('core.org_unit').whereIn('id', department.all).orderBy('name').select('id', 'name') : [];
   const usual = defaultOrientation(result.columns.length);
   const page = orientation ?? usual;
   return {
     columns: result.columns, total: result.total, shown: result.rows.length, totals: result.totals, personalData: facts.personalData,
-    released: rule?.name ?? null, approval: rule ? [] : await approvalSteps(db, facts), orientation: page, defaultOrientation: usual,
+    released: rule?.name ?? null, approval: rule || needsDepartment ? [] : await approvalSteps(db, facts), orientation: page, defaultOrientation: usual,
+    departments: choices, departmentId: department.id, needsDepartment,
     file: await sampleFile(ds, ctx, input, result, format, page),
   };
 }
 
-export async function createExportRequest(db: Db, ctx: Ctx, input: { query: QueryInput; format: ExportFormat; purpose: string; orientation?: Orientation }) {
-  const { result, facts, rule } = await examine(db, ctx, input.query, input.format);
+export async function createExportRequest(db: Db, ctx: Ctx, input: { query: QueryInput; format: ExportFormat; purpose: string; orientation?: Orientation; departmentId?: string | null }) {
+  const { result, facts, rule, needsDepartment } = await examine(db, ctx, input.query, input.format, input.departmentId);
+  if (needsDepartment) throw badRequest('Choose which department this download is for');
   const query = { ...input.query, group_by: undefined, aggregates: undefined, page: 1 };
   const [row] = await db('reporting.export_request').insert({
     user_id: ctx.user.id, department_id: facts.departmentIds[0] ?? null, dataset: facts.dataset, query: JSON.stringify(query), format: input.format,
@@ -118,10 +132,11 @@ export async function prepareExport(db: Db, ctx: Ctx, id: string): Promise<void>
   const r = await db('reporting.export_request').where({ id }).forUpdate().first();
   if (!r || r.status !== 'preparing' || r.file_id) return;
   const built = await buildExport(db, ctx, r.query as QueryInput, r.format as ExportFormat, { background: r.row_count > SYNC_ROW_LIMIT, orientation: r.orientation ?? undefined });
-  const fileId = await storeGenerated(db, r.user_id, built.filename, MIME[r.format as ExportFormat], built.data);
+  // gated: only `downloadExport` serves it, once it is released
+  const fileId = await storeGenerated(db, r.user_id, built.filename, MIME[r.format as ExportFormat], built.data, { gated: true });
   await db('reporting.export_request').where({ id }).update({ file_id: fileId, file_name: built.filename, request_no: built.reference, row_count: built.rows, updated_at: db.fn.now() });
   // the rows may have grown since the rule was matched
-  const rule = r.rule_id ? await findRule(db, factsFor(ctx, getDataset(r.dataset)!, r.format, built.rows, r.personal_data)) : null;
+  const rule = r.rule_id ? await findRule(db, factsFor(ctx, getDataset(r.dataset)!, r.format, built.rows, r.personal_data, r.department_id)) : null;
   if (rule) {
     await db('reporting.export_request').where({ id }).update({ rule_id: rule.id, rule_name: rule.name });
     await release(db, id);
@@ -142,16 +157,18 @@ const expired = (r: Record<string, any>) => r.status === 'ready' && !!r.expires_
 
 async function views(db: Db, rows: Record<string, any>[]) {
   const ids = rows.map((r) => r.id);
-  const instances: { id: string; document_id: string; step: string | null }[] = ids.length
+  const instances: { id: string; document_id: string; state: string; step: string | null }[] = ids.length
     ? await db('workflow.instance as i').leftJoin('workflow.pending_step as p', (j) => j.on('p.instance_id', 'i.id').onNull('p.completed_at'))
       .leftJoin('workflow.step as s', 's.id', 'p.step_id').where('i.document_type', 'EXP').whereIn('i.document_id', ids).orderBy('i.started_at')
-      .select('i.id', 'i.document_id', 's.name as step')
+      .select('i.id', 'i.document_id', 'i.state', 's.name as step')
     : [];
   return rows.map((r) => {
     const inst = instances.filter((i) => i.document_id === r.id).at(-1);
     return {
       id: r.id, requestNo: r.request_no, dataset: r.dataset, datasetLabel: getDataset(r.dataset)?.label ?? r.dataset, format: r.format, orientation: r.orientation, purpose: r.purpose, rows: r.row_count,
       status: expired(r) ? 'expired' : r.status, releasedBy: r.rule_name, instanceId: inst?.id ?? null, waitingOn: r.status === 'in_approval' ? (inst?.step ?? null) : null,
+      // nobody is eligible to approve until the Head of AMU assigns someone (the exception queue)
+      noApprover: r.status === 'in_approval' && inst?.state === 'exception',
       decisionNote: r.decision_note, error: r.error, expiresAt: r.expires_at, createdAt: r.created_at,
     };
   });
@@ -184,10 +201,36 @@ export async function downloadExport(db: Db, ctx: Ctx, id: string) {
 /** Large requests are prepared by the job queue; call after the request is committed. */
 export const enqueuePreparation = (id: string) => enqueue('reporting.export', { requestId: id });
 
+/** Give up on a request that could not be prepared, and tell the person waiting for it. */
 export async function markFailed(db: Db, id: string, error: unknown): Promise<void> {
-  await db('reporting.export_request').where({ id }).whereIn('status', ['preparing']).update({ status: 'failed', error: String((error as Error).message ?? error).slice(0, 500), updated_at: db.fn.now() });
+  const [r] = await db('reporting.export_request').where({ id, status: 'preparing' }).update({ status: 'failed', error: String((error as Error).message ?? error).slice(0, 500), updated_at: db.fn.now() }).returning('*');
+  if (r) await notifyFailed(db, r.user_id, r.dataset, r.format);
+}
+
+const notifyFailed = (db: Db, userId: string, dataset: string, format: string) =>
+  notify(db, { userIds: [userId], eventType: 'export_failed', vars: { dataset: getDataset(dataset)?.label ?? dataset, format }, link: '/exports' });
+
+/** A job queued before downloads needed approval: it cannot be finished, so close it and say so. */
+export async function abandonLegacyExport(db: Db, jobId: string): Promise<void> {
+  const [job] = await db('reporting.export_job').where({ id: jobId }).whereIn('status', ['queued', 'running'])
+    .update({ status: 'failed', error: 'Downloads now need to be requested', finished_at: db.fn.now() }).returning('*');
+  if (job) await notifyFailed(db, job.user_id, job.dataset, job.format);
 }
 
 export async function expireExports(db: Db): Promise<void> {
   await db('reporting.export_request').where({ status: 'ready' }).where('expires_at', '<', db.fn.now()).update({ status: 'expired', updated_at: db.fn.now() });
+}
+
+/** Requests that can no longer be collected keep their record, not their file. */
+export async function purgeUncollected(db: Db): Promise<number> {
+  const rows: { id: string; file_id: string; storage_key: string }[] = await db('reporting.export_request as r').join('platform.file as f', 'f.id', 'r.file_id')
+    .whereIn('r.status', ['returned', 'rejected', 'cancelled', 'failed', 'expired']).select('r.id', 'r.file_id', 'f.storage_key');
+  for (const r of rows) {
+    await blobStore().del(r.storage_key); // first: if what follows fails, the next run finds the row again
+    await db.transaction(async (trx) => {
+      await trx('reporting.export_request').where({ id: r.id }).update({ file_id: null });
+      await trx('platform.file').where({ id: r.file_id }).del();
+    });
+  }
+  return rows.length;
 }

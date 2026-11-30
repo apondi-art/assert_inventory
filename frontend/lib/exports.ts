@@ -5,6 +5,8 @@ export type Orientation = "portrait" | "landscape";
 export const FORMATS: { value: ExportFormat; label: string }[] = [{ value: "xlsx", label: "Excel" }, { value: "csv", label: "CSV" }, { value: "pdf", label: "PDF" }];
 export const formatLabel = (format: string) => FORMATS.find((f) => f.value === format)?.label ?? format.toUpperCase();
 
+export const NO_APPROVER = "Nobody can approve this yet. The Head of AMU has been told and will assign someone.";
+
 export interface ExportRequest {
   id: string;
   requestNo: string | null;
@@ -19,6 +21,8 @@ export interface ExportRequest {
   releasedBy: string | null;
   instanceId: string | null;
   waitingOn: string | null;
+  /** In approval, but nobody is eligible until the Head of AMU assigns someone. */
+  noApprover: boolean;
   decisionNote: string | null;
   error: string | null;
   expiresAt: string | null;
@@ -44,6 +48,11 @@ export interface ExportPreview {
   /** Name of the download rule that releases it without approval. */
   released: string | null;
   approval: { name: string; roles: string[] }[];
+  /** The person's departments, when they have more than one to choose between. */
+  departments: { id: string; name: string }[];
+  departmentId: string | null;
+  /** Approval is needed and the department that decides who approves is not chosen yet. */
+  needsDepartment: boolean;
   orientation: Orientation;
   /** What the page would be if the person did not choose. */
   defaultOrientation: Orientation;

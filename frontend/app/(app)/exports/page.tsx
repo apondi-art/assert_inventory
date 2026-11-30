@@ -11,14 +11,14 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { api, errorMessage } from "@/lib/api";
-import { downloadRequest, formatLabel, type ExportRequest } from "@/lib/exports";
+import { NO_APPROVER, downloadRequest, formatLabel, type ExportRequest } from "@/lib/exports";
 import { formatDateTime } from "@/lib/format";
 
 /** What the person should know, or do, about a request. */
 function explain(r: ExportRequest): string {
   switch (r.status) {
     case "preparing": return "The file is being prepared.";
-    case "in_approval": return r.waitingOn ? `Waiting for: ${r.waitingOn}` : "Waiting for an approver.";
+    case "in_approval": return r.noApprover ? NO_APPROVER : r.waitingOn ? `Waiting for: ${r.waitingOn}` : "Waiting for an approver.";
     case "ready": return `Download before ${formatDateTime(r.expiresAt!)}${r.releasedBy ? ` · released by “${r.releasedBy}”` : ""}`;
     case "returned": return `Sent back${r.decisionNote ? `: ${r.decisionNote}` : ""}. Make a new request from the report.`;
     case "rejected": return `Rejected${r.decisionNote ? `: ${r.decisionNote}` : ""}`;

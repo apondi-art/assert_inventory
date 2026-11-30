@@ -5,7 +5,8 @@ import { registerPlatformDatasets } from '../src/modules/reporting/platform-data
 import { registerReportingHandlers } from '../src/modules/reporting/export-requests.handlers.js';
 import { syncDocumentTypes } from '../src/modules/workflow/registry.js';
 import { audit } from '../src/modules/audit/audit.service.js';
-import { ctxFor, db, DEMO, deptId, loginAs, prepare, stepUp, type Agent } from './helpers.js';
+import { invalidateUser } from '../src/platform/http.js';
+import { ctxFor, db, DEMO, deptId, loginAs, prepare, stepUp, userId, type Agent } from './helpers.js';
 
 beforeAll(async () => {
   registerPlatformDatasets();
@@ -249,5 +250,79 @@ describe('the approval process is set in Workflows', () => {
     const p = await daco.post(`${api}/export-requests/preview`).send({ query: { dataset: 'approvals' }, format: 'csv' });
     expect(p.body.approval.map((s: { name: string }) => s.name)).toEqual(['Head of AMU approves']);
     expect((await daco.post(`${api}/export-requests/preview`).send({ query: { dataset: 'users' }, format: 'csv' })).body.approval[0].name).not.toBe('Head of AMU approves');
+  });
+});
+
+describe('requests that go wrong, or belong to more than one department', () => {
+  const failed = async (userEmail: string) => db('notifications.notification').where({ user_id: await userId(userEmail), event_type: 'export_failed' }).count({ n: '*' }).first().then((r) => Number(r!.n));
+  const insert = async (email: string, extra: Record<string, unknown> = {}) => (await db('reporting.export_request').insert({
+    user_id: await userId(email), dataset: 'no_such_report', query: JSON.stringify({ dataset: 'no_such_report', filters: [] }), format: 'csv', purpose: 'test', row_count: 1, ...extra,
+  }).returning('id'))[0].id as string;
+
+  it('keeps a failed background export waiting while retries remain, then fails it and tells the requester', async () => {
+    const id = await insert(DEMO.dasoHealth);
+    const before = await failed(DEMO.dasoHealth);
+    await expect(runJobNow('reporting.export', { requestId: id }, { last: false })).rejects.toThrow();
+    expect((await db('reporting.export_request').where({ id }).first()).status).toBe('preparing');
+    expect(await failed(DEMO.dasoHealth)).toBe(before);
+    await expect(runJobNow('reporting.export', { requestId: id }, { last: true })).rejects.toThrow();
+    expect((await db('reporting.export_request').where({ id }).first()).status).toBe('failed');
+    expect(await failed(DEMO.dasoHealth)).toBe(before + 1);
+  });
+
+  it('closes an export queued before downloads needed approval, instead of failing on it', async () => {
+    const [{ id }] = await db('reporting.export_job').insert({ user_id: await userId(DEMO.dasoHealth), dataset: 'audit', query: '{}', format: 'csv' }).returning('id');
+    const before = await failed(DEMO.dasoHealth);
+    await runJobNow('reporting.export', { jobId: id });
+    await runJobNow('reporting.export', { jobId: id });
+    expect((await db('reporting.export_job').where({ id }).first()).status).toBe('failed');
+    expect(await failed(DEMO.dasoHealth)).toBe(before + 1);
+  });
+
+  it('never serves the file through the general file endpoint, and removes it when it cannot be collected', async () => {
+    const daso = await loginAs(DEMO.dasoHealth);
+    const made = await request(daso);
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const { file_id: fileId } = await db('reporting.export_request').where({ id: made.body.id }).first();
+    expect((await daso.get(`/api/v1/files/${fileId}/download`)).status).toBe(404);
+    expect((await (await loginAs(DEMO.hamu)).get(`/api/v1/files/${fileId}/download`)).status).toBe(404);
+
+    await runJobNow('reporting.expire_exports');
+    expect(await db('platform.file').where({ id: fileId }).first(), 'kept while it waits for approval').toBeDefined();
+    await act(await loginAs(DEMO.dacoHealth), made.body.instanceId, 'reject', 'Not needed');
+    await runJobNow('reporting.expire_exports');
+    expect(await db('platform.file').where({ id: fileId }).first()).toBeUndefined();
+    expect((await get(daso, made.body.id)).body.status).toBe('rejected');
+  });
+
+  it('says when nobody is able to approve', async () => {
+    const daso = await loginAs(DEMO.dasoHealth);
+    const made = await request(daso);
+    expect(made.body.noApprover).toBe(false);
+    await db('workflow.instance').where({ id: made.body.instanceId }).update({ state: 'exception' });
+    expect((await get(daso, made.body.id)).body).toMatchObject({ status: 'in_approval', noApprover: true });
+  });
+
+  it('asks someone with two departments which one the download is for, and routes it there', async () => {
+    const id = await userId(DEMO.dasoHealth);
+    const [health, water] = [await deptId('HEALTH'), await deptId('WATER')];
+    await db('iam.user_permission_grants').insert({ user_id: id, permission_key: 'reporting.dataset.export', scope_type: 'department', scope_ids: [water], legal_basis: 'test', granted_by: id });
+    invalidateUser(id);
+    try {
+      const daso = await loginAs(DEMO.dasoHealth);
+      const preview = (departmentId?: string) => daso.post(`${api}/export-requests/preview`).send({ query: listQuery, format: 'csv', departmentId });
+      const first = (await preview()).body;
+      expect(first).toMatchObject({ needsDepartment: true, departmentId: null, approval: [] });
+      expect(first.departments.map((d: { id: string }) => d.id).sort()).toEqual([health, water].sort());
+      expect((await request(daso)).status).toBe(400);
+      expect((await request(daso, { departmentId: '00000000-0000-4000-8000-000000000000' })).status).toBe(403);
+      expect((await preview(water)).body.approval.length).toBeGreaterThan(0);
+      const made = await request(daso, { departmentId: water });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      expect((await db('workflow.instance').where({ id: made.body.instanceId }).first()).department_id).toBe(water);
+    } finally {
+      await db('iam.user_permission_grants').where({ user_id: id }).del();
+      invalidateUser(id);
+    }
   });
 });

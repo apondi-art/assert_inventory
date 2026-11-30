@@ -59,10 +59,10 @@ r.post('/views', {
 r.delete('/views/:id', { summary: 'Delete a view', permission: 'reporting.view.create', params: idParam, status: 204, handler: async ({ ctx, params }) => { await svc.deleteView(db, ctx, params.id); } });
 
 // ── downloads: preview, request, collect once released ──
-const exportBody = z.object({ query: querySchema, format: z.enum(['csv', 'xlsx', 'pdf']), orientation: z.enum(['portrait', 'landscape']).optional() });
+const exportBody = z.object({ departmentId: z.string().uuid().nullable().optional(), query: querySchema, format: z.enum(['csv', 'xlsx', 'pdf']), orientation: z.enum(['portrait', 'landscape']).optional() });
 r.post('/export-requests/preview', {
   summary: 'The start of the file in the chosen format, and who must approve it. Creates nothing.', permission: 'reporting.dataset.export', status: 200, body: exportBody,
-  handler: ({ ctx, body }) => requests.previewExport(db, ctx, body.query, body.format, body.orientation),
+  handler: ({ ctx, body }) => requests.previewExport(db, ctx, body.query, body.format, body.orientation, body.departmentId),
 });
 r.post('/export-requests', {
   summary: 'Request a download. It is released by a download rule or by approval.', permission: 'reporting.dataset.export', idempotent: true,

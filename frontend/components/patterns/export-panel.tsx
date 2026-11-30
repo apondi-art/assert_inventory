@@ -2,18 +2,19 @@
 
 import { CheckCircle2, Download, Hourglass, ShieldCheck } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { SimpleSelect } from "@/components/ui/simple-select";
 import { Textarea } from "@/components/ui/textarea";
 import { ChoiceGroup } from "@/components/patterns/choice-group";
 import { FilePreview } from "@/components/patterns/file-preview";
-import { api, errorMessage, request } from "@/lib/api";
+import { api, errorMessage, newKey, request } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
-import { FORMATS, downloadRequest, type ExportFormat, type ExportPreview, type ExportRequest, type Orientation } from "@/lib/exports";
+import { FORMATS, NO_APPROVER, downloadRequest, type ExportFormat, type ExportPreview, type ExportRequest, type Orientation } from "@/lib/exports";
 import type { QueryState } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +29,12 @@ export function ExportPanel({ query, title, onClose }: { query: QueryState; titl
   const [format, setFormat] = useState<ExportFormat>("xlsx");
   const [purpose, setPurpose] = useState("");
   const [chosen, setChosen] = useState<Orientation | null>(null);
-  const body = { query: { ...query, page: 1 }, format, ...(format === "pdf" && chosen && { orientation: chosen }) };
+  const [departmentId, setDepartmentId] = useState("");
+  const body = { query: { ...query, page: 1 }, format, ...(format === "pdf" && chosen && { orientation: chosen }), ...(departmentId && { departmentId }) };
+  const asked = { ...body, purpose: purpose.trim() };
+  // the same request sent twice (a time-out, then another click) is recognised by the server
+  const signature = JSON.stringify(asked);
+  const attempt = useMemo(() => ({ signature, key: newKey() }), [signature]);
   const preview = useQuery({
     queryKey: ["export-preview", body],
     queryFn: ({ signal }) => request<ExportPreview>("/reporting/export-requests/preview", { method: "POST", body, signal }),
@@ -36,13 +42,13 @@ export function ExportPanel({ query, title, onClose }: { query: QueryState; titl
     staleTime: 0,
   });
   const make = useMutation({
-    mutationFn: () => api.post<ExportRequest>("/reporting/export-requests", { ...body, purpose: purpose.trim() }),
+    mutationFn: () => api.post<ExportRequest>("/reporting/export-requests", asked, { idempotencyKey: attempt.key }),
     onError: (e) => toast.error(errorMessage(e)),
   });
   const p = preview.data;
   const made = make.data;
   const orientation = chosen ?? p?.orientation;
-  const ok = !!p && !preview.isFetching && purpose.trim().length >= 3;
+  const ok = !!p && !preview.isFetching && !p.needsDepartment && purpose.trim().length >= 3;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -80,13 +86,19 @@ export function ExportPanel({ query, title, onClose }: { query: QueryState; titl
                 <Label htmlFor="export-purpose">Why do you need it?</Label>
                 <Textarea id="export-purpose" rows={3} maxLength={500} value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="e.g. Quarterly departmental review" />
               </div>
+              {p && p.departments.length > 1 && (
+                <div className="grid gap-1.5">
+                  <Label htmlFor="export-department">Which department is it for?</Label>
+                  <SimpleSelect id="export-department" value={departmentId} onChange={setDepartmentId} placeholder="Choose a department" options={p.departments.map((d) => ({ value: d.id, label: d.name }))} />
+                </div>
+              )}
               {p && (
                 <div className={cn("flex gap-2.5 rounded-lg border px-3 py-2.5 text-sm", p.released ? "bg-success-soft text-success-soft-foreground" : "bg-warning-soft text-warning-soft-foreground")}>
                   {p.released ? <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <Hourglass className="mt-0.5 size-4 shrink-0" aria-hidden />}
                   {p.released ? <p>No approval needed: <strong>{p.released}</strong>.</p> : (
                     <div>
                       <p className="font-medium">Needs approval</p>
-                      <ol>{p.approval.map((s) => <li key={s.name}>{s.name}: {s.roles.join(" or ")}</li>)}</ol>
+                      {p.needsDepartment ? <p>Choose a department to see who approves.</p> : <ol>{p.approval.map((s) => <li key={s.name}>{s.name}: {s.roles.join(" or ")}</li>)}</ol>}
                     </div>
                   )}
                 </div>
@@ -110,6 +122,7 @@ function Outcome({ made, onClose }: { made: ExportRequest; onClose: () => void }
         <p className="text-sm">
           {ready ? `Your file is ready (released by “${made.releasedBy}”).`
             : made.status === "preparing" ? "A large file is being prepared. You will be told when it moves on."
+              : made.noApprover ? NO_APPROVER
               : `Waiting for: ${made.waitingOn ?? "an approver"}. You will be told when it is approved.`}
         </p>
       </div>
