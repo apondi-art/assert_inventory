@@ -12,6 +12,7 @@ import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 interface GuaranteeDetail {
   id: string;
@@ -191,6 +192,7 @@ export default function GuaranteeDetailPage({ params }: { params: Promise<{ id: 
           Are you sure you want to mark <strong>{guarantee.description}</strong> as called?
         </p>
       </FormDialog>
+      <RecordAttachments ownerType="legal.guarantee" ownerId={id} attach={["registers.legal.create"]} hint="The guarantee or bond, correspondence." className="mt-6 rounded-xl border bg-card p-5" />
     </>
   );
 }

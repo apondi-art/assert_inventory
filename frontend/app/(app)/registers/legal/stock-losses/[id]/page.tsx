@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 interface StockLossDetail {
   id: string;
@@ -178,6 +179,7 @@ export default function StockLossDetailPage({ params }: { params: Promise<{ id: 
           Are you sure you want to reject this stock loss? The stock balance will not be affected.
         </p>
       </FormDialog>
+      <RecordAttachments ownerType="legal.stock_loss" ownerId={id} attach={["registers.legal.create"]} hint="Board of survey report, police abstract, photos." className="mt-6 rounded-xl border bg-card p-5" />
     </>
   );
 }
