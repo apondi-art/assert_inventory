@@ -28,3 +28,25 @@ export function parseGps(raw: string): string | null {
   const p = gpsPoint(raw);
   return p ? formatGps(p.lat, p.lng) : null;
 }
+
+/** Labels for the points of a list: A, B, C… */
+export const pointLabel = (i: number) => String.fromCharCode(65 + i);
+
+/**
+ * Problems with a list of points as the form holds it (one row per line), by the server's
+ * rules (`parseGpsList` in backend class-fields.ts; the parity test checks both agree on
+ * which lists are valid). Blank rows at the end are ignored; a blank row before a filled
+ * one is not, since it would shift every later letter. An empty list has no problems.
+ */
+export function gpsListProblems(text: string, limits: { min: number; max: number }): string[] {
+  const rows = text.split(/\r?\n/).map((r) => r.trim());
+  while (rows.length && rows[rows.length - 1] === "") rows.pop();
+  const out: string[] = [];
+  rows.forEach((r, i) => {
+    if (r === "") out.push(`Corner ${pointLabel(i)} is empty. Fill it in or remove it.`);
+    else if (!parseGps(r)) out.push(`Corner ${pointLabel(i)} is not a point.`);
+  });
+  if (rows.length && rows.length < limits.min) out.push(`Give at least ${limits.min} corners, or none.`);
+  if (rows.length > limits.max) out.push(`At most ${limits.max} corners.`);
+  return out;
+}

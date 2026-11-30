@@ -7,7 +7,7 @@ import type { DocumentHandler, DocumentSnapshot } from '../workflow/registry.js'
 import { registerDocumentType } from '../workflow/registry.js';
 import * as svc from './assets.service.js';
 import { registerAttachmentOwner } from '../files/files.service.js';
-import { CLASS_FIELDS, parseClassAttrs } from './class-fields.js';
+import { CLASS_FIELDS, classValueText, parseClassAttrs } from './class-fields.js';
 import { dayOf } from '../../utils/conventions.js';
 import { db } from '../../platform/db.js';
 
@@ -42,7 +42,7 @@ const regHandler: DocumentHandler = {
       .first('r.*', 'ou.name as dept', 'sf.name as source_of_funds');
     if (!r) return null;
     const docs = await trx('platform.attachment').where({ owner_type: 'registration', owner_id: id }).whereNull('voided_at').count('* as n').first();
-    const extra = (CLASS_FIELDS[r.class_code] ?? []).filter((f) => r.attrs?.[f.key] != null && r.attrs[f.key] !== '').map((f) => detail(f.label, r.attrs[f.key]));
+    const extra = (CLASS_FIELDS[r.class_code] ?? []).filter((f) => r.attrs?.[f.key] != null && r.attrs[f.key] !== '').map((f) => detail(f.label, classValueText(f, r.attrs[f.key])));
     return {
       documentNo: r.doc_no ?? undefined,
       details: [

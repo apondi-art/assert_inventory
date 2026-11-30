@@ -14,8 +14,11 @@ import type { FieldError } from '../../platform/errors.js';
  * The same list drives the form (GET /assets/class-fields), server validation
  * and the report columns, so adding a field here is the whole change.
  */
-/** `gps` is a "latitude, longitude" pair in decimal degrees (WGS 84), e.g. "-0.091702, 34.767956". */
-export type ClassFieldType = 'text' | 'number' | 'date' | 'select' | 'gps';
+/**
+ * `gps` is a "latitude, longitude" pair in decimal degrees (WGS 84), e.g. "-0.091702, 34.767956".
+ * `gps_list` is a list of such points, labelled A, B, C… in order (a land parcel's boundary corners).
+ */
+export type ClassFieldType = 'text' | 'number' | 'date' | 'select' | 'gps' | 'gps_list';
 
 export interface ClassField {
   /** Key inside `attrs`. Shared across classes when the meaning is the same. */
@@ -32,7 +35,13 @@ export interface ClassField {
    * change the filled value; the server does not enforce the pairing.
    */
   fills?: { key: string; values: Record<string, string> };
+  /** `gps_list`: rows shown on a new form, and how many points a list must have if given. */
+  points?: { shown: number; min: number; max: number };
 }
+
+/** Labels for the points of a `gps_list`: A, B, C… (lists stop at Z). */
+export const pointLabel = (i: number) => String.fromCharCode(65 + i);
+export const MAX_LIST_POINTS = 26;
 
 const f = (key: string, label: string, type: ClassFieldType = 'text', extra: Partial<ClassField> = {}): ClassField =>
   ({ key, label, type, ...extra });
@@ -72,7 +81,12 @@ export const CLASS_FIELDS: Record<string, ClassField[]> = {
     f('county', 'County'),
     f('nearest_town', 'Nearest town / location'),
     gps,
-    f('polygon', 'Polygon', 'text', { hint: 'Boundary coordinates, if surveyed' }),
+    // The County Land Register's Polygon columns A–D: GPS readings of the plot's corners.
+    f('polygon', 'Boundary corners', 'gps_list', {
+      hint: 'GPS reading at each corner of the plot, going round in order. Add corners for an irregular plot.',
+      points: { shown: 4, min: 3, max: MAX_LIST_POINTS },
+    }),
+    f('boundary_notes', 'Boundary notes', 'text', { hint: 'Anything about the boundary the corners do not show' }),
     f('registration_date', 'Registration date', 'date'),
     f('dispute_status', 'Disputed / undisputed', 'select', { options: ['Undisputed', 'Disputed'] }),
     f('encumbrances', 'Encumbrances'),
@@ -274,6 +288,10 @@ export function parseClassAttrs(classCode: string, attrs: Record<string, unknown
       const point = typeof raw === 'string' ? parseGps(raw) : null;
       if (!point) errors.push({ field: `attrs.${key}`, message: `${def.label} must be latitude, longitude in decimal degrees, e.g. -0.0917, 34.7680` });
       else out[key] = point;
+    } else if (def.type === 'gps_list') {
+      const parsed = parseGpsList(raw, def);
+      if ('errors' in parsed) errors.push(...parsed.errors.map((message) => ({ field: `attrs.${key}`, message })));
+      else if (parsed.points.length) out[key] = parsed.points;
     } else if (def.type === 'select') {
       if (typeof raw !== 'string' || !def.options?.includes(raw)) errors.push({ field: `attrs.${key}`, message: `${def.label} must be one of: ${def.options?.join(', ')}` });
       else out[key] = raw;
@@ -296,6 +314,36 @@ export function parseClassAttrs(classCode: string, attrs: Record<string, unknown
   }
   if (errors.length) throw badRequest('Some asset details are not valid', errors);
   return out;
+}
+
+/**
+ * A list of points, as an array or as text with one point per line (what the form sends).
+ * Blank rows at the end are dropped; a blank row before a filled one is refused, since it
+ * would shift every later corner's letter. Empty input is an empty list.
+ */
+export function parseGpsList(raw: unknown, def: Pick<ClassField, 'label' | 'points'>): { points: string[] } | { errors: string[] } {
+  const rows = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/\r?\n/) : null;
+  if (!rows || rows.some((r) => typeof r !== 'string')) return { errors: [`${def.label} must be a list of points`] };
+  const trimmed = (rows as string[]).map((r) => r.trim());
+  while (trimmed.length && trimmed[trimmed.length - 1] === '') trimmed.pop();
+  const errors: string[] = [];
+  const points: string[] = [];
+  trimmed.forEach((r, i) => {
+    const p = r === '' ? null : parseGps(r);
+    if (r === '') errors.push(`${def.label}: corner ${pointLabel(i)} is empty. Fill it in or remove it.`);
+    else if (!p) errors.push(`${def.label}: corner ${pointLabel(i)} must be latitude, longitude in decimal degrees, e.g. -0.0917, 34.7680`);
+    else points.push(p);
+  });
+  const { min = 1, max = MAX_LIST_POINTS } = def.points ?? {};
+  if (trimmed.length && trimmed.length < min) errors.push(`${def.label}: give at least ${min} points, or none`);
+  if (trimmed.length > max) errors.push(`${def.label}: at most ${max} points`);
+  return errors.length ? { errors } : { points };
+}
+
+/** A class value as text: a point list reads "A: lat, lng; B: lat, lng…". */
+export function classValueText(def: Pick<ClassField, 'type'>, value: unknown): string {
+  if (def.type === 'gps_list' && Array.isArray(value)) return value.map((p, i) => `${pointLabel(i)}: ${p}`).join('; ');
+  return String(value);
 }
 
 /**
