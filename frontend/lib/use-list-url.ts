@@ -1,13 +1,15 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { QueryState } from "@/lib/types";
 
 const PARAM = "s";
-type Saved = Partial<Pick<QueryState, "filters" | "search" | "columns" | "sort" | "as_at" | "page" | "page_size">>;
+export type SavedList = Partial<Pick<QueryState, "filters" | "search" | "columns" | "sort" | "as_at" | "page" | "page_size">>;
 
-function read(): Saved | null {
+const current = () => new URLSearchParams(window.location.search).get(PARAM);
+
+function parse(raw: string | null): SavedList | null {
   try {
-    const raw = new URLSearchParams(window.location.search).get(PARAM);
-    const v = raw ? (JSON.parse(raw) as Saved) : null;
+    const v = raw ? (JSON.parse(raw) as SavedList) : null;
     return v && typeof v === "object" && (v.filters === undefined || Array.isArray(v.filters)) ? v : null;
   } catch {
     return null; // a hand-edited or cut-off link just opens the plain list
@@ -16,18 +18,32 @@ function read(): Saved | null {
 
 /**
  * Keeps a list's filters, search, columns, sort and page in the address bar, so reload, Back and a
- * shared link show the same thing. `ready` is false until the address has been read.
+ * shared link show the same thing. `restore` is given what the address holds when the list opens, and
+ * again whenever something else changes it (a menu link to the same report, Back); null means the
+ * plain list. `ready` is false until the address has been read.
+ *
+ * Needs a Suspense boundary above it (it follows `useSearchParams`).
  */
-export function useListUrl(enabled: boolean, state: QueryState, pageSize: number, restore: (saved: Saved) => void): boolean {
+export function useListUrl(enabled: boolean, state: QueryState, pageSize: number, restore: (saved: SavedList | null) => void): boolean {
   const [ready, setReady] = useState(!enabled);
-  const onSaved = useEffectEvent(restore);
+  const onAddress = useEffectEvent(restore);
+  const params = useSearchParams();
+  /** The `s` this list last read or wrote: anything else in the address came from outside. */
+  const known = useRef<string | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
-    const saved = read();
-    if (saved) onSaved(saved);
-    setReady(true);
-  }, [enabled]);
+    const raw = current(); // the address itself, which is never behind what we last wrote
+    if (!ready) {
+      known.current = raw;
+      const saved = parse(raw);
+      if (saved) onAddress(saved);
+      setReady(true);
+    } else if (raw !== known.current) {
+      known.current = raw;
+      onAddress(parse(raw));
+    }
+  }, [enabled, ready, params]);
 
   useEffect(() => {
     if (!enabled || !ready) return;
@@ -38,7 +54,9 @@ export function useListUrl(enabled: boolean, state: QueryState, pageSize: number
     const preset = [...url.searchParams.keys()].some((k) => k.startsWith("f."));
     if (plain && !preset) url.searchParams.delete(PARAM);
     else url.searchParams.set(PARAM, JSON.stringify({ filters, search, columns, sort, as_at, page, page_size }));
+    known.current = url.searchParams.get(PARAM);
     if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+    // only a change of the list writes; a change of the address is read by the effect above
   }, [enabled, ready, state, pageSize]);
 
   return ready;

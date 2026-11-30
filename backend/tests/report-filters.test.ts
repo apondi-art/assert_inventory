@@ -52,6 +52,9 @@ describe('filter choices', () => {
     expect((await options(await loginAs(DEMO.ict), { column: 'state' }, 'approvals')).status).toBe(403);
     expect((await options(await loginAs(DEMO.hamu), { column: 'nope' })).status).toBe(400);
     expect((await options(await loginAs(DEMO.dacoHealth), { column: 'personal_no' })).status).toBe(403);
+    // not even for someone who may see them unmasked: a tick list of personal data would leave no audit trail
+    expect((await options(await loginAs(DEMO.ia), { column: 'personal_no' })).status).toBe(403);
+    expect((await options(await loginAs(DEMO.ict), { column: 'status' })).status).toBe(403); // no report access at all
   });
 
   it('tells the screen how to filter each column and which filters to show first', async () => {
@@ -69,6 +72,8 @@ describe('filter choices', () => {
     expect(filterKind(col('class_code', 'text'))).toBe('choices');
     expect(filterKind(col('asset_no', 'text'))).toBe('text');
     expect(filterKind(col('invoice_ref', 'text'))).toBe('text');
+    for (const key of ['code', 'item_code', 'serial', 'ip']) expect(filterKind(col(key, 'text')), key).toBe('text');
+    expect(filterKind({ ...col('personal_no', 'enum'), mask: 'pii' })).toBe('text');
     expect(filterKind(col('description', 'text'))).toBe('text');
     expect(filterKind(col('amount', 'money'))).toBe('range');
     expect(mainFilters(getDataset('approvals')!).length).toBeLessThanOrEqual(4);

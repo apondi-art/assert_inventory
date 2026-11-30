@@ -33,7 +33,7 @@ r.get('/datasets/:key', {
 });
 
 r.post('/datasets/:key/options', {
-  summary: 'The values a column can be filtered by, with counts', status: 200, params: z.object({ key: z.string() }), body: optionsSchema,
+  summary: 'The values a column can be filtered by, with counts', permission: 'reporting.report.view', status: 200, params: z.object({ key: z.string() }), body: optionsSchema,
   handler: ({ ctx, params, body }) => filterOptions(db, ctx, params.key, body),
 });
 
