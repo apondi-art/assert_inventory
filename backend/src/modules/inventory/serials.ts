@@ -113,7 +113,12 @@ export async function checkStockSerials(
     const named = new Set(upper(serials));
     const both = captured.filter((s) => named.has(s.toUpperCase()));
     if (both.length) throw badRequest(`${v.name}: serial ${list(both)} is both chosen from stock and typed as new`, [{ field: 'capturedSerialNos', message: 'Already chosen from stock' }]);
-    await notOnRegister(db, v, captured, (t) => `${v.name}: serial ${t} is already on the register. Choose it from stock instead of typing it.`);
+    // Point to the picker only when the unit is there to pick.
+    const here = await db('inventory.serial_unit')
+      .where({ variant_id: variantId, store_id: storeId, status: 'in_stock' })
+      .whereIn(db.raw('upper(serial_no)') as any, upper(captured)).first('id');
+    await notOnRegister(db, v, captured, (t) => `${v.name}: serial ${t} is already on the register. `
+      + (here ? 'Choose it from stock instead of typing it.' : 'Check the serial; a unit is recorded only once.'));
   }
   if (serials.length) {
     const inStock = new Set(upper(await db('inventory.serial_unit')

@@ -213,7 +213,7 @@ describe('inventory: serial numbers for stock items', () => {
     const tr1 = (await listSerials(db, { variantId: phone.id, q: 'TR-1' })).rows[0];
     expect(tr1).toMatchObject({ status: 'in_stock', store_id: to.id, transfer_id: t1.id, received_on: null });
 
-    await expect(db.transaction((trx) => inv.postStoreTransfer(trx, t2.id, other))).rejects.toThrow(/serial TR-2 is already on the register/);
+    await expect(db.transaction((trx) => inv.postStoreTransfer(trx, t2.id, other))).rejects.toThrow(/serial TR-2 is already on the register\. Check the serial/);
     expect(await inStore(phone.id, from.id)).toEqual({ balance: 1, serialsInStock: 0 });
   });
 
