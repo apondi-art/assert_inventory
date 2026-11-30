@@ -219,9 +219,9 @@ URLs never match, so every `POST`/`PUT`/`PATCH`/`DELETE` from a preview deploy r
 
 | Option | Trade-off |
 |--------|-----------|
-| Accept it — use preview only for read-only visual review | Zero effort; most common choice |
-| Point preview deploys at a separate staging Render service with its own `APP_URL` matching the Vercel preview domain pattern | Full-stack preview; requires a second Render service |
-| Temporarily set `NODE_ENV=development` on a staging Render service | The origin check is skipped in non-production — only safe on a non-production service |
+| Accept it — preview URLs return 403 on every POST/PUT/PATCH/DELETE, so only the login page is viewable (you cannot sign in) | Zero effort; most common choice for visual-only review |
+| Point preview deploys at a **fixed** staging Render service with `APP_URL` set to exactly one fixed staging alias (e.g. `https://staging.vercel.app`) | Full-stack preview for that one alias; `originCheck` does exact-string matching so a domain pattern cannot work — a code change (origin allow-list) is required to cover multiple preview URLs |
+| Temporarily set `NODE_ENV=development` on a staging Render service | Skips the origin check, **but also** skips the startup check that rejects dev-only secrets and switches cookies to non-Secure — real production secrets must still be set manually, or the service is insecure |
 
 For this project the simplest approach is option 1: treat Vercel previews as visual
 review only and do full integration testing against the production or staging URL.
@@ -310,7 +310,7 @@ emergency rollbacks.
 ### 5.3 Test locally before pushing
 
 ```bash
-# Start the local dev database
+# Start the local dev database (run from repo root)
 npm run db:up
 
 # Apply all pending migrations
@@ -319,11 +319,11 @@ cd backend && npm run migrate
 # Confirm it applied (should print "Already up to date")
 npm run migrate
 
-# Test the rollback works
-cd backend && npm run migrate -- rollback
+# Test the rollback works (still inside backend/)
+npm run migrate -- rollback
 
-# Full reset if needed
-npm run db:nuke && npm run db:up && cd backend && npm run migrate
+# Full reset if needed — go back to root first so db:nuke and db:up are found
+cd .. && npm run db:nuke && npm run db:up && cd backend && npm run migrate
 ```
 
 ### 5.4 Push to production
@@ -346,14 +346,15 @@ Fix the migration and push again. Your database is unchanged on failure.
 If a migration was applied but the new code has a critical bug:
 
 ```bash
-# 1. Revert the commit
+# 1. Roll back the DB schema FIRST (before reverting the code).
+#    Open the Render shell (Service → Shell) on the CURRENT, still-running build and run:
+DATABASE_URL="<direct connection string>" node dist/cli/migrate.js rollback
+# This runs the down() function of the last batch while the migration file still exists.
+
+# 2. Only after the rollback succeeds, revert the commit and push.
+#    Render's pre-deploy migrate.js will now find nothing to apply.
 git revert HEAD --no-edit
 git push origin main
-
-# 2. If you also need to roll back the DB schema,
-#    open the Render shell (Service → Shell) and run:
-DATABASE_URL="<direct connection string>" node dist/cli/migrate.js rollback
-# This calls migrateRollback() which runs the down() function of the last batch
 ```
 
 Always test the `down()` function locally before pushing a migration to production.
