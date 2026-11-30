@@ -91,7 +91,11 @@ function Choices({ dataset, column, current, query, set }: EditorProps) {
     placeholderData: (p) => p,
   });
   const single = column.type === "boolean";
-  const picked: string[] = current.length === 1 && ["in", "eq"].includes(current[0]!.op) ? asList(current[0]!.value).map(String) : [];
+  const only = current.length === 1 ? current[0] : undefined;
+  const excluding = !!only && ["not_in", "ne"].includes(only.op);
+  // "is not" can be picked before any value is ticked, so it is remembered here too
+  const [exclude, setExclude] = useState(excluding);
+  const picked: string[] = only && ["in", "eq", "not_in", "ne"].includes(only.op) ? asList(only.value).map(String) : [];
   const found = q.data?.options ?? [];
   // ticked values stay visible even when the other filters leave them with no records
   const missing = picked.filter((p) => !found.some((o) => o.value === p)).map((value) => ({ value, count: 0 }));
@@ -100,11 +104,24 @@ function Choices({ dataset, column, current, query, set }: EditorProps) {
   const toggle = (value: string, on: boolean) => {
     if (single) return set(on ? { op: "eq", value: value === "true" } : null);
     const next = on ? [...picked, value] : picked.filter((p) => p !== value);
-    set(next.length ? { op: "in", value: next } : null);
+    set(next.length ? { op: exclude ? "not_in" : "in", value: next } : null);
+  };
+  const choose = (not: boolean) => {
+    setExclude(not);
+    if (picked.length) set({ op: not ? "not_in" : "in", value: picked });
   };
 
   return (
     <>
+      {!single && column.ops.includes("not_in") && (
+        <div className="grid grid-cols-2 gap-1.5" role="group" aria-label={`Show or leave out the ticked ${column.label} values`}>
+          {[false, true].map((not) => (
+            <Button key={String(not)} type="button" variant={exclude === not ? "default" : "outline"} aria-pressed={exclude === not} className="h-9" onClick={() => choose(not)}>
+              {not ? "Is not" : "Is"}
+            </Button>
+          ))}
+        </div>
+      )}
       {!single && (
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -117,6 +134,7 @@ function Choices({ dataset, column, current, query, set }: EditorProps) {
       {q.error && <p role="alert" className="px-1.5 text-destructive">{errorMessage(q.error)}</p>}
       {q.data && shown.length === 0 && <p className="px-1.5 py-2 text-muted-foreground">No matching values.</p>}
       {q.data?.more && <p className="px-1.5 text-xs text-muted-foreground">Only the first {found.length} are listed. Type to find others.</p>}
+      <BlankToggle column={column} current={current} set={set} />
     </>
   );
 }
@@ -161,8 +179,9 @@ function Dates({ column, current, set }: EditorProps) {
 
 function Range({ column, current, set }: EditorProps) {
   const only = current.length === 1 ? current[0] : undefined;
-  const [min, setMin] = useState(only?.op === "between" ? String(asList(only.value)[0]) : only?.op === ">=" ? String(only.value) : "");
-  const [max, setMax] = useState(only?.op === "between" ? String(asList(only.value)[1]) : only?.op === "<=" ? String(only.value) : "");
+  // an exact value (from an older saved view) is the same as a range from it to itself
+  const [min, setMin] = useState(only?.op === "between" ? String(asList(only.value)[0]) : only && [">=", ">", "eq"].includes(only.op) ? String(only.value) : "");
+  const [max, setMax] = useState(only?.op === "between" ? String(asList(only.value)[1]) : only && ["<=", "<", "eq"].includes(only.op) ? String(only.value) : "");
   const apply = () => {
     const a = min === "" ? null : Number(min);
     const b = max === "" ? null : Number(max);
@@ -185,12 +204,16 @@ function Range({ column, current, set }: EditorProps) {
 }
 
 function Typed({ column, current, set }: EditorProps) {
-  const only = current.length === 1 && current[0]!.op === "contains" ? current[0] : undefined;
+  const only = current.length === 1 && ["contains", "starts_with"].includes(current[0]!.op) ? current[0] : undefined;
   const [text, setText] = useState(only ? String(only.value) : "");
+  const [fromStart, setFromStart] = useState(only?.op === "starts_with");
   return (
     <>
-      <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) set({ op: "contains", value: text.trim() }, true); }}>
+      <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) set({ op: fromStart ? "starts_with" : "contains", value: text.trim() }, true); }}>
         <Input aria-label={`${column.label} contains`} placeholder="Type part of it…" value={text} onChange={(e) => setText(e.target.value)} className="h-10" />
+        {column.ops.includes("starts_with") && (
+          <label className="flex min-h-9 cursor-pointer items-center gap-2.5"><Checkbox checked={fromStart} onCheckedChange={(c) => setFromStart(!!c)} /> Only at the start</label>
+        )}
         <Button type="submit" className="h-10" disabled={!text.trim()}>Apply</Button>
       </form>
       <BlankToggle column={column} current={current} set={set} />
@@ -199,12 +222,17 @@ function Typed({ column, current, set }: EditorProps) {
 }
 
 function BlankToggle({ column, current, set }: Pick<EditorProps, "column" | "current" | "set">) {
-  if (!column.ops.includes("empty")) return null;
-  const on = current.length === 1 && current[0]!.op === "empty";
+  const op = current.length === 1 ? current[0]!.op : "";
+  const rows = [["empty", "Only where it is blank"], ["not_empty", "Only where it is not blank"]].filter(([key]) => column.ops.includes(key!));
+  if (!rows.length) return null;
   return (
-    <label className="flex min-h-10 cursor-pointer items-center gap-2.5 border-t pt-1.5">
-      <Checkbox checked={on} onCheckedChange={(c) => set(c ? { op: "empty" } : null, true)} /> Only where it is blank
-    </label>
+    <div className="border-t pt-1.5">
+      {rows.map(([key, label]) => (
+        <label key={key} className="flex min-h-9 cursor-pointer items-center gap-2.5">
+          <Checkbox checked={op === key} onCheckedChange={(c) => set(c ? { op: key! } : null, true)} /> {label}
+        </label>
+      ))}
+    </div>
   );
 }
 

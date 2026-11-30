@@ -6,7 +6,8 @@ import { registerPlatformTiles } from '../src/modules/reporting/reporting.servic
 import { buildExport, csvSafe, fillTreasuryTemplate, fitColumns } from '../src/modules/reporting/exports.js';
 import { presetRange } from '../src/modules/reporting/query.js';
 import { runJobNow, defineJob } from '../src/platform/jobs.js';
-import { ctxFor, db, DEMO, loginAs, prepare, stepUp } from './helpers.js';
+import { invalidateUser } from '../src/platform/http.js';
+import { ctxFor, db, DEMO, loginAs, prepare, stepUp, deptId, userId } from './helpers.js';
 
 beforeAll(async () => {
   registerPlatformDatasets();
@@ -234,6 +235,22 @@ describe('search, views, dashboard', () => {
     const amuo = await loginAs(DEMO.amuo);
     expect((await amuo.post('/api/v1/reporting/views').send({ dataset: 'users', name: 'County active', visibility: 'county', definition: def })).status).toBe(201);
     expect((await water.get('/api/v1/reporting/views?dataset=users')).body.map((v: { name: string }) => v.name)).toContain('County active');
+  });
+
+  it('says where a view may be shared from the grants that let the user save views, extra grants included', async () => {
+    const daso = await loginAs(DEMO.dasoHealth);
+    const [health, water] = [await deptId('HEALTH'), await deptId('WATER')];
+    expect((await daso.get('/api/v1/reporting/views/share-scope')).body).toEqual({ countyWide: false, departmentIds: [health] });
+
+    const id = await userId(DEMO.dasoHealth);
+    await db('iam.user_permission_grants').insert({ user_id: id, permission_key: 'reporting.view.create', scope_type: 'department', scope_ids: [water], legal_basis: 'test', granted_by: id });
+    invalidateUser(id);
+    const after = (await (await loginAs(DEMO.dasoHealth)).get('/api/v1/reporting/views/share-scope')).body;
+    expect(after.departmentIds.sort()).toEqual([health, water].sort());
+    await db('iam.user_permission_grants').where({ user_id: id }).del();
+    invalidateUser(id);
+
+    expect((await (await loginAs(DEMO.hamu)).get('/api/v1/reporting/views/share-scope')).body.countyWide).toBe(true);
   });
 
   it('dashboard tiles depend on role; executives see county summaries only', async () => {

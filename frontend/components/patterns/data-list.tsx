@@ -21,6 +21,7 @@ import { ApiError, api, errorMessage, request } from "@/lib/api";
 import { formatDate, formatDateTime, formatMoney, formatNumber, humanize } from "@/lib/format";
 import type { DatasetColumn, DatasetDef, QueryFilter, QueryResult, QueryState } from "@/lib/types";
 import { useListUrl } from "@/lib/use-list-url";
+import { cleanQuery } from "@/lib/list-query";
 import { useAuth } from "@/components/providers/providers";
 import { cn } from "@/lib/utils";
 
@@ -61,8 +62,8 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
   const [exporting, setExporting] = useState(false);
 
   const ready = useListUrl(!compact, state, pageSize, (saved) => {
-    setState((s) => ({ ...s, ...saved, filters: saved.filters ?? [] }));
-    setSearchText(saved.search ?? "");
+    setState({ dataset, page: 1, page_size: pageSize, ...(saved ?? {}), filters: saved ? (saved.filters ?? []) : initialFilters });
+    setSearchText(saved?.search ?? "");
   });
 
   // typing searches after a short pause; an unchanged search must not send the user back to page 1
@@ -72,9 +73,10 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
   }, [searchText]);
 
   const d = def.data;
-  const cols = state.columns ?? d?.defaultColumns;
-  const sort = state.sort ?? d?.defaultSort;
-  const query = useMemo(() => ({ ...state, columns: cols, sort }), [state, cols, sort]);
+  // a shared link or saved view may name things this report no longer offers this person
+  const query = useMemo(() => (d ? cleanQuery(state, d) : state), [state, d]);
+  const cols = query.columns;
+  const sort = query.sort;
   const result = useQuery({
     queryKey: ["query", query],
     queryFn: ({ signal }) => request<QueryResult>("/reporting/query", { method: "POST", body: query, signal }),
@@ -85,7 +87,7 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
   const colDefs = new Map(d?.columns.map((c) => [c.key, c]));
   const shown = (cols ?? []).map((k) => colDefs.get(k)).filter(Boolean) as DatasetColumn[];
   const res = result.data;
-  const hasFilters = state.filters.length > 0 || !!state.search;
+  const hasFilters = query.filters.length > 0 || !!state.search;
   const setFilters = (filters: QueryFilter[]) => setState((s) => ({ ...s, filters, page: 1 }));
   const clearAll = () => { setSearchText(""); setState((s) => ({ ...s, filters: [], search: undefined, page: 1 })); };
 
@@ -123,7 +125,7 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
           {d?.supportsAsAt && <Input aria-label="As at date" type="date" className="h-9 w-40 bg-card" value={state.as_at ?? ""} onChange={(e) => setState((s) => ({ ...s, as_at: e.target.value || undefined, page: 1 }))} />}
           <div className="ml-auto flex items-center gap-2">
             {can("reporting.view.create") && (
-              <SavedViews dataset={dataset} current={{ filters: state.filters, columns: cols, sort, search: state.search }}
+              <SavedViews dataset={dataset} current={{ filters: query.filters, columns: cols, sort, search: state.search }}
                 onApply={(view) => { setSearchText(view.search ?? ""); setState({ ...view, filters: view.filters ?? [], dataset, page: 1, page_size: pageSize }); }} />
             )}
             {can("reporting.dataset.export") && (

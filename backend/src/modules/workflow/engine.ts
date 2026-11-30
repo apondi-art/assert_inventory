@@ -8,6 +8,7 @@ import { notify, usersWithRoles } from '../notifications/notifications.service.j
 import { addWorkingHours, loadHolidays, workingHoursBetween } from '../core/calendar.js';
 import { roleHas } from '../iam/permissions.js';
 import { DocumentSnapshot, WorkflowState, getHandler } from './registry.js';
+import { attachmentOwnerOf } from '../files/files.service.js';
 
 export interface StepRow {
   id: string; route_id: string; seq: number; name: string; action_kind: string; approver_roles: string[]; scope_rule: string;
@@ -374,6 +375,8 @@ export async function getInstance(db: Db, id: string, opts: { withDocument?: boo
   return {
     id: inst.id, documentType: inst.document_type, documentId: inst.document_id, documentNo: document?.documentNo ?? inst.document_no, title: inst.title, state: inst.state,
     documentTypeName: opts.withDocument ? await typeName(db, inst.document_type) : undefined,
+    // Where the document's supporting files are filed, so the approval screen can list them.
+    attachmentOwnerType: opts.withDocument ? attachmentOwnerOf(inst.document_type) : undefined,
     document: document ? { details: document.details ?? [], lines: document.lines ?? null } : null,
     routeName: inst.route_name, routeVersion: inst.route_version, currentSeq: inst.current_seq, initiatorId: inst.initiator_id, initiatorName: inst.initiator_name,
     departmentId: inst.department_id, amount: inst.amount, postError: inst.post_error, startedAt: inst.started_at, finishedAt: inst.finished_at, slaPaused: !!inst.sla_paused_at,

@@ -34,7 +34,9 @@ export function SavedViews({ dataset, current, onApply }: Props) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
+  // the view stays set while the dialog animates away, so its title does not change under the reader
   const [removing, setRemoving] = useState<SavedView | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const views = useQuery({ queryKey: ["views", dataset], queryFn: () => api.get<SavedView[]>("/reporting/views", { dataset }) });
   const refresh = () => qc.invalidateQueries({ queryKey: ["views", dataset] });
 
@@ -56,7 +58,7 @@ export function SavedViews({ dataset, current, onApply }: Props) {
                     <span className="w-full truncate text-xs text-muted-foreground">{WHO[v.visibility]}{!mine && v.owner_name ? ` · by ${v.owner_name}` : ""}</span>
                   </button>
                   {(mine || can("reporting.view.publish")) && (
-                    <Button variant="ghost" size="icon" className="size-11 shrink-0 text-muted-foreground hover:text-destructive" aria-label={`Delete view ${v.name}`} onClick={() => { setOpen(false); setRemoving(v); }}>
+                    <Button variant="ghost" size="icon" className="size-11 shrink-0 text-muted-foreground hover:text-destructive" aria-label={`Delete view ${v.name}`} onClick={() => { setOpen(false); setRemoving(v); setConfirming(true); }}>
                       <Trash2 className="size-4" />
                     </Button>
                   )}
@@ -71,8 +73,8 @@ export function SavedViews({ dataset, current, onApply }: Props) {
       {saveOpen && <SaveDialog dataset={dataset} current={current} onClose={() => setSaveOpen(false)} onSaved={refresh} />}
 
       <ConfirmDialog
-        open={!!removing}
-        onOpenChange={(o) => !o && setRemoving(null)}
+        open={confirming}
+        onOpenChange={setConfirming}
         title={`Delete “${removing?.name}”?`}
         description={removing && removing.visibility !== "personal" ? "Everyone it is shared with loses it. The records themselves are not affected." : "The records themselves are not affected."}
         confirmLabel="Delete view"
@@ -84,6 +86,7 @@ export function SavedViews({ dataset, current, onApply }: Props) {
             await refresh();
           } catch (e) {
             toast.error(errorMessage(e));
+            throw e; // keeps the dialog open to try again
           }
         }}
       />
@@ -92,15 +95,15 @@ export function SavedViews({ dataset, current, onApply }: Props) {
 }
 
 function SaveDialog({ dataset, current, onClose, onSaved }: Pick<Props, "dataset" | "current"> & { onClose: () => void; onSaved: () => void }) {
-  const { me, can } = useAuth();
+  const { can } = useAuth();
   const owners = useOwners();
   const [name, setName] = useState("");
   const [visibility, setVisibility] = useState<Visibility>("personal");
   const [departmentId, setDepartmentId] = useState("");
-  const roles = me?.user.roles ?? [];
-  // the server decides; this only offers what can work
-  const myDepartments = [...new Set(roles.filter((r) => r.scopeType === "department").flatMap((r) => r.scopeIds))];
-  const countyWide = roles.some((r) => r.scopeType === "county");
+  // asked of the server: it counts only the grants that allow saving views, extra grants included
+  const scope = useQuery({ queryKey: ["view-share-scope"], queryFn: () => api.get<{ countyWide: boolean; departmentIds: string[] }>("/reporting/views/share-scope") });
+  const countyWide = !!scope.data?.countyWide;
+  const myDepartments = scope.data?.departmentIds ?? [];
   const departments = countyWide ? owners.data : owners.data.filter((o) => myDepartments.includes(o.id));
   const chosen = departmentId || (departments.length === 1 ? departments[0]!.id : "");
 

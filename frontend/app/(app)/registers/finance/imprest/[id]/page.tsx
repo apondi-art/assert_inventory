@@ -12,6 +12,7 @@ import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 interface ImprestDetail {
   id: string;
@@ -140,6 +141,7 @@ export default function ImprestDetailPage({ params }: { params: Promise<{ id: st
           <Input id="sur-notes" value={sForm.notes} onChange={(e) => setSForm({ ...sForm, notes: e.target.value })} placeholder="Optional" />
         </Field>
       </FormDialog>
+      <RecordAttachments ownerType="finance.imprest" ownerId={id} attach={["registers.financial.create"]} hint="Imprest warrant, receipts for the surrender." className="mt-6 rounded-xl border bg-card p-5" />
     </>
   );
 }

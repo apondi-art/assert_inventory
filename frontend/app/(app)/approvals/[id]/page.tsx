@@ -17,6 +17,7 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 import type { WorkflowInstance } from "@/lib/types";
 import { useAuth } from "@/components/providers/providers";
 import { doneWord, stateLabel } from "@/lib/workflow-words";
+import { AttachmentsPanel } from "@/components/patterns/attachments";
 
 export default function ApprovalDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -78,6 +79,10 @@ export default function ApprovalDetailPage() {
               </div>
             )}
           </section>
+        )}
+        {i.attachmentOwnerType && (
+          <AttachmentsPanel ownerType={i.attachmentOwnerType} ownerId={i.documentId} canAttach={false}
+            hint="Documents attached by the person who raised it." className="rounded-xl border bg-card p-5 lg:col-span-2" />
         )}
         <section className="rounded-xl border bg-card p-5" aria-labelledby="chain">
           <h2 id="chain" className="mb-4 text-sm font-medium">Approval route · {i.routeName} (v{i.routeVersion})</h2>

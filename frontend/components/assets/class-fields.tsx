@@ -1,19 +1,27 @@
 "use client";
 
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { LocateFixed, MapPin } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { Field } from "@/components/patterns/field";
 import { api } from "@/lib/api";
+import { formatGps, gpsPoint } from "@/lib/gps";
 
 export interface ClassField {
   key: string;
   label: string;
-  type: "text" | "number" | "date" | "select";
+  /** `gps` is "latitude, longitude" in decimal degrees. */
+  type: "text" | "number" | "date" | "select" | "gps";
   options?: string[];
   required?: boolean;
   hint?: string;
   unit?: string;
+  /** Choosing a value pre-fills another field (e.g. class of road → type of road). */
+  fills?: { key: string; values: Record<string, string> };
 }
 
 /** A document a class expects (title deed, log book…). `supporting` is the catch-all every class has. */
@@ -41,6 +49,25 @@ export function classFieldsComplete(fields: ClassField[], values: ClassValues): 
   return fields.every((f) => !f.required || (values[f.key] ?? "").trim() !== "");
 }
 
+/**
+ * Apply one field change, plus whatever it pre-fills (`fills`). The filled field is replaced
+ * only while it is empty, or still holds the value the previous choice filled in and the
+ * person has not set it themselves (`touched`). So a value picked by hand is never
+ * overwritten, even one that matches the default.
+ */
+export function applyClassFieldChange(
+  fields: ClassField[], values: ClassValues, key: string, value: string, touched: ReadonlySet<string> = new Set(),
+): ClassValues {
+  const next = { ...values, [key]: value };
+  const fills = fields.find((f) => f.key === key)?.fills;
+  if (fills) {
+    const current = values[fills.key] ?? "";
+    const previousFill = fills.values[values[key] ?? ""] ?? "";
+    if (current === "" || (!touched.has(fills.key) && current === previousFill)) next[fills.key] = fills.values[value] ?? "";
+  }
+  return next;
+}
+
 /** Form inputs for the fields of one asset class. Renders nothing for a class with none. */
 export function ClassFieldInputs({ fields, values, onChange }: {
   fields: ClassField[];
@@ -55,7 +82,9 @@ export function ClassFieldInputs({ fields, values, onChange }: {
         const label = f.unit && f.unit !== "KES" ? `${f.label} (${f.unit})` : f.unit === "KES" ? `${f.label} (KES)` : f.label;
         return (
           <Field key={f.key} label={label} htmlFor={id} required={f.required} hint={f.hint}>
-            {f.type === "select" ? (
+            {f.type === "gps" ? (
+              <GpsInput id={id} value={values[f.key] ?? ""} onChange={(v) => onChange(f.key, v)} />
+            ) : f.type === "select" ? (
               <SimpleSelect id={id} value={values[f.key] ?? ""} onChange={(v) => onChange(f.key, v)}
                 options={f.options!.map((o) => ({ value: o, label: o }))} placeholder="Choose…" />
             ) : (
@@ -68,6 +97,51 @@ export function ClassFieldInputs({ fields, values, onChange }: {
         );
       })}
     </>
+  );
+}
+
+/** A "latitude, longitude" text box with a button that fills it from the device's location. */
+export function GpsInput({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  const [locating, setLocating] = useState(false);
+  const locate = () => {
+    if (!("geolocation" in navigator)) { toast.error("This browser cannot share its location. Type the coordinates instead."); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        onChange(formatGps(pos.coords.latitude, pos.coords.longitude));
+        const metres = Math.round(pos.coords.accuracy);
+        if (metres > 50) toast.warning(`Location captured, but only accurate to about ${metres} m. Move to open ground and try again, or type the coordinates.`);
+        else toast.success(`Location captured (accurate to about ${metres} m).`);
+      },
+      (err) => {
+        setLocating(false);
+        toast.error(err.code === err.PERMISSION_DENIED ? "Location access was refused. Allow it in the browser, or type the coordinates." : "Could not get the location. Type the coordinates instead.");
+      },
+      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 },
+    );
+  };
+  return (
+    <div className="flex gap-2">
+      <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder="-0.0917, 34.7680" inputMode="decimal" autoComplete="off" />
+      <Button type="button" variant="outline" size="icon" onClick={locate} disabled={locating}
+        aria-label="Use my current location" title="Use my current location">
+        <LocateFixed className={locating ? "size-4 animate-pulse" : "size-4"} />
+      </Button>
+      <span className="sr-only" role="status" aria-live="polite">{locating ? "Finding your location…" : ""}</span>
+    </div>
+  );
+}
+
+/** Link that opens a "lat, lng" point on OpenStreetMap; plain text when the value is not a point. */
+export function GpsValue({ value }: { value: string }) {
+  const p = gpsPoint(value);
+  if (!p) return <>{value}</>;
+  const href = `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=17/${p.lat}/${p.lng}`;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline">
+      <MapPin className="size-3.5" aria-hidden />{value}<span className="sr-only"> (opens a map)</span>
+    </a>
   );
 }
 
@@ -90,7 +164,7 @@ export function ClassFieldsView({ classCode, attrs, className }: {
           return (
             <div key={f.key} className="flex justify-between gap-2 text-sm sm:block">
               <dt className="text-muted-foreground">{f.label}</dt>
-              <dd className="text-right sm:text-left">{f.unit === "KES" && f.type === "number" ? `KES ${shown}` : shown}</dd>
+              <dd className="text-right sm:text-left">{f.type === "gps" ? <GpsValue value={shown} /> : f.unit === "KES" && f.type === "number" ? `KES ${shown}` : shown}</dd>
             </div>
           );
         })}

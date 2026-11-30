@@ -34,7 +34,7 @@ r.get('/datasets/:key', {
 });
 
 r.post('/datasets/:key/options', {
-  summary: 'The values a column can be filtered by, with counts', status: 200, params: z.object({ key: z.string() }), body: optionsSchema,
+  summary: 'The values a column can be filtered by, with counts', permission: 'reporting.report.view', status: 200, params: z.object({ key: z.string() }), body: optionsSchema,
   handler: ({ ctx, params, body }) => filterOptions(db, ctx, params.key, body),
 });
 
@@ -50,6 +50,7 @@ r.get('/search', {
 });
 
 r.get('/views', { summary: 'Saved views of a dataset', permission: 'reporting.view.create', query: z.object({ dataset: z.string() }), handler: ({ ctx, query }) => svc.listViews(db, ctx, query.dataset) });
+r.get('/views/share-scope', { summary: 'The departments you may share a view with', permission: 'reporting.view.create', handler: ({ ctx }) => svc.shareScope(ctx) });
 r.post('/views', {
   summary: 'Save the current columns, filters, sort and grouping as a view', permission: 'reporting.view.create',
   body: z.object({ dataset: z.string(), name: z.string().trim().min(2).max(80), visibility: z.enum(['personal', 'department', 'county']).default('personal'), departmentId: z.string().uuid().nullable().optional(), definition: querySchema.partial({ dataset: true }) }),
