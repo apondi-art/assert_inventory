@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { Field } from "@/components/patterns/field";
 import { api } from "@/lib/api";
+import { formatGps, gpsPoint } from "@/lib/gps";
 
 export interface ClassField {
   key: string;
@@ -108,8 +109,7 @@ function GpsInput({ id, value, onChange }: { id: string; value: string; onChange
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false);
-        const round = (n: number) => String(Number(n.toFixed(6)));
-        onChange(`${round(pos.coords.latitude)}, ${round(pos.coords.longitude)}`);
+        onChange(formatGps(pos.coords.latitude, pos.coords.longitude));
         const metres = Math.round(pos.coords.accuracy);
         if (metres > 50) toast.warning(`Location captured, but only accurate to about ${metres} m. Move to open ground and try again, or type the coordinates.`);
         else toast.success(`Location captured (accurate to about ${metres} m).`);
@@ -135,9 +135,9 @@ function GpsInput({ id, value, onChange }: { id: string; value: string; onChange
 
 /** Link that opens a "lat, lng" point on OpenStreetMap; plain text when the value is not a point. */
 function GpsValue({ value }: { value: string }) {
-  const m = /^\s*(-?[\d.]+)\s*[,\s]\s*(-?[\d.]+)\s*$/.exec(value);
-  if (!m) return <>{value}</>;
-  const href = `https://www.openstreetmap.org/?mlat=${m[1]}&mlon=${m[2]}#map=17/${m[1]}/${m[2]}`;
+  const p = gpsPoint(value);
+  if (!p) return <>{value}</>;
+  const href = `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=17/${p.lat}/${p.lng}`;
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline">
       <MapPin className="size-3.5" aria-hidden />{value}<span className="sr-only"> (opens a map)</span>
