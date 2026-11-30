@@ -26,6 +26,12 @@ export interface ClassField {
   required?: boolean;
   hint?: string;
   unit?: string;
+  /**
+   * Picking a value here pre-fills another field of the same class
+   * (`fills.values[chosen]` goes into `fills.key`). The person can still
+   * change the filled value; the server does not enforce the pairing.
+   */
+  fills?: { key: string; values: Record<string, string> };
 }
 
 const f = (key: string, label: string, type: ClassFieldType = 'text', extra: Partial<ClassField> = {}): ClassField =>
@@ -47,6 +53,13 @@ const gpsEnd = f('gps_end', 'GPS at end point', 'gps', { hint: 'Latitude, longit
 const rental = f('annual_rental_income', 'Annual rental income', 'number', { unit: 'KES', hint: 'For investment property' });
 
 const EQUIPMENT = [pvNumber, replacementDate];
+
+/**
+ * Usual surface for each road class (Kenya road classification): A, B and C
+ * roads (international, national trunk and primary) are bitumen, D (secondary)
+ * gravel and E (minor) earth. "Other" fills nothing.
+ */
+export const ROAD_CLASS_SURFACE: Record<string, string> = { A: 'Bitumen', B: 'Bitumen', C: 'Bitumen', D: 'Gravel', E: 'Earth' };
 
 export const CLASS_FIELDS: Record<string, ClassField[]> = {
   LAND: [
@@ -119,8 +132,8 @@ export const CLASS_FIELDS: Record<string, ClassField[]> = {
   ROAD: [
     f('road_id', 'Road ID'),
     lengthKm,
-    f('road_surface', 'Type of road', 'select', { options: ['Bitumen', 'Concrete', 'Gravel', 'Earth', 'Other'] }),
-    f('road_class', 'Class of road', 'select', { options: ['A', 'B', 'C', 'D', 'E', 'Other'] }),
+    f('road_class', 'Class of road', 'select', { options: ['A', 'B', 'C', 'D', 'E', 'Other'], fills: { key: 'road_surface', values: ROAD_CLASS_SURFACE } }),
+    f('road_surface', 'Type of road', 'select', { options: ['Bitumen', 'Concrete', 'Gravel', 'Earth', 'Other'], hint: 'Filled from the class of road; change it if this road differs' }),
     f('chainage_start', 'Start chainage', 'number', { unit: 'km', hint: 'Distance along the road, e.g. 2.350 for 2+350' }),
     f('chainage_end', 'End chainage', 'number', { unit: 'km', hint: 'Distance along the road, e.g. 14.800 for 14+800' }),
     gpsStart,
