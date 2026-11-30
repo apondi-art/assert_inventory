@@ -17,6 +17,8 @@ import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { useAuth } from "@/components/providers/providers";
 import { cn } from "@/lib/utils";
+import { RecordDialog } from "@/components/patterns/record-dialog";
+import { AttachmentPicker, RecordAttachments, attachAfterCreate } from "@/components/patterns/attachments";
 
 type Tab = "tags" | "verification" | "overdue" | "requests";
 
@@ -34,6 +36,8 @@ export default function TaggingPage() {
   const [tab, setTab] = useState<Tab>("tags");
   const [openVerify, setOpenVerify] = useState(false);
   const [verForm, setVerForm] = useState({ assetId: "", result: "found", notes: "", faultDescription: "" });
+  const [verFiles, setVerFiles] = useState<File[]>([]);
+  const [selVer, setSelVer] = useState<any>(null);
 
   const tagsQ = useQuery({
     queryKey: ["active-tags"],
@@ -69,7 +73,7 @@ export default function TaggingPage() {
         title="Tags & verification"
         description="QR tag registry and physical verification events."
         actions={can("assets.verification.create") && (
-          <Button onClick={() => setOpenVerify(true)}>
+          <Button onClick={() => { setVerFiles([]); setOpenVerify(true); }}>
             <ScanLine className="size-4" /> Record verification
           </Button>
         )}
@@ -123,6 +127,7 @@ export default function TaggingPage() {
             { key: "result", label: "Result", render: (r: any) => <StatusBadge status={r.result} /> },
             { key: "notes", label: "Notes" },
           ]}
+          onRowClick={setSelVer}
           empty="No verification events. Record the first using the button above."
         />
       )}
@@ -183,13 +188,14 @@ export default function TaggingPage() {
         description="Scan or type the asset ID, record what you found."
         submitLabel="Save" disabled={!verForm.assetId}
         onSubmit={async () => {
-          await api.post("/tagging/verifications", {
+          const v = await api.post<{ id: string }>("/tagging/verifications", {
             assetId: verForm.assetId,
             result: verForm.result,
             notes: verForm.notes || null,
             faultDescription: verForm.result === "fault_reported" ? verForm.faultDescription || null : null,
           });
-          toast.success("Verification recorded");
+          await attachAfterCreate("tagging.verification", v.id, verFiles, "Verification recorded.");
+          setVerFiles([]);
           qc.invalidateQueries({ queryKey: ["verifications"] });
           qc.invalidateQueries({ queryKey: ["overdue-verification"] });
           qc.invalidateQueries({ queryKey: ["asset"] });
@@ -209,7 +215,21 @@ export default function TaggingPage() {
         <Field label="Notes" htmlFor="v-notes">
           <Input id="v-notes" value={verForm.notes} onChange={(e) => setVerForm({ ...verForm, notes: e.target.value })} />
         </Field>
+        <AttachmentPicker files={verFiles} onChange={setVerFiles} label="Inspection photos" hint="Optional. Photos of the asset, its tag and any fault." camera />
       </FormDialog>
+
+      <RecordDialog
+        open={!!selVer} onOpenChange={(o) => !o && setSelVer(null)}
+        title={`Verification — ${selVer?.asset_no ?? ""}`} status={selVer && <StatusBadge status={selVer.result} />}
+        fields={selVer ? [
+          { label: "Asset", value: `${selVer.asset_no ?? "—"} — ${selVer.description ?? ""}`, wide: true },
+          { label: "Date", value: formatDate(selVer.verified_at) },
+          { label: "Fault", value: selVer.fault_description },
+          { label: "Notes", value: selVer.notes, wide: true },
+        ] : []}
+      >
+        {selVer && <RecordAttachments ownerType="tagging.verification" ownerId={selVer.id} attach={["assets.verification.create"]} hint="Inspection photos and notes." />}
+      </RecordDialog>
     </>
   );
 }

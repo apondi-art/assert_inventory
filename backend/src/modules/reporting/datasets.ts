@@ -70,10 +70,12 @@ export const getDataset = (key: string): DatasetDef | undefined => datasets.get(
 export const listDatasets = (): DatasetDef[] => [...datasets.values()];
 
 /** Text that is unique per record or free prose: the user types part of it instead of ticking values. */
-const TYPED_KEYS = /(^|_)(no|ref|id)$|description|purpose|reason|notes|specification|^title$|email|phone|tag_code/;
+const TYPED_KEYS = /(^|_)(no|ref|id|serial)$|^(?!class_)([a-z]+_)?code$|^ip$|description|purpose|reason|notes|specification|^title$|email|phone/;
 
 export function filterKind(c: ColumnDef): FilterKind {
   if (c.filterable === false) return 'none';
+  // personal data is never listed value by value
+  if (c.mask === 'pii') return 'text';
   if (c.filter) return c.filter;
   switch (c.type) {
     case 'enum': case 'boolean': return 'choices';

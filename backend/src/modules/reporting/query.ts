@@ -267,7 +267,8 @@ export async function filterOptions(db: Db, ctx: Ctx, key: string, input: Option
   if (!ds) throw notFound('Dataset');
   if (!canView(ds, ctx.user)) throw forbidden();
   const c = colOf(ds, ctx, input.column);
-  if (c.mask === 'pii' && !can(ctx.user, 'reporting.dataset.export_pii')) throw forbidden(`You cannot list the values of "${c.label}"`);
+  // refused for everyone: unlike a query, listing values writes no `view_sensitive` audit entry
+  if (c.mask === 'pii') throw forbidden(`"${c.label}" is personal data; its values are not listed`);
   if (filterKind(c) !== 'choices') throw badRequest(`"${c.label}" is not filtered by choosing values`);
   const { filters = [], search, as_at } = input.query;
   const q = querySchema.parse({ dataset: key, search, as_at, filters: filters.filter((f) => f.field !== c.key) });
@@ -279,13 +280,12 @@ export async function filterOptions(db: Db, ctx: Ctx, key: string, input: Option
 
 export function describeDataset(ds: DatasetDef, ctx: Ctx) {
   const visible = ds.columns.filter((c) => !c.permission || can(ctx.user, c.permission));
-  const kind = (c: ColumnDef) => (c.mask === 'pii' && filterKind(c) === 'choices' && !can(ctx.user, 'reporting.dataset.export_pii') ? 'text' : filterKind(c));
   return {
-    mainFilters: mainFilters(ds).filter((k) => visible.some((c) => c.key === k && kind(c) !== 'none')),
+    mainFilters: mainFilters(ds).filter((k) => visible.some((c) => c.key === k && filterKind(c) !== 'none')),
     key: ds.key, label: ds.label, module: ds.module, description: ds.description, defaultColumns: ds.defaultColumns, defaultSort: ds.defaultSort, dateFields: ds.dateFields ?? [],
     searchable: !!ds.searchColumns?.length, supportsAsAt: !!ds.asAt, link: ds.link,
     columns: visible.map((c) => ({
-      filterKind: kind(c),
+      filterKind: filterKind(c),
       key: c.key, label: c.label, type: c.type, enumValues: c.enumValues, filterable: c.filterable !== false, sortable: c.sortable !== false, groupable: c.groupable ?? (c.type === 'text' || c.type === 'enum' || c.type === 'relation'),
       ops: OPS[c.type], masked: c.mask === 'pii',
     })),

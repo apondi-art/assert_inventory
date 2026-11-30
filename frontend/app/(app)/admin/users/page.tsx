@@ -4,7 +4,7 @@ import { UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, Suspense } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,7 +35,7 @@ export default function UsersPage() {
           {can("iam.user.create") && <Button onClick={() => setOpen(true)}><UserPlus className="size-4" /> New user</Button>}
         </>
       } />
-      <DataList dataset="users" rowHref={(r) => `/admin/users/${r.__pk}`} />
+      <Suspense><DataList dataset="users" rowHref={(r) => `/admin/users/${r.__pk}`} /></Suspense>
       <FormDialog open={open} onOpenChange={setOpen} title="New user" description="They receive an email to set a password and set up their authenticator app." submitLabel="Create and invite" disabled={!ok}
         onSubmit={async () => {
           const r = await api.post<{ id: string }>("/users", { email: f.email, fullName: f.fullName, jobTitle: f.jobTitle || undefined, personalNo: f.personalNo || undefined, phone: f.phone || undefined, homeUnitId: f.homeUnitId || null, roles });

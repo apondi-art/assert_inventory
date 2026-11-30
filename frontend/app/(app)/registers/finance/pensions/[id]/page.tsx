@@ -13,6 +13,7 @@ import { Field } from "@/components/patterns/field";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 interface PensionDetail {
   id: string;
@@ -141,6 +142,7 @@ export default function PensionDetailPage({ params }: { params: Promise<{ id: st
           <Input id="pp-notes" value={pForm.notes} onChange={(e) => setPForm({ ...pForm, notes: e.target.value })} placeholder="Optional" />
         </Field>
       </FormDialog>
+      <RecordAttachments ownerType="finance.pension" ownerId={id} attach={["registers.financial.create"]} hint="Remittance schedules, statements." className="mt-6 rounded-xl border bg-card p-5" />
     </>
   );
 }

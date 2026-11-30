@@ -135,8 +135,14 @@ export default function TreasuryPackPage() {
           columns={[
             { key: "pack_no", label: "Pack no.", render: (p) => <span className="font-mono text-xs">{p.pack_no}</span> },
             { key: "period_label", label: "Period" },
+            { key: "financial_year", label: "FY" },
             { key: "scope", label: "Scope", render: (p) => <span className="capitalize">{p.scope}</span> },
-            { key: "status", label: "Status", render: (p) => <StatusBadge status={p.status} /> },
+            { key: "status", label: "Status", render: (p) => (
+              <span className="inline-flex items-center gap-2">
+                <StatusBadge status={p.status} />
+                {(p.status === "pending" || p.status === "generating") && <span className="size-2 animate-pulse rounded-full bg-primary" aria-hidden />}
+              </span>
+            ) },
             { key: "register_count", label: "Registers", render: (p) => p.register_count ?? "—" },
             { key: "generated_at", label: "Generated", render: (p) => formatDate(p.generated_at) },
           ]}
@@ -149,6 +155,7 @@ export default function TreasuryPackPage() {
                 </Button>
               )}
               {(pack.status === "pending" || pack.status === "generating") && <span className="text-xs text-muted-foreground">Generating…</span>}
+              {pack.status === "failed" && <span className="text-xs text-destructive">Failed</span>}
             </>
           )}
         />

@@ -23,6 +23,7 @@ import { registerAssetDatasets, registerAssetTiles } from './modules/assets/data
 import { registerValuationJobs } from './modules/valuation/jobs.js';
 import { registerAssetExitChecks } from './modules/assets/exit-checks.js';
 import { registerAssetImporters } from './modules/imports/assets.importer.js';
+import { registerRecordAttachmentOwners } from './modules/files/record-owners.js';
 
 process.on('unhandledRejection', (reason) => logger.error({ reason }, 'unhandled rejection'));
 
@@ -47,6 +48,7 @@ export async function bootstrap(): Promise<void> {
   registerValuationHandlers();
   registerTaggingHandlers();
   registerInventoryHandlers();
+  registerRecordAttachmentOwners();
   registerAssetExitChecks();
   registerPlatformDatasets();
   registerAssetDatasets();

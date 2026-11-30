@@ -12,6 +12,7 @@ import { FormDialog } from "@/components/patterns/form-dialog";
 import { Field } from "@/components/patterns/field";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 interface InvestmentDetail {
   id: string;
@@ -123,6 +124,7 @@ export default function InvestmentDetailPage({ params }: { params: Promise<{ id:
           <Input id="mat-notes" value={mForm.notes} onChange={(e) => setMForm({ ...mForm, notes: e.target.value })} placeholder="Optional" />
         </Field>
       </FormDialog>
+      <RecordAttachments ownerType="finance.investment" ownerId={id} attach={["registers.financial.create"]} hint="Certificates, contract notes." className="mt-6 rounded-xl border bg-card p-5" />
     </>
   );
 }

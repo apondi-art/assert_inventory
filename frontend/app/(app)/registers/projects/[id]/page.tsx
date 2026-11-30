@@ -3,7 +3,7 @@
 import { use, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, Plus, AlertCircle, CheckCircle2, Send,
+  ArrowLeft, Plus, AlertCircle, CheckCircle2, Send, Paperclip,
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -21,6 +21,8 @@ import { ApprovalStatus } from "@/components/workflow/approval-status";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { useCodes } from "@/lib/hooks";
 import { CodeValuePicker } from "@/components/patterns/pickers";
+import { AttachmentPicker, RecordAttachments, attachAfterCreate } from "@/components/patterns/attachments";
+import { RecordDialog } from "@/components/patterns/record-dialog";
 
 interface CostRow {
   id: string;
@@ -85,6 +87,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const qc = useQueryClient();
 
   const [openCost, setOpenCost] = useState(false);
+  const [costFiles, setCostFiles] = useState<File[]>([]);
+  const [docsFor, setDocsFor] = useState<CostRow | null>(null);
   const [costForm, setCostForm] = useState({
     certificateNo: "",
     costDate: "",
@@ -309,6 +313,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             variant="outline"
             onClick={() => {
               setCostForm({ certificateNo: "", costDate: "", amount: "", description: "", sourceOfFundsId: "", notes: "" });
+              setCostFiles([]);
               setOpenCost(true);
             }}
           >
@@ -371,32 +376,34 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             ),
           },
         ]}
-        actions={
-          isActive && canCreate
-            ? (r) =>
-                r.state === "draft" ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={async () => {
-                      try {
-                        await api.post(
-                          `/workflow/documents/WCO/${r.id}/submit`,
-                          {},
-                          { idempotent: true },
-                        );
-                        toast.success("Cost submitted for approval");
-                        qc.invalidateQueries({ queryKey: ["project", id] });
-                      } catch (e) {
-                        toast.error(errorMessage(e as Error));
-                      }
-                    }}
-                  >
-                    <Send className="size-3" /> Submit
-                  </Button>
-                ) : null
-            : undefined
-        }
+        actions={(r) => (
+          <div className="flex gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setDocsFor(r)} aria-label={`Documents for ${r.doc_no ?? "draft cost"}`}>
+              <Paperclip className="size-3" /> Documents
+            </Button>
+            {isActive && canCreate && r.state === "draft" && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  try {
+                    await api.post(
+                      `/workflow/documents/WCO/${r.id}/submit`,
+                      {},
+                      { idempotent: true },
+                    );
+                    toast.success("Cost submitted for approval");
+                    qc.invalidateQueries({ queryKey: ["project", id] });
+                  } catch (e) {
+                    toast.error(errorMessage(e as Error));
+                  }
+                }}
+              >
+                <Send className="size-3" /> Submit
+              </Button>
+            )}
+          </div>
+        )}
         empty={
           isActive
             ? "No cost postings yet. Click 'Add cost' to record a contractor certificate."
@@ -440,7 +447,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         submitLabel="Add cost"
         disabled={!costFormOk}
         onSubmit={async () => {
-          await api.post(`/projects/${id}/costs`, {
+          const cost = await api.post<{ id: string }>(`/projects/${id}/costs`, {
             certificateNo: costForm.certificateNo || null,
             costDate: costForm.costDate || undefined,
             amount: Number(costForm.amount),
@@ -448,7 +455,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             sourceOfFundsId: costForm.sourceOfFundsId || null,
             notes: costForm.notes || null,
           });
-          toast.success("Cost added. Submit it for Departmental Accounting Officer / Finance approval.");
+          await attachAfterCreate("projects.wip_cost", cost.id, costFiles, "Cost added. Submit it for Departmental Accounting Officer / Finance approval.");
+          setCostFiles([]);
           qc.invalidateQueries({ queryKey: ["project", id] });
         }}
       >
@@ -518,11 +526,26 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           </Field>
         </div>
 
+        <AttachmentPicker files={costFiles} onChange={setCostFiles} hint="Optional. The certificate or invoice, measurement sheets, site photos." camera />
+
         <div className="flex items-start gap-2 rounded-md bg-blue-50 px-3 py-2 text-xs text-blue-700">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           After adding, submit the cost for Departmental Accounting Officer and Finance approval. The WIP balance updates when the cost is posted.
         </div>
       </FormDialog>
+      <RecordDialog open={!!docsFor} onOpenChange={(o) => !o && setDocsFor(null)}
+        title={docsFor?.doc_no ? `Cost ${docsFor.doc_no}` : "Draft cost"} description={docsFor?.description}
+        fields={docsFor ? [
+          { label: "Certificate no.", value: docsFor.certificate_no ?? "—" },
+          { label: "Amount (KES)", value: Number(docsFor.amount).toLocaleString(undefined, { minimumFractionDigits: 2 }) },
+          { label: "State", value: docsFor.state.replace(/_/g, " ") },
+        ] : []}>
+        {docsFor && (
+          <RecordAttachments ownerType="projects.wip_cost" ownerId={docsFor.id} attach={["projects.wip.create"]}
+            editable={["draft", "returned"].includes(docsFor.state)} hint="Certificate or invoice, measurement sheets, site photos." />
+        )}
+      </RecordDialog>
+      <RecordAttachments ownerType="projects.wip_project" ownerId={id} attach={["projects.wip.create"]} hint="Contract, interim certificates, completion certificate, site photos." className="mt-6 rounded-xl border bg-card p-5" />
     </>
   );
 }
