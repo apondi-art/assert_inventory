@@ -49,17 +49,20 @@ export function classFieldsComplete(fields: ClassField[], values: ClassValues): 
 }
 
 /**
- * Apply one field change, plus whatever it pre-fills (`fills`). The filled field is only
- * replaced while it is empty or still holds the value an earlier choice put there, so a
- * value the person picked by hand is never overwritten.
+ * Apply one field change, plus whatever it pre-fills (`fills`). The filled field is replaced
+ * only while it is empty, or still holds the value the previous choice filled in and the
+ * person has not set it themselves (`touched`). So a value picked by hand is never
+ * overwritten, even one that matches the default.
  */
-export function applyClassFieldChange(fields: ClassField[], values: ClassValues, key: string, value: string): ClassValues {
+export function applyClassFieldChange(
+  fields: ClassField[], values: ClassValues, key: string, value: string, touched: ReadonlySet<string> = new Set(),
+): ClassValues {
   const next = { ...values, [key]: value };
   const fills = fields.find((f) => f.key === key)?.fills;
   if (fills) {
     const current = values[fills.key] ?? "";
     const previousFill = fills.values[values[key] ?? ""] ?? "";
-    if (current === "" || current === previousFill) next[fills.key] = fills.values[value] ?? "";
+    if (current === "" || (!touched.has(fills.key) && current === previousFill)) next[fills.key] = fills.values[value] ?? "";
   }
   return next;
 }

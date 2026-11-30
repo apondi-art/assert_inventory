@@ -34,6 +34,8 @@ export default function AssetRegisterPage() {
 
   const classFields = useClassFields();
   const [attrs, setAttrs] = useState<ClassValues>({});
+  // Class fields the person has set themselves; a pre-fill never overwrites them.
+  const [touchedAttrs, setTouchedAttrs] = useState<ReadonlySet<string>>(new Set());
   const [files, setFiles] = useState<PendingFiles>({});
   const [filter, setFilter] = useState({ classCode: "", ownerId: "", lifecycleStatus: "", q: "" });
   const [page, setPage] = useState(1);
@@ -147,6 +149,7 @@ export default function AssetRegisterPage() {
                   ...(!u.condition && { conditionId: "" }),
                 });
                 setAttrs({});
+                setTouchedAttrs(new Set());
                 setFiles({});
               }}
               options={ASSET_CLASSES} placeholder="Choose…" />
@@ -211,7 +214,10 @@ export default function AssetRegisterPage() {
                 options={conditions.data?.map((c) => ({ value: c.id, label: c.name })) ?? []} placeholder="Choose…" />
             </Field>
           )}
-          <ClassFieldInputs fields={fieldsForClass} values={attrs} onChange={(k, v) => setAttrs((cur) => applyClassFieldChange(fieldsForClass, cur, k, v))} />
+          <ClassFieldInputs fields={fieldsForClass} values={attrs} onChange={(k, v) => {
+            setAttrs((cur) => applyClassFieldChange(fieldsForClass, cur, k, v, touchedAttrs));
+            setTouchedAttrs((cur) => new Set(cur).add(k));
+          }} />
           {form.classCode && <DocumentSlotsInput slots={classFields.data?.[form.classCode]?.documents ?? []} files={files} onChange={setFiles} />}
         </div>
         <Field label="Notes" htmlFor="a-notes">
