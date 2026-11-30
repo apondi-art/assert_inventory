@@ -79,6 +79,8 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
   const [issueQtys, setIssueQtys] = useState<Record<string, string>>({});
   // issueSerials: map of requisitionLineId → serials handed over (serial-tracked items only)
   const [issueSerials, setIssueSerials] = useState<Record<string, string[]>>({});
+  // issueCaptured: map of requisitionLineId → serials typed for units with none on record
+  const [issueCaptured, setIssueCaptured] = useState<Record<string, string[]>>({});
   const [dialog, setDialog] = useState<null | "submit" | "recall">(null);
 
   const q = useQuery<ReqDetail>({
@@ -148,10 +150,11 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
     .filter((l) => Number(issueQtys[l.id] ?? 0) > 0)
     .map((l) => ({
       requisitionLineId: l.id, variantId: l.variant_id, qtyIssued: Number(issueQtys[l.id]),
-      ...(l.serial_tracked && { serialNos: issueSerials[l.id] ?? [] }),
+      ...(l.serial_tracked && { serialNos: issueSerials[l.id] ?? [], capturedSerialNos: issueCaptured[l.id] ?? [] }),
     })) ?? [];
   // Serial-tracked lines need whole units and at most one serial per unit. The server checks enough are named.
-  const serialsReady = issueLines.every((l) => !("serialNos" in l) || (Number.isInteger(l.qtyIssued) && l.serialNos!.length <= l.qtyIssued));
+  const serialsReady = issueLines.every((l) => !("serialNos" in l)
+    || (Number.isInteger(l.qtyIssued) && l.serialNos!.length + l.capturedSerialNos!.length <= l.qtyIssued));
 
   if (q.isLoading) return <div className="p-8 text-muted-foreground">Loading…</div>;
   if (!req) return <div className="p-8 text-destructive">Requisition not found.</div>;
@@ -186,7 +189,7 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
               </Button>
             )}
             {isIssuable && canIssue && (
-              <Button onClick={() => { setIssueQtys({}); setIssueSerials({}); setOpenIssue(true); }}>
+              <Button onClick={() => { setIssueQtys({}); setIssueSerials({}); setIssueCaptured({}); setOpenIssue(true); }}>
                 <PackageCheck className="size-4" /> Issue stock
               </Button>
             )}
@@ -413,7 +416,8 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
                 <div className="mb-1 text-xs text-muted-foreground">Tick the serial numbers handed over</div>
                 <SerialPicker variantId={l.variant_id} storeId={req.store_id}
                   count={Number.isInteger(Number(issueQtys[l.id])) ? Number(issueQtys[l.id]) : 0}
-                  value={issueSerials[l.id] ?? []} onChange={(v) => setIssueSerials({ ...issueSerials, [l.id]: v })} />
+                  value={issueSerials[l.id] ?? []} onChange={(v) => setIssueSerials({ ...issueSerials, [l.id]: v })}
+                  captured={issueCaptured[l.id] ?? []} onCapturedChange={(v) => setIssueCaptured({ ...issueCaptured, [l.id]: v })} />
               </div>
             )}
             </div>

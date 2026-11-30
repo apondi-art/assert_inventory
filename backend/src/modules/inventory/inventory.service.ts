@@ -5,7 +5,7 @@ import { newId } from '../../utils/conventions.js';
 import { nextNumber } from '../core/core.service.js';
 import { ASSET_CLASSES, createDraftRegistration } from '../assets/assets.service.js';
 import {
-  checkFoundSerials, checkReceiptSerials, checkStockSerials, cleanSerials, foundSerials, issueSerials, missingSerials, moveSerials, receiveSerials,
+  captureSerials, checkFoundSerials, checkReceiptSerials, checkStockSerials, cleanSerials, foundSerials, issueSerials, missingSerials, moveSerials, receiveSerials,
 } from './serials.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -599,6 +599,8 @@ export interface IssueLineInput {
   qtyIssued: number;
   /** For serial-tracked variants: the recorded units handed over (see checkStockSerials). */
   serialNos?: string[];
+  /** Serials of units handed over that had none on record (#57). */
+  capturedSerialNos?: string[];
 }
 
 export async function getIssue(db: Db, issueId: string) {
@@ -645,8 +647,11 @@ export async function createIssue(db: Db, reqId: string, lines: IssueLineInput[]
       throw conflict(`Insufficient stock: ${available} available, ${l.qtyIssued} requested`);
     }
     if (reqLine.variant_id !== l.variantId) throw conflict('The variant does not match the requisition line');
+    // One list for repeats, so a serial can't be both chosen and typed.
+    cleanSerials([...(l.serialNos ?? []), ...(l.capturedSerialNos ?? [])]);
     l.serialNos = cleanSerials(l.serialNos);
-    await checkStockSerials(db, l.variantId, req.store_id, l.qtyIssued, l.serialNos);
+    l.capturedSerialNos = cleanSerials(l.capturedSerialNos);
+    await checkStockSerials(db, l.variantId, req.store_id, l.qtyIssued, l.serialNos, { captured: l.capturedSerialNos });
   }
 
   // create the issue in a transaction
@@ -672,6 +677,7 @@ export async function createIssue(db: Db, reqId: string, lines: IssueLineInput[]
         qty_issued: l.qtyIssued,
         unit_cost: 0, // filled in on posting
         serial_nos: l.serialNos ?? [],
+        captured_serial_nos: l.capturedSerialNos ?? [],
       });
     }
 
@@ -713,7 +719,7 @@ export async function postIssue(trx: Trx, issueId: string, ctx: Ctx): Promise<vo
 
     if (newQty < 0) throw invalidState(`Insufficient stock for variant ${line.variant_id}: ${currentQty} available, ${qtyIssued} to issue`);
     // Stock may have moved since the issue was drafted: the named units must still be enough.
-    await checkStockSerials(trx, line.variant_id, issue.store_id, qtyIssued, line.serial_nos);
+    await checkStockSerials(trx, line.variant_id, issue.store_id, qtyIssued, line.serial_nos, { captured: line.captured_serial_nos });
 
     // update stock balance (cost stays the same — MAC doesn't change on outflows)
     await trx('inventory.stock_balance')
@@ -740,6 +746,7 @@ export async function postIssue(trx: Trx, issueId: string, ctx: Ctx): Promise<vo
     // update issue_line with the MAC cost used
     await trx('inventory.issue_line').where({ id: line.id }).update({ unit_cost: currentCost });
     await issueSerials(trx, { variantId: line.variant_id, storeId: issue.store_id, issueLineId: line.id, issuedOn: issue.issued_on, serials: line.serial_nos });
+    await captureSerials(trx, { variantId: line.variant_id, fromStoreId: issue.store_id, issueLineId: line.id, issuedOn: issue.issued_on, serials: line.captured_serial_nos });
 
     // update requisition_line.qty_issued
     await trx('inventory.requisition_line')
@@ -778,6 +785,8 @@ export interface StoreTransferLineInput {
   quantity: number;
   /** For serial-tracked variants: the recorded units that move (see checkStockSerials). */
   serialNos?: string[];
+  /** Serials of units that move with none on record (#57); they arrive recorded. */
+  capturedSerialNos?: string[];
 }
 
 export async function listStoreTransfers(db: Db, storeId?: string) {
@@ -845,11 +854,13 @@ export async function addStoreTransferLine(db: Db, transferId: string, input: St
   const existing = await db('inventory.store_transfer_line').where({ transfer_id: transferId, variant_id: input.variantId }).first('id');
   if (existing) throw conflict('This variant is already on this transfer');
 
+  cleanSerials([...(input.serialNos ?? []), ...(input.capturedSerialNos ?? [])]);
   const serials = cleanSerials(input.serialNos);
-  await checkStockSerials(db, input.variantId, transfer.from_store_id, input.quantity, serials);
+  const captured = cleanSerials(input.capturedSerialNos);
+  await checkStockSerials(db, input.variantId, transfer.from_store_id, input.quantity, serials, { captured });
 
   const [row] = await db('inventory.store_transfer_line')
-    .insert({ id: newId(), transfer_id: transferId, variant_id: input.variantId, quantity: input.quantity, serial_nos: serials })
+    .insert({ id: newId(), transfer_id: transferId, variant_id: input.variantId, quantity: input.quantity, serial_nos: serials, captured_serial_nos: captured })
     .returning('*');
   return row;
 }
@@ -882,7 +893,7 @@ export async function postStoreTransfer(trx: Trx, transferId: string, ctx: Ctx):
     if (!bal || Number(bal.quantity) < Number(line.quantity)) {
       throw conflict(`Insufficient stock in source store for variant ${line.variant_id}: ${bal?.quantity ?? 0} available, ${line.quantity} to transfer`);
     }
-    await checkStockSerials(trx, line.variant_id, transfer.from_store_id, Number(line.quantity), line.serial_nos);
+    await checkStockSerials(trx, line.variant_id, transfer.from_store_id, Number(line.quantity), line.serial_nos, { captured: line.captured_serial_nos });
   }
 
   const fromStore = await trx('inventory.store').where({ id: transfer.from_store_id }).first();
@@ -941,6 +952,7 @@ export async function postStoreTransfer(trx: Trx, transferId: string, ctx: Ctx):
     // update line with the cost used
     await trx('inventory.store_transfer_line').where({ id: line.id }).update({ unit_cost: mac });
     await moveSerials(trx, { variantId: line.variant_id, fromStoreId: transfer.from_store_id, toStoreId: transfer.to_store_id, serials: line.serial_nos });
+    await captureSerials(trx, { variantId: line.variant_id, toStoreId: transfer.to_store_id, transferLineId: line.id, serials: line.captured_serial_nos });
   }
 
   await trx('inventory.store_transfer')

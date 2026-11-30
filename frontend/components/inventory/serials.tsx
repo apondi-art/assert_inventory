@@ -16,7 +16,8 @@ export interface SerialUnit {
   id: string;
   serial_no: string;
   status: "in_stock" | "issued" | "missing" | "written_off";
-  received_on: string;
+  /** Unknown for a unit first recorded when it left a store (#57). */
+  received_on: string | null;
   issued_on?: string | null;
   removed_on?: string | null;
   store_id?: string | null;
@@ -30,6 +31,9 @@ export interface SerialUnit {
   stocktake_id?: string | null;
   stocktake_doc_no?: string | null;
   stock_loss_id?: string | null;
+  /** The store transfer it was first recorded on, if it arrived that way. */
+  transfer_id?: string | null;
+  transfer_doc_no?: string | null;
   asset_reg_id?: string | null;
 }
 
@@ -87,12 +91,16 @@ export function serialsNeeded(count: number, unrecorded: number) {
  * Tick the units, in stock in `storeId`, that leave on an issue, transfer, count or write-off.
  * Search runs on the server, so every unit can be found however many there are. Units with
  * no serial on record can leave unnamed; the picker says how many must be named.
+ * With `onCapturedChange` (issues and transfers), the serials of those unrecorded units can
+ * be typed or scanned as they leave, and are added to the register.
  * Renders nothing for a variant that is not tracked by serial number.
  */
-export function SerialPicker({ variantId, storeId, count, value, onChange }: {
+export function SerialPicker({ variantId, storeId, count, value, onChange, captured = [], onCapturedChange }: {
   variantId: string; storeId: string; count: number; value: string[]; onChange: (v: string[]) => void;
+  captured?: string[]; onCapturedChange?: (v: string[]) => void;
 }) {
   const [filter, setFilter] = useState("");
+  const [capturedText, setCapturedText] = useState(captured.join("\n"));
   const search = useDeferredValue(filter.trim());
   const q = useQuery({
     queryKey: ["inventory-serials", { variantId, storeId, status: "in_stock", q: search }],
@@ -107,13 +115,19 @@ export function SerialPicker({ variantId, storeId, count, value, onChange }: {
   const need = q.data?.stock ? serialsNeeded(count, q.data.stock.unrecorded) : 0;
   const chosen = new Set(value);
   const toggle = (s: string) => onChange(chosen.has(s) ? value.filter((x) => x !== s) : [...value, s]);
-  const ok = value.length >= need && value.length <= count;
+  const unrecorded = q.data?.stock?.unrecorded ?? 0;
+  // Typed serials belong to units with none on record, so there can't be more than those leaving.
+  const captureRoom = Math.max(0, Math.min(unrecorded, count - value.length));
+  const chosenUpper = new Set(value.map((s) => s.toUpperCase()));
+  const alsoChosen = captured.filter((s) => chosenUpper.has(s.toUpperCase()));
+  const capturedRepeats = repeatedSerials(captured);
+  const ok = value.length >= need && value.length + captured.length <= count;
   return (
     <div className="space-y-2 rounded-md border p-2">
       <div className="flex items-center gap-2">
         <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Find serial…" className="h-7 text-xs" aria-label="Find serial number" />
         <span className={`shrink-0 text-xs ${ok ? "text-muted-foreground" : "text-destructive"}`} aria-live="polite">
-          {value.length} of {count} chosen{need > 0 && ` · at least ${need}`}
+          {value.length} of {count} chosen{need > 0 && ` · at least ${need}`}{captured.length > 0 && ` · ${captured.length} typed`}
         </span>
       </div>
       {q.data?.stock && q.data.stock.unrecorded > 0 && (
@@ -147,6 +161,22 @@ export function SerialPicker({ variantId, storeId, count, value, onChange }: {
       </div>
       {total > units.length && (
         <p className="text-xs text-muted-foreground">Showing {units.length} of {total.toLocaleString()}. Type part of a serial to find the rest.</p>
+      )}
+      {onCapturedChange && (captureRoom > 0 || captured.length > 0) && (
+        <div className="space-y-1 border-t pt-2">
+          <label htmlFor={`capture-${variantId}`} className="text-xs font-medium">
+            Serials of units with none on record (optional)
+          </label>
+          <Textarea id={`capture-${variantId}`} rows={3} value={capturedText}
+            onChange={(e) => { setCapturedText(e.target.value); onCapturedChange(parseSerialText(e.target.value)); }}
+            placeholder={"Type or scan, one per line\nSN-0001"} className="font-mono text-xs" />
+          <p className={`text-xs ${alsoChosen.length || capturedRepeats.length || captured.length > captureRoom ? "text-destructive" : "text-muted-foreground"}`} aria-live="polite">
+            {captured.length} typed (up to {captureRoom}). They are added to the serial register.
+            {capturedRepeats.length > 0 && ` · repeated: ${capturedRepeats.slice(0, 3).join(", ")}`}
+            {alsoChosen.length > 0 && ` · already ticked above: ${alsoChosen.slice(0, 3).join(", ")}`}
+            {captured.length > captureRoom && " · more than the units leaving with no serial"}
+          </p>
+        </div>
       )}
     </div>
   );
@@ -204,7 +234,14 @@ export function SerialRegister({ variantId, title }: { variantId: string; title:
           { key: "serial_no", label: "Serial no.", render: (r) => <span className="font-mono">{r.serial_no}</span> },
           { key: "status", label: "Status", render: (r) => <StatusBadge status={r.status} /> },
           { key: "store_name", label: "Where", render: where },
-          { key: "grn_doc_no", label: "Received", render: (r) => r.grn_id ? <Link className="text-primary hover:underline" href={`/registers/inventory/grn/${r.grn_id}`}>{r.grn_doc_no ?? "GRN"}</Link> : r.stocktake_id ? "Found on a count" : "—" },
+          {
+            key: "grn_doc_no", label: "Received", render: (r) =>
+              r.grn_id ? <Link className="text-primary hover:underline" href={`/registers/inventory/grn/${r.grn_id}`}>{r.grn_doc_no ?? "GRN"}</Link>
+              : r.transfer_id ? <>Recorded on <Link className="text-primary hover:underline" href={`/registers/inventory/transfers/${r.transfer_id}`}>{r.transfer_doc_no ?? "a transfer"}</Link></>
+              : r.stocktake_id ? "Found on a count"
+              : r.status === "issued" ? "Recorded at issue"
+              : "—",
+          },
           { key: "received_on", label: "Received on", render: (r) => fmt(r.received_on) },
           {
             key: "issue_doc_no", label: "Left the store", render: (r) =>

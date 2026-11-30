@@ -280,6 +280,7 @@ a.post('/requisitions/:id/issues', {
       variantId: z.string().uuid(),
       qtyIssued: z.number().positive(),
       serialNos: serialNos.optional(),
+      capturedSerialNos: serialNos.optional(),
     })).min(1),
     notes: z.string().trim().optional().nullable(),
   }),
@@ -327,6 +328,7 @@ a.post('/transfers/:id/lines', {
     variantId: z.string().uuid(),
     quantity: z.number().positive(),
     serialNos: serialNos.optional(),
+    capturedSerialNos: serialNos.optional(),
   }),
   handler: ({ params, body }) => svc.addStoreTransferLine(db, params.id, body),
 });

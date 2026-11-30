@@ -10,7 +10,9 @@ import { newId } from '../../utils/conventions.js';
  *  - a GRN line may list up to one serial per unit received;
  *  - posting the GRN adds those to the serial register in that store;
  *  - anything that takes stock out of a store (issue, store transfer, stock-take
- *    shortfall, stock write-off) names the recorded units that leave.
+ *    shortfall, stock write-off) names the recorded units that leave;
+ *  - an issue or store transfer can also capture the serials of units that leave
+ *    with none on record (#57); posting adds them to the register.
  *
  * The register must never show more units in stock than the stock balance. So a
  * document taking `qty` units out must name at least `qty - unrecorded` of them,
@@ -74,12 +76,17 @@ export async function checkReceiptSerials(db: Db, variantId: string, qty: number
   if (!v.serial_tracked) return notTracked(v, serials);
   wholeUnits(v, qty);
   notMoreThan(v, serials, qty);
+  await notOnRegister(db, v, serials, (t) => `${v.name}: already received, serial ${t}`);
+}
+
+/** Serials not yet on the register for this variant, in any status. */
+async function notOnRegister(db: Db, v: VariantRow, serials: string[], message: (taken: string) => string) {
   if (!serials.length) return;
   const taken = await db('inventory.serial_unit')
-    .where({ variant_id: variantId })
+    .where({ variant_id: v.id })
     .whereIn(db.raw('upper(serial_no)') as any, upper(serials))
     .pluck('serial_no');
-  if (taken.length) throw conflict(`${v.name}: already received, serial ${list(taken)}`);
+  if (taken.length) throw conflict(message(list(taken)));
 }
 
 /**
@@ -87,12 +94,27 @@ export async function checkReceiptSerials(db: Db, variantId: string, qty: number
  * stock-take shortfall, write-off). Each must be in stock there. Enough must be named
  * that the units left with a serial still fit in what is left of the balance; `partial`
  * (a draft that is still being filled in) skips that minimum.
+ *
+ * `captured` are serials typed for units leaving with none on record (issues and
+ * transfers only). They must be new to the register, and together with the named
+ * units are at most one per unit. They come out of the unrecorded units, which the
+ * minimum already leaves room for.
  */
-export async function checkStockSerials(db: Db, variantId: string, storeId: string, qty: number, serials: string[], opts: { partial?: boolean } = {}) {
+export async function checkStockSerials(
+  db: Db, variantId: string, storeId: string, qty: number, serials: string[],
+  opts: { partial?: boolean; captured?: string[] } = {},
+) {
+  const captured = opts.captured ?? [];
   const v = await variant(db, variantId);
-  if (!v.serial_tracked) return notTracked(v, serials);
+  if (!v.serial_tracked) return notTracked(v, [...serials, ...captured]);
   wholeUnits(v, qty);
-  notMoreThan(v, serials, qty);
+  notMoreThan(v, [...serials, ...captured], qty);
+  if (captured.length) {
+    const named = new Set(upper(serials));
+    const both = captured.filter((s) => named.has(s.toUpperCase()));
+    if (both.length) throw badRequest(`${v.name}: serial ${list(both)} is both chosen from stock and typed as new`, [{ field: 'capturedSerialNos', message: 'Already chosen from stock' }]);
+    await notOnRegister(db, v, captured, (t) => `${v.name}: serial ${t} is already on the register. Choose it from stock instead of typing it.`);
+  }
   if (serials.length) {
     const inStock = new Set(upper(await db('inventory.serial_unit')
       .where({ variant_id: variantId, store_id: storeId, status: 'in_stock' })
@@ -187,6 +209,24 @@ export async function foundSerials(trx: Trx, a: { variantId: string; storeId: st
   }
 }
 
+/**
+ * Record units that left a store with no serial on record: issued to a department, or
+ * moved into another store. Their receipt date is unknown.
+ */
+export async function captureSerials(
+  trx: Trx,
+  a: { variantId: string; serials: string[] }
+    & ({ issueLineId: string; issuedOn: string | Date; fromStoreId: string } | { transferLineId: string; toStoreId: string }),
+) {
+  if (!a.serials.length) return;
+  const where = 'issueLineId' in a
+    ? { status: 'issued', store_id: null, last_store_id: a.fromStoreId, issue_line_id: a.issueLineId, issued_on: a.issuedOn }
+    : { status: 'in_stock', store_id: a.toStoreId, transfer_line_id: a.transferLineId };
+  await trx('inventory.serial_unit').insert(a.serials.map((serial_no) => ({
+    id: newId(), variant_id: a.variantId, serial_no, received_on: null, ...where,
+  })));
+}
+
 /** Move units between stores. */
 export async function moveSerials(trx: Trx, a: { variantId: string; fromStoreId: string; toStoreId: string; serials: string[] }) {
   if (!a.serials.length) return;
@@ -227,6 +267,8 @@ export async function listSerials(db: Db, f: SerialFilter) {
       .leftJoin('inventory.requisition as r', 'r.id', 'iss.requisition_id')
       .leftJoin('core.org_unit as d', 'd.id', 'r.requesting_dept_id')
       .leftJoin('inventory.stocktake as st', 'st.id', 'u.stocktake_id')
+      .leftJoin('inventory.store_transfer_line as tl', 'tl.id', 'u.transfer_line_id')
+      .leftJoin('inventory.store_transfer as tr', 'tr.id', 'tl.transfer_id')
       .select(
         'u.id', 'u.serial_no', 'u.status', 'u.received_on', 'u.issued_on', 'u.removed_on', 'u.asset_reg_id', 'u.variant_id',
         'v.code as variant_code', 'v.name as variant_name', 'i.name as item_name',
@@ -234,6 +276,7 @@ export async function listSerials(db: Db, f: SerialFilter) {
         'g.id as grn_id', 'g.doc_no as grn_doc_no',
         'iss.id as issue_id', 'iss.doc_no as issue_doc_no', 'r.id as requisition_id', 'd.name as issued_to_dept',
         'u.stocktake_id', 'st.doc_no as stocktake_doc_no', 'u.stock_loss_id',
+        'tr.id as transfer_id', 'tr.doc_no as transfer_doc_no',
       )
       .orderBy([{ column: 'i.name' }, { column: 'v.name' }, { column: 'u.serial_no' }])
       .limit(limit).offset(offset),
