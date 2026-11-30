@@ -155,7 +155,6 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
   const chosenVariant = (variantsQ.data ?? []).find((v) => v.id === lineForm.variantId);
   const lineFormOk = !!lineForm.variantId && Number(lineForm.quantity) > 0 && Number(lineForm.unitCost) >= 0
     && (!chosenVariant?.serial_tracked || serialsOk(lineForm.serials, Number(lineForm.quantity)));
-  const missingSerials = (grn?.lines ?? []).filter((l) => l.serial_tracked && (l.serial_nos?.length ?? 0) < Number(l.quantity));
 
   if (q.isLoading) return <div className="p-8 text-muted-foreground">Loading…</div>;
   if (!grn) return <div className="p-8 text-destructive">GRN not found.</div>;
@@ -192,13 +191,6 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
           </div>
         }
       />
-
-      {isEditable && missingSerials.length > 0 && (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-warning-soft-foreground/30 bg-warning-soft px-4 py-3 text-sm text-warning-soft-foreground">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          Enter a serial number for every unit of {missingSerials.map((l) => l.variant_name).join(", ")} before submitting. Use &ldquo;Serial numbers&rdquo; on the line.
-        </div>
-      )}
 
       {/* Pending banner */}
       {isPending && <ApprovalStatus instanceId={grn.workflow_instance_id} fallback="Waiting for the Departmental Accounting Officer to inspect and approve." />}
@@ -442,7 +434,7 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
 
         {chosenVariant?.serial_tracked && (
           <Field label="Serial numbers" htmlFor="line-serials"
-            hint="This item is tracked by serial number. Enter one per unit now, or add them later from the line before submitting.">
+            hint="This item is tracked by serial number. Optional: enter up to one per unit, now or later from the line.">
             <SerialTextInput id="line-serials" value={lineForm.serials} onChange={(v) => setLineForm({ ...lineForm, serials: v })} quantity={Number(lineForm.quantity)} />
           </Field>
         )}
@@ -466,7 +458,7 @@ export default function GrnDetailPage({ params }: { params: Promise<{ id: string
         open={!!serialLine}
         onOpenChange={(o) => !o && setSerialLine(null)}
         title={`Serial numbers — ${serialLine?.variant_name ?? ""}`}
-        description={`One serial number per unit received (${Number(serialLine?.quantity ?? 0).toLocaleString()} units).`}
+        description={`Optional: up to one serial number per unit received (${Number(serialLine?.quantity ?? 0).toLocaleString()} units).`}
         submitLabel="Save serial numbers"
         disabled={!serialLine || !serialsOk(serialText, Number(serialLine.quantity))}
         onSubmit={async () => {

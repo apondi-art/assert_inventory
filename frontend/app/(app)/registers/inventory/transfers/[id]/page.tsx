@@ -98,7 +98,8 @@ export default function StoreTransferDetailPage({ params }: { params: Promise<{ 
   const chosenVariant = (variantsQ.data ?? []).find((v) => v.id === lineForm.variantId);
   const lineQty = Number(lineForm.quantity);
   const lineOk = !!lineForm.variantId && lineQty > 0
-    && (!chosenVariant?.serial_tracked || (Number.isInteger(lineQty) && lineForm.serials.length === lineQty));
+    // Serial-tracked: whole units, at most one serial each. The server checks enough are named.
+    && (!chosenVariant?.serial_tracked || (Number.isInteger(lineQty) && lineForm.serials.length <= lineQty));
 
   if (q.isLoading) return <div className="p-8 text-muted-foreground">Loading…</div>;
   if (!transfer) return <div className="p-8 text-destructive">Transfer not found.</div>;
@@ -261,7 +262,7 @@ export default function StoreTransferDetailPage({ params }: { params: Promise<{ 
             onChange={(e) => setLineForm({ ...lineForm, quantity: e.target.value })} placeholder="e.g. 50" />
         </Field>
         {chosenVariant?.serial_tracked && (
-          <Field label="Serial numbers" hint={`Tick the units that move — one per unit, from those in stock in ${transfer.from_store_name}.`}>
+          <Field label="Serial numbers" hint={`Tick the units that move, from those in stock in ${transfer.from_store_name}. Units with no serial on record can move without one.`}>
             <SerialPicker variantId={chosenVariant.id} storeId={transfer.from_store_id} count={Number.isInteger(lineQty) ? lineQty : 0}
               value={lineForm.serials} onChange={(serials) => setLineForm({ ...lineForm, serials })} />
           </Field>

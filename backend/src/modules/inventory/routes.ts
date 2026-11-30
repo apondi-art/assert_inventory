@@ -3,7 +3,7 @@ import { api } from '../../platform/http.js';
 import { db } from '../../platform/db.js';
 import { idParam } from '../../platform/schemas.js';
 import * as svc from './inventory.service.js';
-import { listSerials, MAX_SERIALS_PER_LINE } from './serials.js';
+import { listSerials, MAX_SERIALS_PER_LINE, SERIAL_PAGE_MAX } from './serials.js';
 import { registerDataset } from '../reporting/datasets.js';
 import { scopeFor } from '../iam/permissions.js';
 import { audit } from '../audit/audit.service.js';
@@ -131,9 +131,10 @@ a.get('/serials', {
   query: z.object({
     variantId: z.string().uuid().optional(),
     storeId: z.string().uuid().optional(),
-    status: z.enum(['in_stock', 'issued']).optional(),
+    status: z.enum(['in_stock', 'issued', 'missing', 'written_off']).optional(),
     q: z.string().trim().max(100).optional(),
-    limit: z.coerce.number().int().min(1).max(2000).optional(),
+    limit: z.coerce.number().int().min(1).max(SERIAL_PAGE_MAX).optional(),
+    offset: z.coerce.number().int().min(0).optional(),
   }),
   handler: ({ query }) => listSerials(db, query),
 });
@@ -378,8 +379,10 @@ a.patch('/stocktakes/:id/lines/:lineId', {
   body: z.object({
     countedQty: z.number().min(0),
     notes: z.string().trim().optional().nullable(),
+    /** Serial-tracked items: the units missing (shortfall) or found (surplus). */
+    serialNos: serialNos.optional(),
   }),
-  handler: ({ params, body }) => svc.updateStocktakeLine(db, params.lineId, body.countedQty, body.notes),
+  handler: ({ params, body }) => svc.updateStocktakeLine(db, params.lineId, body.countedQty, body.notes, body.serialNos),
 });
 
 // ── Datasets (powers the list pages and exports) ───────────────────────────

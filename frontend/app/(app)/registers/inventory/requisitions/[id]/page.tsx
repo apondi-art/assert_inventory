@@ -150,8 +150,8 @@ export default function RequisitionDetailPage({ params }: { params: Promise<{ id
       requisitionLineId: l.id, variantId: l.variant_id, qtyIssued: Number(issueQtys[l.id]),
       ...(l.serial_tracked && { serialNos: issueSerials[l.id] ?? [] }),
     })) ?? [];
-  // Serial-tracked lines need whole units and one ticked serial per unit.
-  const serialsReady = issueLines.every((l) => !("serialNos" in l) || (Number.isInteger(l.qtyIssued) && l.serialNos!.length === l.qtyIssued));
+  // Serial-tracked lines need whole units and at most one serial per unit. The server checks enough are named.
+  const serialsReady = issueLines.every((l) => !("serialNos" in l) || (Number.isInteger(l.qtyIssued) && l.serialNos!.length <= l.qtyIssued));
 
   if (q.isLoading) return <div className="p-8 text-muted-foreground">Loading…</div>;
   if (!req) return <div className="p-8 text-destructive">Requisition not found.</div>;

@@ -17,6 +17,8 @@ const MAP: Record<string, { tone: Tone; icon: React.ComponentType<{ className?: 
   active: { tone: "success", icon: CheckCircle2 },
   in_stock: { tone: "success", icon: CheckCircle2, label: "In stock" },
   issued: { tone: "info", icon: CircleDashed },
+  missing: { tone: "warning", icon: AlertTriangle },
+  written_off: { tone: "neutral", icon: Ban, label: "Written off" },
   posted: { tone: "success", icon: CheckCircle2 },
   approved: { tone: "success", icon: CheckCircle2 },
   committed: { tone: "success", icon: CheckCircle2 },

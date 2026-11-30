@@ -30,8 +30,8 @@ const grnHandler: DocumentHandler = {
     }
     const lines = await trx('inventory.grn_line').where({ grn_id: id });
     if (lines.length === 0) throw invalidState('GRN has no lines — add items before submitting');
-    // Serial-tracked items need one serial per unit before the GRN goes for approval.
-    for (const l of lines) await checkReceiptSerials(trx, l.variant_id, Number(l.quantity), l.serial_nos, { complete: true });
+    // Serials are optional, but any given must still be new (another GRN may have received them since).
+    for (const l of lines) await checkReceiptSerials(trx, l.variant_id, Number(l.quantity), l.serial_nos);
 
     const totalValue = lines.reduce(
       (sum: number, l: { line_total: string | number }) => sum + Number(l.line_total),
@@ -205,6 +205,8 @@ const stkHandler: DocumentHandler = {
     }
     const lines = await trx('inventory.stocktake_line').where({ stocktake_id: id });
     const variances = lines.filter((l: any) => Number(l.counted_qty) !== Number(l.system_qty));
+    // A shortfall of a serial-tracked item must name enough of the missing units.
+    for (const l of variances) await svc.checkStocktakeSerials(trx, st.store_id, l, l.serial_nos);
 
     return {
       documentNo: st.doc_no ?? 'STK-DRAFT',

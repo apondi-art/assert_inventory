@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { Fragment, use, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Send, Undo2, CheckCircle2, AlertTriangle } from "lucide-react";
 import Link from "next/link";
@@ -13,6 +13,7 @@ import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
 import { ApprovalStatus } from "@/components/workflow/approval-status";
+import { SerialChips, SerialPicker, SerialTextInput, parseSerialText, repeatedSerials } from "@/components/inventory/serials";
 
 interface StocktakeLine {
   id: string;
@@ -26,11 +27,15 @@ interface StocktakeLine {
   variance: string;
   unit_cost: string;
   notes?: string;
+  serial_tracked: boolean;
+  /** Units missing (shortfall) or found (surplus). */
+  serial_nos: string[];
 }
 
 interface StocktakeDetail {
   id: string;
   doc_no?: string;
+  store_id: string;
   store_name: string;
   count_date: string;
   notes?: string;
@@ -49,6 +54,8 @@ export default function StocktakeDetailPage({ params }: { params: Promise<{ id: 
   // local edits before saving: map of lineId → counted qty string
   const [pending, setPending] = useState<Record<string, string>>({});
   const [dialog, setDialog] = useState<null | "submit" | "recall">(null);
+  // found serials being typed: map of lineId → text (saved on blur)
+  const [foundText, setFoundText] = useState<Record<string, string>>({});
 
   const q = useQuery<StocktakeDetail>({
     queryKey: ["inventory-stocktake", id],
@@ -68,10 +75,16 @@ export default function StocktakeDetailPage({ params }: { params: Promise<{ id: 
     onError: (e) => toast.error(errorMessage(e)),
   });
 
-  const saveLine = async (lineId: string, countedQty: string) => {
+  // A new count clears the line's serials (they meant missing or found units for the old count).
+  const saveLine = async (lineId: string, countedQty: string, serialNos?: string[]) => {
     const val = Number(countedQty);
     if (isNaN(val) || val < 0) return;
-    await api.patch(`/inventory/stocktakes/${id}/lines/${lineId}`, { countedQty: val });
+    try {
+      await api.patch(`/inventory/stocktakes/${id}/lines/${lineId}`, { countedQty: val, ...(serialNos && { serialNos }) });
+    } catch (e) {
+      toast.error(errorMessage(e));
+      return;
+    }
     setPending((p) => { const n = { ...p }; delete n[lineId]; return n; });
     qc.invalidateQueries({ queryKey: ["inventory-stocktake", id] });
   };
@@ -163,8 +176,12 @@ export default function StocktakeDetailPage({ params }: { params: Promise<{ id: 
             {stk.lines.map((line) => {
               const variance = Number(pending[line.id] !== undefined ? pending[line.id] : line.counted_qty) - Number(line.system_qty);
               const hasVariance = variance !== 0;
+              const savedVariance = Number(line.counted_qty) - Number(line.system_qty);
+              const showSerials = line.serial_tracked && savedVariance !== 0 && pending[line.id] === undefined
+                && (isEditable || (line.serial_nos?.length ?? 0) > 0);
               return (
-                <tr key={line.id} className={hasVariance ? "bg-amber-50/50" : ""}>
+                <Fragment key={line.id}>
+                <tr className={hasVariance ? "bg-amber-50/50" : ""}>
                   <td className="px-4 py-2">{line.item_name}</td>
                   <td className="px-4 py-2 text-muted-foreground">{line.variant_name}</td>
                   <td className="px-4 py-2 text-muted-foreground">{line.unit_of_measure}</td>
@@ -196,6 +213,43 @@ export default function StocktakeDetailPage({ params }: { params: Promise<{ id: 
                     )}
                   </td>
                 </tr>
+                {showSerials && (
+                  <tr className="bg-amber-50/30">
+                    <td colSpan={6} className="px-4 pb-3 pt-1">
+                      {!isEditable ? (
+                        <div className="text-xs">
+                          <span className="mr-2 text-muted-foreground">{savedVariance < 0 ? "Not found:" : "Found:"}</span>
+                          <SerialChips serials={line.serial_nos} />
+                        </div>
+                      ) : savedVariance < 0 ? (
+                        <div className="max-w-2xl">
+                          <div className="mb-1 text-xs text-muted-foreground">Tick the serial numbers of the {(-savedVariance).toLocaleString()} unit(s) not found</div>
+                          <SerialPicker variantId={line.variant_id} storeId={stk.store_id} count={-savedVariance}
+                            value={line.serial_nos ?? []} onChange={(v) => saveLine(line.id, line.counted_qty, v)} />
+                        </div>
+                      ) : (
+                        <div className="max-w-md">
+                          <div className="mb-1 text-xs text-muted-foreground">Serial numbers of the {savedVariance.toLocaleString()} unit(s) found (optional).</div>
+                          <SerialTextInput id={`found-${line.id}`} quantity={savedVariance}
+                            value={foundText[line.id] ?? (line.serial_nos ?? []).join("\n")}
+                            onChange={(v) => setFoundText({ ...foundText, [line.id]: v })} />
+                          {foundText[line.id] !== undefined && (() => {
+                            const list = parseSerialText(foundText[line.id]);
+                            const ok = list.length <= savedVariance && repeatedSerials(list).length === 0;
+                            return (
+                              <button type="button" disabled={!ok}
+                                className="mt-1 text-xs font-medium text-primary hover:underline disabled:text-muted-foreground"
+                                onClick={async () => { await saveLine(line.id, line.counted_qty, list); setFoundText((t) => { const n = { ...t }; delete n[line.id]; return n; }); }}>
+                                Save serial numbers
+                              </button>
+                            );
+                          })()}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               );
             })}
             {stk.lines.length === 0 && (
