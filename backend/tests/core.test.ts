@@ -55,10 +55,12 @@ describe('number series', () => {
     expect(c).toBe('GRN/HEALTH/2026-27/000001');
   });
   it('asset codes: sequence per class and year, not per department', async () => {
-    const a = await db.transaction((t) => core.nextNumber(t, 'ASSET', { CLASS: 'MV', DEPT: 'HEALTH', YEAR: 2026 }));
-    const b = await db.transaction((t) => core.nextNumber(t, 'ASSET', { CLASS: 'MV', DEPT: 'WATER', YEAR: 2026 }));
-    expect(a).toBe('KSM-MV-HEALTH-2026-00001');
-    expect(b).toBe('KSM-MV-WATER-2026-00002');
+    // A year no other test registers assets in: test files share one database and
+    // their order varies, so the current year's MV sequence may already be in use.
+    const a = await db.transaction((t) => core.nextNumber(t, 'ASSET', { CLASS: 'MV', DEPT: 'HEALTH', YEAR: 2099 }));
+    const b = await db.transaction((t) => core.nextNumber(t, 'ASSET', { CLASS: 'MV', DEPT: 'WATER', YEAR: 2099 }));
+    expect(a).toBe('KSM-MV-HEALTH-2099-00001');
+    expect(b).toBe('KSM-MV-WATER-2099-00002');
   });
   it('is gap-free: a rolled-back posting gives the number back', async () => {
     const first = await db.transaction((t) => core.nextNumber(t, 'REPORT', { YEAR: 2026 }));

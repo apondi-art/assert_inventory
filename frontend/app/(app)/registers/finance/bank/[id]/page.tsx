@@ -13,6 +13,7 @@ import { Field } from "@/components/patterns/field";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 interface BankAccountDetail {
   id: string;
@@ -120,6 +121,7 @@ export default function BankDetailPage({ params }: { params: Promise<{ id: strin
           <Input id="bs-notes" value={sForm.notes} onChange={(e) => setSForm({ ...sForm, notes: e.target.value })} placeholder="Optional" />
         </Field>
       </FormDialog>
+      <RecordAttachments ownerType="finance.bank_account" ownerId={id} attach={["registers.financial.create"]} hint="Bank statements, reconciliations, account opening letters." className="mt-6 rounded-xl border bg-card p-5" />
     </>
   );
 }

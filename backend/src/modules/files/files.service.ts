@@ -65,6 +65,11 @@ export interface AttachmentOwner {
 }
 const owners = new Map<string, AttachmentOwner>();
 export const registerAttachmentOwner = (type: string, o: AttachmentOwner): void => void owners.set(type, o);
+
+/** Approval document code → the attachment owner type its supporting documents are filed under. */
+const documentOwners = new Map<string, string>();
+export const registerDocumentAttachments = (docCode: string, ownerType: string): void => void documentOwners.set(docCode, ownerType);
+export const attachmentOwnerOf = (docCode: string): string | null => documentOwners.get(docCode) ?? null;
 const countyAdmin = (ctx: Ctx) => can(ctx.user, 'audit.event.view_all');
 
 async function mayView(ctx: Ctx, ownerType: string, ownerId: string) {

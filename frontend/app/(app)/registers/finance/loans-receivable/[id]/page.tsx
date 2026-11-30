@@ -13,6 +13,7 @@ import { Field } from "@/components/patterns/field";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 interface LoanDetail {
   id: string;
@@ -142,6 +143,7 @@ export default function LoanReceivableDetailPage({ params }: { params: Promise<{
           <Input id="lrr-notes" value={rForm.notes} onChange={(e) => setRForm({ ...rForm, notes: e.target.value })} placeholder="Optional" />
         </Field>
       </FormDialog>
+      <RecordAttachments ownerType="finance.loan_receivable" ownerId={id} attach={["registers.financial.create"]} hint="Loan agreement, repayment schedules." className="mt-6 rounded-xl border bg-card p-5" />
     </>
   );
 }
