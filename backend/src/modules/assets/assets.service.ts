@@ -620,7 +620,9 @@ export async function createDisposal(db: Db, ctx: Ctx, input: DisposalInput) {
 
 /**
  * On submission: the asset is held for disposal. `userId` is whoever submitted (null if unknown).
- * Only an active or impaired asset can be held; one already held is this disposal being resubmitted.
+ * Only an active asset can be held; one already held is this disposal being resubmitted.
+ * Return, rejection and recall set the asset back to active, so a status they can't restore
+ * (impaired, for one) is refused here rather than lost later.
  */
 export async function markHeldForDisposal(trx: Trx, dispId: string, userId: string | null): Promise<void> {
   const d = await trx('assets.disposal').where({ id: dispId }).first();
@@ -628,7 +630,7 @@ export async function markHeldForDisposal(trx: Trx, dispId: string, userId: stri
   const asset = await trx('assets.asset').where({ id: d.asset_id }).forUpdate().first();
   if (!asset) throw notFound('Asset');
   if (asset.lifecycle_status === 'held_for_disposal') return; // resubmitted
-  if (!['active', 'impaired'].includes(asset.lifecycle_status)) {
+  if (asset.lifecycle_status !== 'active') {
     throw invalidState(`An asset that is ${asset.lifecycle_status.replace(/_/g, ' ')} cannot be submitted for disposal`);
   }
   await trx('assets.asset').where({ id: d.asset_id }).update({

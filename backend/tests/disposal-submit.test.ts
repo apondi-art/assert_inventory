@@ -50,16 +50,17 @@ describe('disposal: submitting for approval (#43)', () => {
     expect(await db('assets.disposal').where({ asset_id: assetId }).count({ n: '*' }).first()).toEqual({ n: '1' });
   });
 
-  it('refuses to submit when the asset is busy elsewhere, and leaves its status alone', async () => {
-    const busy = await newAsset('Laptop in transfer');
+  // Impaired too: returning the disposal would set the asset to active and lose it.
+  it.each(['in_transfer', 'impaired'])('refuses to submit when the asset is %s, and leaves its status alone', async (status) => {
+    const busy = await newAsset(`Laptop ${status}`);
     const daso = await loginAs(DEMO.dasoHealth);
     const d = await daso.post('/api/v1/assets/disposals').send({ assetId: busy, conditionAssessment: 'Old' });
     expect(d.status).toBe(201);
-    await db('assets.asset').where({ id: busy }).update({ lifecycle_status: 'in_transfer' });
+    await db('assets.asset').where({ id: busy }).update({ lifecycle_status: status });
 
     const sub = await submit(daso, d.body.id);
-    expect(sub.status).toBeGreaterThanOrEqual(400);
-    expect((await db('assets.asset').where({ id: busy }).first()).lifecycle_status).toBe('in_transfer');
+    expect(sub.status).toBe(409);
+    expect((await db('assets.asset').where({ id: busy }).first()).lifecycle_status).toBe(status);
     expect((await db('assets.disposal').where({ id: d.body.id }).first()).state).toBe('draft');
   });
 
