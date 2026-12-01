@@ -7,12 +7,13 @@ import { idParam } from '../../platform/schemas.js';
 import { notFound, badRequest, unauthorized, forbidden } from '../../platform/errors.js';
 import { loadAuthUser } from '../iam/user-loader.js';
 import { can } from '../iam/permissions.js';
-import { downloadFile } from '../files/files.service.js';
 import { canView, getDataset, listDatasets } from './datasets.js';
 import { describeDataset, filterOptions, optionsSchema, querySchema, runQuery } from './query.js';
 import { globalSearch } from './search.js';
 import * as svc from './reporting.service.js';
 import * as treasury from './treasury.service.js';
+import * as requests from './export-requests.js';
+import * as rules from './download-rules.js';
 
 const r = api('/reporting');
 export const reportingRouter = r.router;
@@ -57,33 +58,52 @@ r.post('/views', {
 });
 r.delete('/views/:id', { summary: 'Delete a view', permission: 'reporting.view.create', params: idParam, status: 204, handler: async ({ ctx, params }) => { await svc.deleteView(db, ctx, params.id); } });
 
-// ── exports ──
-r.post('/exports', {
-  summary: 'Export the query behind a list: CSV, Excel or PDF. Over 5,000 rows runs as a background job.', permission: 'reporting.dataset.export', status: 200,
-  body: z.object({ query: querySchema, format: z.enum(['csv', 'xlsx', 'pdf']) }),
-  handler: async ({ ctx, body, res }) => {
-    const out = await svc.requestExport(db, ctx, body.query, body.format);
-    if (out.mode === 'async') return { mode: 'async', jobId: out.jobId, rows: out.rows };
-    res.setHeader('Content-Type', out.file.mime);
-    res.setHeader('Content-Disposition', `attachment; filename="${out.file.filename}"`);
-    res.setHeader('X-Report-Reference', out.file.reference);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.status(200).end(out.file.data);
-    return undefined;
+// ── downloads: preview, request, collect once released ──
+const exportBody = z.object({ departmentId: z.string().uuid().nullable().optional(), query: querySchema, format: z.enum(['csv', 'xlsx', 'pdf']), orientation: z.enum(['portrait', 'landscape']).optional() });
+r.post('/export-requests/preview', {
+  summary: 'The start of the file in the chosen format, and who must approve it. Creates nothing.', permission: 'reporting.dataset.export', status: 200, body: exportBody,
+  handler: ({ ctx, body }) => requests.previewExport(db, ctx, body.query, body.format, body.orientation, body.departmentId),
+});
+r.post('/export-requests', {
+  summary: 'Request a download. It is released by a download rule or by approval.', permission: 'reporting.dataset.export', idempotent: true,
+  body: exportBody.extend({ purpose: z.string().trim().min(3).max(500) }),
+  handler: async ({ ctx, body }) => {
+    const made = await db.transaction((trx) => requests.createExportRequest(trx, ctx, body));
+    if (made.large) await requests.enqueuePreparation(made.id); // after the request is committed
+    return requests.getExportRequest(db, ctx, made.id);
   },
 });
-r.get('/exports', { summary: 'My recent exports', permission: 'reporting.dataset.export', handler: ({ ctx }) => svc.listMyExports(db, ctx) });
-r.get('/exports/:id', { summary: 'Status of a background export', permission: 'reporting.dataset.export', params: idParam, handler: ({ ctx, params }) => svc.getExportJob(db, ctx, params.id) });
-r.get('/exports/:id/download', {
-  summary: 'Download a finished background export (link valid 24 hours)', permission: 'reporting.dataset.export', params: idParam, status: 200,
+r.get('/export-requests', { summary: 'My download requests', permission: 'reporting.dataset.export', handler: ({ ctx }) => requests.listExportRequests(db, ctx) });
+r.get('/export-requests/:id', { summary: 'One of my download requests', permission: 'reporting.dataset.export', params: idParam, handler: ({ ctx, params }) => requests.getExportRequest(db, ctx, params.id) });
+r.get('/export-requests/:id/download', {
+  summary: 'Download a released file', permission: 'reporting.dataset.export', params: idParam, status: 200,
   handler: async ({ ctx, params, res }) => {
-    const fileId = await svc.exportJobFile(db, ctx, params.id);
-    const d = await db.transaction((trx) => downloadFile(trx, ctx, fileId));
+    const d = await db.transaction((trx) => requests.downloadExport(trx, ctx, params.id));
     res.setHeader('Content-Type', d.mime);
     res.setHeader('Content-Disposition', `attachment; filename="${d.name}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.status(200).end(d.data);
     return undefined;
   },
+});
+
+// ── download rules: the exceptions to approval ──
+const list = z.array(z.string().trim().min(1)).max(100);
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable();
+const ruleBody = z.object({
+  name: z.string().trim().min(3).max(100), reason: z.string().trim().min(3).max(500),
+  roles: list.optional(), users: z.array(z.string().uuid()).max(100).optional(), departments: z.array(z.string().uuid()).max(100).optional(),
+  datasets: list.optional(), modules: list.optional(), formats: z.array(z.enum(['csv', 'xlsx', 'pdf'])).optional(),
+  maxRows: z.number().int().min(1).nullable().optional(), includePersonalData: z.boolean().optional(), startsOn: day.optional(), endsOn: day.optional(), active: z.boolean().optional(),
+});
+r.get('/download-rules', { summary: 'Exceptions that release downloads without approval', permission: 'reporting.download_rule.configure', handler: () => rules.listRules(db) });
+r.post('/download-rules', {
+  summary: 'Add a download rule', permission: 'reporting.download_rule.configure', stepUp: true, body: ruleBody,
+  handler: ({ ctx, body }) => db.transaction((trx) => rules.createRule(trx, ctx, body)),
+});
+r.patch('/download-rules/:id', {
+  summary: 'Change or switch off a download rule', permission: 'reporting.download_rule.configure', stepUp: true, params: idParam, status: 200, body: ruleBody.partial(),
+  handler: ({ ctx, params, body }) => db.transaction((trx) => rules.updateRule(trx, ctx, params.id, body)),
 });
 
 r.get('/dashboard', { summary: 'Dashboard tiles for my role', permission: 'reporting.dashboard.view', handler: ({ ctx }) => svc.loadDashboard(db, ctx) });

@@ -37,6 +37,7 @@ const OBJECTS: Record<string, ObjectDef> = {
   'reporting.dashboard': { group: 'Reports and exports', noun: 'dashboards', order: 60 },
   'reporting.dataset': { group: 'Reports and exports', noun: 'lists and registers', order: 60 },
   'reporting.view': { group: 'Reports and exports', noun: 'saved views', order: 60 },
+  'reporting.download_rule': { group: 'Reports and exports', noun: 'rules that release downloads without approval', order: 60 },
   'reporting.report': { group: 'Reports and exports', noun: 'reports', order: 60 },
   'reporting.treasury': { group: 'Treasury pack', noun: 'the quarterly Treasury pack', order: 61 },
   'reporting.certify': { group: 'Treasury pack', noun: 'departmental report certification', order: 61 },

@@ -41,6 +41,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Send an Idempotency-Key so a retried request on a weak connection never posts twice. */
   idempotent?: boolean;
+  /** Send this key instead of a new one, so a repeated attempt at the same write is recognised. */
+  idempotencyKey?: string;
   formData?: FormData;
   raw?: boolean;
 }
@@ -76,7 +78,7 @@ export async function request<T = unknown>(path: string, opts: RequestOptions = 
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(opts.body);
   }
-  if (opts.idempotent) headers["Idempotency-Key"] = newKey();
+  if (opts.idempotent || opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey ?? newKey();
   const res = await fetch(`${path.startsWith("http") ? path : BASE + path}${qs(opts.query)}`, {
     method: opts.method ?? "GET",
     headers,

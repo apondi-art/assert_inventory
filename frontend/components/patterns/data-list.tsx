@@ -4,10 +4,8 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, Download, Search } from "luc
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,10 +13,11 @@ import { SimpleSelect } from "@/components/ui/simple-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterBar, FilterSheet } from "@/components/patterns/filter-bar";
+import { ExportPanel } from "@/components/patterns/export-panel";
 import { SavedViews } from "@/components/patterns/saved-views";
 import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 import { StatusBadge } from "@/components/patterns/status-badge";
-import { ApiError, api, downloadFrom, errorMessage, request } from "@/lib/api";
+import { ApiError, api, errorMessage, request } from "@/lib/api";
 import { formatDate, formatDateTime, formatMoney, formatNumber, humanize } from "@/lib/format";
 import type { DatasetColumn, DatasetDef, QueryFilter, QueryResult, QueryState } from "@/lib/types";
 import { useListUrl } from "@/lib/use-list-url";
@@ -60,6 +59,7 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
   const def = useQuery({ queryKey: ["dataset", dataset], queryFn: () => api.get<DatasetDef>(`/reporting/datasets/${dataset}`), staleTime: 5 * 60_000 });
   const [state, setState] = useState<QueryState>({ dataset, filters: initialFilters, page: 1, page_size: pageSize });
   const [searchText, setSearchText] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   const ready = useListUrl(!compact, state, pageSize, (saved) => {
     setState({ dataset, page: 1, page_size: pageSize, ...(saved ?? {}), filters: saved ? (saved.filters ?? []) : initialFilters });
@@ -83,29 +83,6 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
     enabled: !!d && ready,
     placeholderData: (p) => p,
   });
-  async function doExport(format: "csv" | "xlsx" | "pdf") {
-    const t = toast.loading(`Preparing ${format.toUpperCase()}…`);
-    try {
-      const res = await request<Response>("/reporting/exports", { method: "POST", body: { query: { ...query, page: 1 }, format }, raw: true });
-      if ((res.headers.get("Content-Type") ?? "").includes("application/json")) {
-        const j = await res.json();
-        toast.success(`Large export started (${j.rows} rows). We'll notify you when it's ready.`, { id: t });
-        return;
-      }
-      const cd = res.headers.get("Content-Disposition") ?? "";
-      const name = /filename="?([^";]+)"?/.exec(cd)?.[1] ?? `${dataset}.${format}`;
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      toast.success(`${name} downloaded`, { id: t });
-    } catch (e) {
-      toast.error(errorMessage(e), { id: t });
-    }
-  }
-  void downloadFrom;
-
   if (def.error) return <EmptyState title="You can't open this list" description={errorMessage(def.error)} />;
   const colDefs = new Map(d?.columns.map((c) => [c.key, c]));
   const shown = (cols ?? []).map((k) => colDefs.get(k)).filter(Boolean) as DatasetColumn[];
@@ -152,19 +129,16 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
                 onApply={(view) => { setSearchText(view.search ?? ""); setState({ ...view, filters: view.filters ?? [], dataset, page: 1, page_size: pageSize }); }} />
             )}
             {can("reporting.dataset.export") && (
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-11 min-w-11 gap-1.5 bg-card md:h-9"><Download className="size-4" /> <span className="sr-only md:not-sr-only">Export</span></Button>} />
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => void doExport("xlsx")}>Excel (.xlsx)</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => void doExport("csv")}>CSV</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => void doExport("pdf")}>PDF</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <Button size="sm" className="h-11 min-w-11 gap-1.5 md:h-9" disabled={!d || !ready} onClick={() => setExporting(true)}>
+                <Download className="size-4" /> <span className="sr-only md:not-sr-only">Preview &amp; download</span>
+              </Button>
             )}
             {actions}
           </div>
         </div>
       )}
+
+      {exporting && d && <ExportPanel query={query} title={d.label} onClose={() => setExporting(false)} />}
 
       {!compact && d && <FilterBar def={d} query={query} onChange={setFilters} onClear={clearAll} canClear={hasFilters} />}
 

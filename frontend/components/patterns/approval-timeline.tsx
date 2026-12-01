@@ -52,7 +52,7 @@ export function ApprovalSteps({ steps }: { steps: WorkflowInstance["steps"] }) {
   );
 }
 
-export function ApprovalHistory({ timeline }: { timeline: WorkflowInstance["timeline"] }) {
+export function ApprovalHistory({ timeline, doneWord }: { timeline: WorkflowInstance["timeline"]; doneWord?: string }) {
   return (
     <ol className="grid gap-4">
       {timeline.map((t) => {
@@ -62,7 +62,7 @@ export function ApprovalHistory({ timeline }: { timeline: WorkflowInstance["time
             <a.icon className={cn("mt-0.5 size-4 shrink-0", a.tone)} aria-hidden />
             <div className="min-w-0">
               <p className="text-sm">
-                <span className="font-medium">{a.label}</span> by {t.userName ?? "system"}
+                <span className="font-medium">{t.action === "post" && doneWord ? doneWord : a.label}</span> by {t.userName ?? "system"}
                 {t.actingForName && <span className="text-muted-foreground"> (acting for {t.actingForName})</span>}
               </p>
               {t.comment && <p className="mt-0.5 rounded-md bg-muted px-2.5 py-1.5 text-sm text-foreground/90">{t.comment}</p>}

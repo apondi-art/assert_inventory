@@ -1,14 +1,9 @@
 import type { Ctx } from '../../platform/context.js';
 import type { Db } from '../../platform/db.js';
-import { AppError, ErrorCode, badRequest, forbidden, notFound } from '../../platform/errors.js';
+import { badRequest, forbidden, notFound } from '../../platform/errors.js';
 import { can, scopeFor } from '../iam/permissions.js';
-import { notify } from '../notifications/notifications.service.js';
-import { enqueue } from '../../platform/jobs.js';
-import { storeGenerated } from '../files/files.service.js';
-import { QueryInput, querySchema, runQuery } from './query.js';
-import { ExportFormat, SYNC_ROW_LIMIT, buildExport } from './exports.js';
+import { QueryInput, querySchema } from './query.js';
 import { getDataset } from './datasets.js';
-import { eatStamp } from '../../utils/conventions.js';
 
 // ── saved views ─────────────────────────────────────────────────────────────
 export async function listViews(db: Db, ctx: Ctx, dataset: string) {
@@ -45,61 +40,6 @@ export async function deleteView(db: Db, ctx: Ctx, id: string) {
   if (v.owner_id !== ctx.user.id && !can(ctx.user, 'reporting.view.publish')) throw forbidden();
   await db('reporting.saved_view').where({ id }).del();
 }
-
-// ── exports: small ones stream back, big ones run as background jobs ──────
-export async function requestExport(db: Db, ctx: Ctx, input: QueryInput, format: ExportFormat) {
-  const ds = getDataset(input.dataset);
-  if (!ds) throw notFound('Dataset');
-  if (!can(ctx.user, 'reporting.dataset.export')) throw forbidden('You do not have permission to export');
-  if (input.columns?.some((k) => ds.columns.find((c) => c.key === k)?.mask === 'pii') && !can(ctx.user, 'reporting.dataset.export_pii')) {
-    // masked values export masked; allowed, but never unmasked without the PII permission
-  }
-  const probe = await runQuery(db, ctx, { ...input, page: 1, page_size: 1 });
-  if (probe.total <= SYNC_ROW_LIMIT) {
-    return { mode: 'sync' as const, file: await buildExport(db, ctx, input, format) };
-  }
-  const [job] = await db('reporting.export_job').insert({ user_id: ctx.user.id, dataset: input.dataset, query: JSON.stringify(input), format }).returning('id');
-  await enqueue('reporting.export', { jobId: job.id });
-  return { mode: 'async' as const, jobId: job.id as string, rows: probe.total };
-}
-
-const MIME: Record<ExportFormat, string> = { csv: 'text/csv; charset=utf-8', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf: 'application/pdf' };
-
-/** Background worker: build the file, store it encrypted, notify the user. Link expires after 24 hours. */
-export async function processExportJob(db: Db, jobId: string, ctxLoader: (userId: string) => Promise<Ctx>) {
-  const job = await db('reporting.export_job').where({ id: jobId }).first();
-  if (!job || job.status !== 'queued') return;
-  await db('reporting.export_job').where({ id: jobId }).update({ status: 'running' });
-  try {
-    const ctx = await ctxLoader(job.user_id);
-    const built = await db.transaction((trx) => buildExport(trx, ctx, job.query as QueryInput, job.format as ExportFormat, { background: true }));
-    const fileId = await storeGenerated(db, job.user_id, built.filename, MIME[job.format as ExportFormat], built.data);
-    const expires = new Date(Date.now() + 24 * 3600_000);
-    await db('reporting.export_job').where({ id: jobId }).update({ status: 'done', file_id: fileId, row_count: built.rows, expires_at: expires, finished_at: db.fn.now() });
-    await notify(db, { userIds: [job.user_id], eventType: 'export_ready', vars: { dataset: job.dataset, format: job.format, rows: built.rows, expires: eatStamp(expires) }, link: `/exports?job=${jobId}` });
-  } catch (err) {
-    await db('reporting.export_job').where({ id: jobId }).update({ status: 'failed', error: String((err as Error).message).slice(0, 500), finished_at: db.fn.now() });
-    await notify(db, { userIds: [job.user_id], eventType: 'export_ready', vars: { dataset: job.dataset, format: job.format, rows: 0, expires: 'n/a' } });
-  }
-}
-
-export async function getExportJob(db: Db, ctx: Ctx, id: string) {
-  const j = await db('reporting.export_job').where({ id, user_id: ctx.user.id }).first();
-  if (!j) throw notFound('Export');
-  const expired = j.expires_at && new Date(j.expires_at).getTime() < Date.now();
-  return { id: j.id, dataset: j.dataset, format: j.format, status: expired ? 'expired' : j.status, rows: j.row_count, expiresAt: j.expires_at, error: j.error, createdAt: j.created_at };
-}
-
-export async function exportJobFile(db: Db, ctx: Ctx, id: string) {
-  const j = await db('reporting.export_job').where({ id, user_id: ctx.user.id }).first();
-  if (!j) throw notFound('Export');
-  if (j.status !== 'done' || !j.file_id) throw new AppError(409, 'This export is not ready', ErrorCode.INVALID_STATE);
-  if (new Date(j.expires_at).getTime() < Date.now()) throw new AppError(410, 'This download link has expired. Run the export again.', 'EXPIRED');
-  return j.file_id as string;
-}
-
-export const listMyExports = (db: Db, ctx: Ctx) =>
-  db('reporting.export_job').where({ user_id: ctx.user.id }).orderBy('created_at', 'desc').limit(30).select('id', 'dataset', 'format', 'status', 'row_count', 'expires_at', 'created_at', 'error');
 
 // ── dashboards: tiles are registered; each tile has its own permission ────
 export interface DashboardTile {
