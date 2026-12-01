@@ -1,6 +1,7 @@
 import { registerImporter } from './registry.js';
 import { ASSET_CLASSES } from '../assets/assets.service.js';
 import { createRate, createRevaluation } from '../valuation/valuation.service.js';
+import { invalidState } from '../../platform/errors.js';
 
 const ASSET_CLASS_VALUES = [...ASSET_CLASSES] as string[];
 const DEP_METHODS = ['straight_line', 'reducing_balance', 'units_of_production', 'depletion', 'none'] as const;
@@ -78,7 +79,7 @@ export function registerValuationImporters(): void {
 
     async cancel(trx, ids) {
       const progressed = await trx('valuation.rate').whereIn('id', ids).whereNot('state', 'draft').count('id as n').first();
-      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some depreciation rate records have already been approved');
+      if (Number(progressed?.n ?? 0) > 0) throw invalidState('Cannot cancel: some depreciation rate records have already been approved');
       await trx('valuation.rate').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
@@ -161,7 +162,7 @@ export function registerValuationImporters(): void {
 
     async cancel(trx, ids) {
       const progressed = await trx('valuation.revaluation').whereIn('id', ids).whereNot('state', 'draft').count('id as n').first();
-      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some revaluation records have already been approved');
+      if (Number(progressed?.n ?? 0) > 0) throw invalidState('Cannot cancel: some revaluation records have already been approved');
       await trx('valuation.revaluation').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
