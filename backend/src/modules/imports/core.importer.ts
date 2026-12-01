@@ -1,6 +1,7 @@
 import { registerImporter } from './registry.js';
 import { createOrgUnit, setExchangeRate, ALLOWED_PARENTS } from '../core/core.service.js';
 import type { OrgKind } from '../core/core.service.js';
+import { badRequest } from '../../platform/errors.js';
 
 const ORG_KINDS = ['county', 'department', 'municipality', 'directorate', 'subcounty', 'ward', 'station', 'building', 'room', 'store'] as const;
 
@@ -76,9 +77,18 @@ export function registerCoreImporters(): void {
       const parentCode = row.parent_code ? String(row.parent_code).trim().toUpperCase() : null;
       let parentId: string | null = null;
       if (parentCode) {
-        const parent = await trx('core.org_unit').whereRaw('UPPER(code) = ?', [parentCode]).first('id');
+        const parent = await trx('core.org_unit').whereRaw('UPPER(code) = ?', [parentCode]).first('id', 'kind');
         if (!parent) throw new Error(`Parent unit "${parentCode}" not found`);
         parentId = parent.id as string;
+        // Re-run the parent-kind check here so that same-file parents (which are
+        // not in the DB during validateRow) are caught at save time too.
+        const myKind = String(row.kind).trim().toLowerCase() as OrgKind;
+        const parentKind = parent.kind as OrgKind;
+        if (!ALLOWED_PARENTS[myKind]?.includes(parentKind)) {
+          throw badRequest(
+            `A ${myKind} cannot sit under a ${parentKind}. Allowed parents: ${(ALLOWED_PARENTS[myKind] ?? []).filter(Boolean).join(', ') || 'none'}`,
+          );
+        }
       }
 
       const unit = await createOrgUnit(
@@ -160,7 +170,7 @@ export function registerCoreImporters(): void {
         String(row.rate_date),
         String(row.rate),
       );
-      // setExchangeRate does upsert — return the uuid id column added in migration 20261130_1050
+      // setExchangeRate does upsert — return the uuid id column added in migration 20270113_1000
       const record = await trx('core.exchange_rate')
         .where({ currency, rate_date: String(row.rate_date) })
         .first('id');
