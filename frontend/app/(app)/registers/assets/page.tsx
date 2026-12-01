@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Plus, Upload, BarChart2 } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -53,6 +53,8 @@ export default function AssetRegisterPage() {
   });
 
   const canCreate = can("assets.registration.create");
+  const canImport = can("imports.batch.create");
+  const canExport = can("reporting.dataset.export");
   const fieldsForClass = classFields.data?.[form.classCode]?.fields ?? [];
   // Only description, cost, source of funds and notes are common to every class; the rest follows the class's register sheet.
   const use: StandardFieldUse = classFields.data?.[form.classCode]?.standard ?? {};
@@ -66,11 +68,25 @@ export default function AssetRegisterPage() {
       <PageHeader
         title="Asset register"
         description="Every county asset with its current value, location and custody."
-        actions={canCreate && (
-          <Button onClick={() => setOpenNew(true)}>
-            <Plus className="size-4" /> Register asset
-          </Button>
-        )}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {canExport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/reports/assets")}>
+                <BarChart2 className="size-4" /> Export
+              </Button>
+            )}
+            {canImport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/admin/imports")}>
+                <Upload className="size-4" /> Import
+              </Button>
+            )}
+            {canCreate && (
+              <Button onClick={() => setOpenNew(true)}>
+                <Plus className="size-4" /> Register asset
+              </Button>
+            )}
+          </div>
+        }
       />
 
       {/* Filter bar */}

@@ -21,10 +21,20 @@ import { registerTaggingHandlers } from './modules/tagging/handlers.js';
 import { registerInventoryHandlers } from './modules/inventory/inventory.handlers.js';
 import { registerReportingHandlers } from './modules/reporting/export-requests.handlers.js';
 import { registerAssetDatasets, registerAssetTiles } from './modules/assets/datasets.js';
+import { registerInventoryDatasets } from './modules/inventory/datasets.js';
+import { registerFinanceDatasets } from './modules/finance_registers/datasets.js';
+import { registerLegalDatasets } from './modules/legal_registers/datasets.js';
+import { registerProjectDatasets } from './modules/projects/datasets.js';
 import { registerValuationJobs } from './modules/valuation/jobs.js';
 import { registerAssetExitChecks } from './modules/assets/exit-checks.js';
 import { registerAssetImporters } from './modules/imports/assets.importer.js';
 import { registerRecordAttachmentOwners } from './modules/files/record-owners.js';
+import { registerInventoryImporters } from './modules/imports/inventory.importer.js';
+import { registerValuationImporters } from './modules/imports/valuation.importer.js';
+import { registerFinanceImporters } from './modules/imports/finance.importer.js';
+import { registerLegalImporters } from './modules/imports/legal.importer.js';
+import { registerProjectImporters } from './modules/imports/projects.importer.js';
+import { registerCoreImporters } from './modules/imports/core.importer.js';
 
 process.on('unhandledRejection', (reason) => logger.error({ reason }, 'unhandled rejection'));
 
@@ -54,11 +64,21 @@ export async function bootstrap(): Promise<void> {
   registerAssetExitChecks();
   registerPlatformDatasets();
   registerAssetDatasets();
+  registerInventoryDatasets();
+  registerFinanceDatasets();
+  registerLegalDatasets();
+  registerProjectDatasets();
   registerPlatformSearch();
   registerPlatformTiles();
   registerAssetTiles();
   registerPlatformImporters();
   registerAssetImporters();
+  registerInventoryImporters();
+  registerValuationImporters();
+  registerFinanceImporters();
+  registerLegalImporters();
+  registerProjectImporters();
+  registerCoreImporters();
   const c = config();
   await waitForDb();
   if (c.MIGRATE_ON_START) {

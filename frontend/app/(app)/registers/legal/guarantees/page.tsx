@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Plus, Upload, BarChart2 } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -65,6 +65,8 @@ export default function GuaranteesListPage() {
   const depts = deptsQ.data ?? [];
 
   const canCreate = can("registers.legal.create");
+  const canImport = can("imports.batch.create") && canCreate;
+  const canExport = can("reporting.dataset.export");
   const rows = q.data ?? [];
   const formOk = form.description.trim().length >= 2 && form.beneficiaryName.trim().length >= 2 &&
     Number(form.amount) > 0 && form.startDate && form.expiryDate;
@@ -75,11 +77,23 @@ export default function GuaranteesListPage() {
         title="Guarantees & Indemnities"
         description="Financial guarantees given by the county on behalf of others."
         actions={
-          canCreate && (
-            <Button onClick={() => { setForm({ description: "", beneficiaryName: "", guaranteeRef: "", amount: "", ratePct: "", startDate: "", expiryDate: "", ownerUnitId: "", notes: "" }); setOpenNew(true); }}>
-              <Plus className="size-4" /> New Guarantee
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2">
+            {canExport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/reports/guarantees")}>
+                <BarChart2 className="size-4" /> Export
+              </Button>
+            )}
+            {canImport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/admin/imports")}>
+                <Upload className="size-4" /> Import
+              </Button>
+            )}
+            {canCreate && (
+              <Button onClick={() => { setForm({ description: "", beneficiaryName: "", guaranteeRef: "", amount: "", ratePct: "", startDate: "", expiryDate: "", ownerUnitId: "", notes: "" }); setOpenNew(true); }}>
+                <Plus className="size-4" /> New Guarantee
+              </Button>
+            )}
+          </div>
         }
       />
 

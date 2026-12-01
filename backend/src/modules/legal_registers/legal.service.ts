@@ -134,6 +134,7 @@ export interface LitigationInput {
   defendant?: string;
   claimAmount: number;
   nextHearingDate?: string | null;
+  status?: string;
   ownerUnitId?: string | null;
   notes?: string | null;
 }
@@ -167,6 +168,7 @@ export interface StockLossInput {
   lossDate?: string;
   lossType: string;
   quantity: number;
+  unitCost?: number;
   policeRef?: string | null;
   ownerUnitId?: string | null;
   notes?: string | null;
@@ -394,6 +396,7 @@ export async function createLitigation(db: Db, input: LitigationInput, userId: s
     defendant: input.defendant ?? 'County Government of Kisumu',
     claim_amount: input.claimAmount,
     next_hearing_date: input.nextHearingDate ?? null,
+    status: input.status ?? 'active',
     owner_unit_id: input.ownerUnitId ?? null,
     notes: input.notes ?? null,
     created_by: userId,
@@ -520,7 +523,8 @@ export async function createStockLoss(db: Db, input: StockLossInput, userId: str
     .first();
   if (!bal) throw badRequest('No stock balance found for this store and variant combination');
 
-  const unitCost = Number(bal.unit_cost);
+  // Caller may supply an explicit unit cost (e.g. from an import sheet); fall back to stock balance cost.
+  const unitCost = input.unitCost != null ? input.unitCost : Number(bal.unit_cost);
   const lossValue = Math.round(input.quantity * unitCost * 100) / 100;
   const serials = cleanSerials(input.serialNos);
   await checkStockSerials(db, input.variantId, input.storeId, input.quantity, serials);

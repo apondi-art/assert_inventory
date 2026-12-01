@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Plus, Upload, BarChart2 } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -51,6 +51,8 @@ export default function ReceivablesListPage() {
   });
 
   const canCreate = can("registers.financial.create");
+  const canImport = can("imports.batch.create") && canCreate;
+  const canExport = can("reporting.dataset.export");
   const rows = q.data ?? [];
   const formOk = form.debtorName.trim().length >= 2 && Number(form.amount) > 0;
 
@@ -60,11 +62,23 @@ export default function ReceivablesListPage() {
         title="Accounts Receivable"
         description="Money owed to the county by debtors."
         actions={
-          canCreate && (
-            <Button onClick={() => { setForm({ debtorName: "", invoiceRef: "", invoiceDate: "", dueDate: "", amount: "", notes: "" }); setOpenNew(true); }}>
-              <Plus className="size-4" /> New Receivable
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2">
+            {canExport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/reports/receivables")}>
+                <BarChart2 className="size-4" /> Export
+              </Button>
+            )}
+            {canImport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/admin/imports")}>
+                <Upload className="size-4" /> Import
+              </Button>
+            )}
+            {canCreate && (
+              <Button onClick={() => { setForm({ debtorName: "", invoiceRef: "", invoiceDate: "", dueDate: "", amount: "", notes: "" }); setOpenNew(true); }}>
+                <Plus className="size-4" /> New Receivable
+              </Button>
+            )}
+          </div>
         }
       />
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Plus, BarChart2 } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -47,6 +47,7 @@ export default function StocktakesPage() {
   });
 
   const canCreate = can("inventory.stocktake.create");
+  const canExport = can("reporting.dataset.export");
   const stores = storesQ.data ?? [];
   const stocktakes = stksQ.data ?? [];
   const formOk = !!form.storeId;
@@ -57,11 +58,18 @@ export default function StocktakesPage() {
         title="Stock-take"
         description="Physical count of items in a store. Variances between counted and system quantities are submitted for approval before balances are corrected."
         actions={
-          canCreate && (
-            <Button onClick={() => { setForm({ storeId: "", countDate: "", notes: "" }); setOpenNew(true); }}>
-              <Plus className="size-4" /> New stock-take
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2">
+            {canExport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/reports/stock_takes")}>
+                <BarChart2 className="size-4" /> Export
+              </Button>
+            )}
+            {canCreate && (
+              <Button onClick={() => { setForm({ storeId: "", countDate: "", notes: "" }); setOpenNew(true); }}>
+                <Plus className="size-4" /> New stock-take
+              </Button>
+            )}
+          </div>
         }
       />
 

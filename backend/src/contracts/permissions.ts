@@ -81,7 +81,7 @@ export const GRANTS: Record<string, R[]> = {
   'reporting.certify.approve': [DACO],
   'reporting.certify.create': [AMUO, DASO],
   'imports.batch.view': [HAMU, AMUO, MSK, DSK, FACC, DASO, DACO],
-  'imports.batch.create': [HAMU, AMUO, MSK, DSK, FACC, DASO],
+  'imports.batch.create': [HAMU, AMUO, MSK, DSK, FACC, DASO, VAL],
   'imports.batch.validate_post': [HAMU, AMUO],
 
   // ── assets (Dev B) ──

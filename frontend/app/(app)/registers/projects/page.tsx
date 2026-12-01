@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Plus, Upload, BarChart2 } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -91,6 +91,8 @@ export default function ProjectsListPage() {
 
   const sources = useCodes("source_of_funds");
   const canCreate = can("projects.wip.create");
+  const canImport = can("imports.batch.create") && canCreate;
+  const canExport = can("reporting.dataset.export");
   const projects = projectsQ.data ?? [];
   const depts = deptsQ.data ?? [];
 
@@ -102,31 +104,43 @@ export default function ProjectsListPage() {
         title="Work-in-progress projects"
         description="Track construction costs for roads, buildings, boreholes and other works until they are capitalised into the asset register."
         actions={
-          canCreate && (
-            <Button
-              onClick={() => {
-                setForm({
-                  name: "",
-                  projectType: "road",
-                  ownerUnitId: "",
-                  location: "",
-                  contractorName: "",
-                  contractRef: "",
-                  contractAmount: "",
-                  nextYearCommitments: "",
-                  classTransferredTo: "",
-                  sourceOfFundsId: "",
-                  startDate: "",
-                  expectedCompletionDate: "",
-                  description: "",
-                  notes: "",
-                });
-                setOpenNew(true);
-              }}
-            >
-              <Plus className="size-4" /> New Project
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2">
+            {canExport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/reports/wip_projects")}>
+                <BarChart2 className="size-4" /> Export
+              </Button>
+            )}
+            {canImport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/admin/imports")}>
+                <Upload className="size-4" /> Import
+              </Button>
+            )}
+            {canCreate && (
+              <Button
+                onClick={() => {
+                  setForm({
+                    name: "",
+                    projectType: "road",
+                    ownerUnitId: "",
+                    location: "",
+                    contractorName: "",
+                    contractRef: "",
+                    contractAmount: "",
+                    nextYearCommitments: "",
+                    classTransferredTo: "",
+                    sourceOfFundsId: "",
+                    startDate: "",
+                    expectedCompletionDate: "",
+                    description: "",
+                    notes: "",
+                  });
+                  setOpenNew(true);
+                }}
+              >
+                <Plus className="size-4" /> New Project
+              </Button>
+            )}
+          </div>
         }
       />
 
