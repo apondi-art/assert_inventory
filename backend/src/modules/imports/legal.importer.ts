@@ -1,5 +1,6 @@
 import { registerImporter } from './registry.js';
 import { createGuarantee, createLitigation, createStockLoss } from '../legal_registers/legal.service.js';
+import { invalidState } from '../../platform/errors.js';
 
 const LOSS_TYPES = ['damage', 'expiry', 'theft', 'shortage', 'other'] as const;
 const LITIGATION_STATUSES = ['active', 'settled', 'dismissed', 'won', 'lost', 'withdrawn'] as const;
@@ -101,7 +102,7 @@ export function registerLegalImporters(): void {
 
     async cancel(trx, ids) {
       const progressed = await trx('legal.guarantee').whereIn('id', ids).whereNot('state', 'active').count('id as n').first();
-      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some guarantee records have already been processed');
+      if (Number(progressed?.n ?? 0) > 0) throw invalidState('Cannot cancel: some guarantee records have already been processed');
       await trx('legal.guarantee').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
@@ -202,8 +203,18 @@ export function registerLegalImporters(): void {
     },
 
     async cancel(trx, ids) {
-      const progressed = await trx('legal.litigation').whereIn('id', ids).whereNot('status', 'active').count('id as n').first();
-      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some litigation records have already been updated beyond the initial active state');
+      // Litigation can be imported with any status, so compare each record's
+      // current status against the status stored in the import row, not a
+      // hardcoded initial value.
+      const importedRows = await trx('imports.row')
+        .whereIn('record_id', ids)
+        .select('record_id', trx.raw(`data->>'status' as imported_status`));
+      const importedStatus = new Map(
+        importedRows.map((r) => [r.record_id as string, (r.imported_status as string | null) ?? 'active']),
+      );
+      const records = await trx('legal.litigation').whereIn('id', ids).select('id', 'status');
+      const changed = records.filter((r) => r.status !== (importedStatus.get(r.id) ?? 'active'));
+      if (changed.length > 0) throw invalidState('Cannot cancel: some litigation records have already been updated since import');
       await trx('legal.litigation').whereIn('id', ids).update({ status: 'withdrawn' });
     },
 
@@ -339,7 +350,7 @@ export function registerLegalImporters(): void {
 
     async cancel(trx, ids) {
       const progressed = await trx('legal.stock_loss').whereIn('id', ids).whereNot('state', 'pending').count('id as n').first();
-      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some stock loss records have already been approved or rejected');
+      if (Number(progressed?.n ?? 0) > 0) throw invalidState('Cannot cancel: some stock loss records have already been approved or rejected');
       await trx('legal.stock_loss').whereIn('id', ids).update({ state: 'rejected' });
     },
 
