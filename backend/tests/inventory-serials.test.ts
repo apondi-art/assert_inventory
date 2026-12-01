@@ -3,7 +3,7 @@ import { ctxFor, db, deptId, DEMO, loginAs, prepare } from './helpers.js';
 import type { Agent } from './helpers.js';
 import * as inv from '../src/modules/inventory/inventory.service.js';
 import * as legal from '../src/modules/legal_registers/legal.service.js';
-import { cleanSerials, listSerials, serialStock } from '../src/modules/inventory/serials.js';
+import { checkStockSerials, cleanSerials, listSerials, serialStock } from '../src/modules/inventory/serials.js';
 import { registerInventoryHandlers } from '../src/modules/inventory/inventory.handlers.js';
 import type { Ctx } from '../src/platform/context.js';
 
@@ -164,6 +164,57 @@ describe('inventory: serial numbers for stock items', () => {
     const issue = await inv.createIssue(db, req.id, [{ requisitionLineId: rl.id, variantId: phone.id, qtyIssued: 1, serialNos: ['MX-2'] }], uid);
     await db.transaction((trx) => inv.postIssue(trx, issue.id, ctx));
     expect(await inStore(phone.id, from.id)).toEqual({ balance: 1, serialsInStock: 1 });
+  });
+
+  it('an issue can record the serials of units that had none, next to units picked from stock (#57)', async () => {
+    const phone = await trackedVariant('Captured phone');
+    const s = await store('Capture store');
+    await receive(phone.id, s.id, 4, ['CP-1', 'CP-2']); // 2 with a serial, 2 without
+    const req = await inv.createRequisition(db, { storeId: s.id, requestingDeptId: healthId, purpose: 'Phones' }, uid);
+    const rl = await inv.addRequisitionLine(db, req.id, { variantId: phone.id, qtyRequested: 3 });
+    await db('inventory.requisition').where({ id: req.id }).update({ state: 'open' });
+    const line = (serialNos: string[], capturedSerialNos: string[], qtyIssued = 3) =>
+      [{ requisitionLineId: rl.id, variantId: phone.id, qtyIssued, serialNos, capturedSerialNos }];
+
+    await expect(inv.createIssue(db, req.id, line(['CP-1'], ['CP-2']), uid)).rejects.toThrow(/serial CP-2 is already on the register\. Choose it from stock/);
+    await expect(inv.createIssue(db, req.id, line(['CP-1'], ['cp-1']), uid)).rejects.toThrow(/listed more than once/);
+    await expect(inv.createIssue(db, req.id, line(['CP-1'], ['NEW-1', 'NEW-2', 'NEW-3']), uid)).rejects.toThrow(/4 serial numbers given for 3 units/);
+    await expect(inv.createIssue(db, req.id, line([], ['NEW-1', 'NEW-2']), uid)).rejects.toThrow(/choose at least 1 serial number/);
+    await expect(checkStockSerials(db, plain.id, s.id, 1, [], { captured: ['NEW-1'] })).rejects.toThrow(/is not tracked by serial number/);
+
+    // Through the API, so the new field gets past request validation.
+    const res = await msk.post(`/api/v1/inventory/requisitions/${req.id}/issues`).send({ lines: line(['CP-1'], ['new-1', 'NEW-2']) });
+    expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
+    expect(res.body.lines[0]).toMatchObject({ serial_nos: ['CP-1'], captured_serial_nos: ['new-1', 'NEW-2'] });
+
+    expect(await inStore(phone.id, s.id)).toEqual({ balance: 1, serialsInStock: 1 });
+    const { rows } = await listSerials(db, { variantId: phone.id, q: 'new' });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ serial_no: 'new-1', status: 'issued', store_id: null, issue_id: res.body.id, store_name: 'Capture store', received_on: null, grn_id: null });
+    expect(rows[0].issued_to_dept).toBeTruthy();
+  });
+
+  it('a transfer can record the serials of units that had none; they arrive in stock, and a serial is recorded once', async () => {
+    const phone = await trackedVariant('Moved phone');
+    const from = await store('Capture from');
+    const to = await store('Capture to');
+    await receive(phone.id, from.id, 3);
+
+    const t1 = await inv.createStoreTransfer(db, { fromStoreId: from.id, toStoreId: to.id }, uid);
+    await inv.addStoreTransferLine(db, t1.id, { variantId: phone.id, quantity: 2, capturedSerialNos: ['TR-1', 'TR-2'] });
+    // A second draft typing the same serial passes for now, but can't post once the first has.
+    const t2 = await inv.createStoreTransfer(db, { fromStoreId: from.id, toStoreId: to.id }, uid);
+    await inv.addStoreTransferLine(db, t2.id, { variantId: phone.id, quantity: 1, capturedSerialNos: ['tr-2'] });
+
+    const other = await ctxFor(DEMO.hamu);
+    await db.transaction((trx) => inv.postStoreTransfer(trx, t1.id, other));
+    expect(await inStore(phone.id, from.id)).toEqual({ balance: 1, serialsInStock: 0 });
+    expect(await inStore(phone.id, to.id)).toEqual({ balance: 2, serialsInStock: 2 });
+    const tr1 = (await listSerials(db, { variantId: phone.id, q: 'TR-1' })).rows[0];
+    expect(tr1).toMatchObject({ status: 'in_stock', store_id: to.id, transfer_id: t1.id, received_on: null });
+
+    await expect(db.transaction((trx) => inv.postStoreTransfer(trx, t2.id, other))).rejects.toThrow(/serial TR-2 is already on the register\. Check the serial/);
+    expect(await inStore(phone.id, from.id)).toEqual({ balance: 1, serialsInStock: 0 });
   });
 
   it('a stock-take shortfall and a write-off keep the serial register in step with the balance', async () => {
