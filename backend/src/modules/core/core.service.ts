@@ -8,7 +8,7 @@ import { toDateOnly } from '../../utils/conventions.js';
 export const ORG_KINDS = ['county', 'department', 'municipality', 'directorate', 'subcounty', 'ward', 'station', 'building', 'room', 'store'] as const;
 export type OrgKind = (typeof ORG_KINDS)[number];
 
-const ALLOWED_PARENTS: Record<OrgKind, (OrgKind | null)[]> = {
+export const ALLOWED_PARENTS: Record<OrgKind, (OrgKind | null)[]> = {
   county: [null],
   department: ['county'],
   municipality: ['county'],

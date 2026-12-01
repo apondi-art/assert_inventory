@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Plus, Upload, BarChart2 } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -92,6 +92,8 @@ export default function ImprestListPage() {
   });
 
   const canCreate = can("registers.financial.create");
+  const canImport = can("imports.batch.create") && canCreate;
+  const canExport = can("reporting.dataset.export");
   const rows = q.data ?? [];
   const depts = deptsQ.data ?? [];
   const formOk = form.staffName.trim().length >= 2 && Number(form.amount) > 0 && form.purpose.trim().length >= 2 && !!form.dueBy;
@@ -102,11 +104,23 @@ export default function ImprestListPage() {
         title="Imprest Register"
         description="Track cash advances issued to staff and their surrender status."
         actions={
-          canCreate && (
-            <Button onClick={() => { setForm({ staffId: "", staffName: "", staffNo: "", amount: "", purpose: "", issuedOn: "", dueBy: "", ownerUnitId: "", warrantNo: "", currency: "KES", notes: "" }); setOpenNew(true); }}>
-              <Plus className="size-4" /> New Imprest
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2">
+            {canExport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/reports/imprests")}>
+                <BarChart2 className="size-4" /> Export
+              </Button>
+            )}
+            {canImport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/admin/imports")}>
+                <Upload className="size-4" /> Import
+              </Button>
+            )}
+            {canCreate && (
+              <Button onClick={() => { setForm({ staffId: "", staffName: "", staffNo: "", amount: "", purpose: "", issuedOn: "", dueBy: "", ownerUnitId: "", warrantNo: "", currency: "KES", notes: "" }); setOpenNew(true); }}>
+                <Plus className="size-4" /> New Imprest
+              </Button>
+            )}
+          </div>
         }
       />
 

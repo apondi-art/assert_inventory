@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Plus, Upload, BarChart2 } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -68,6 +68,8 @@ export default function LitigationListPage() {
   const depts = deptsQ.data ?? [];
 
   const canCreate = can("registers.legal.create");
+  const canImport = can("imports.batch.create") && canCreate;
+  const canExport = can("reporting.dataset.export");
   const rows = q.data ?? [];
   const formOk = form.caseRef.trim().length >= 1 && form.description.trim().length >= 2 &&
     form.plaintiff.trim().length >= 2 && Number(form.claimAmount) >= 0 && form.claimAmount !== "";
@@ -78,11 +80,23 @@ export default function LitigationListPage() {
         title="Litigation Register"
         description="Court cases and legal proceedings involving the county."
         actions={
-          canCreate && (
-            <Button onClick={() => { setForm({ caseRef: "", description: "", plaintiff: "", defendant: "County Government of Kisumu", claimAmount: "", nextHearingDate: "", ownerUnitId: "", notes: "" }); setOpenNew(true); }}>
-              <Plus className="size-4" /> New Case
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2">
+            {canExport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/reports/litigation")}>
+                <BarChart2 className="size-4" /> Export
+              </Button>
+            )}
+            {canImport && (
+              <Button variant="outline" size="sm" onClick={() => router.push("/admin/imports")}>
+                <Upload className="size-4" /> Import
+              </Button>
+            )}
+            {canCreate && (
+              <Button onClick={() => { setForm({ caseRef: "", description: "", plaintiff: "", defendant: "County Government of Kisumu", claimAmount: "", nextHearingDate: "", ownerUnitId: "", notes: "" }); setOpenNew(true); }}>
+                <Plus className="size-4" /> New Case
+              </Button>
+            )}
+          </div>
         }
       />
 
