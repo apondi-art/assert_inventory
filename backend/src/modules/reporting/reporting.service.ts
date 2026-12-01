@@ -19,6 +19,12 @@ export async function listViews(db: Db, ctx: Ctx, dataset: string) {
   }).select('v.id', 'v.name', 'v.visibility', 'v.department_id', 'v.definition', 'v.row_version', 'v.owner_id', 'u.full_name as owner_name').orderBy('v.name');
 }
 
+/** Where this user may share a view: the same grants `saveView` accepts. */
+export function shareScope(ctx: Ctx) {
+  const { countyWide, departmentIds } = scopeFor(ctx.user, 'reporting.view.create');
+  return { countyWide, departmentIds };
+}
+
 export async function saveView(db: Db, ctx: Ctx, input: { dataset: string; name: string; visibility: 'personal' | 'department' | 'county'; departmentId?: string | null; definition: QueryInput }) {
   if (!getDataset(input.dataset)) throw notFound('Dataset');
   if (input.visibility === 'county' && !can(ctx.user, 'reporting.view.publish')) throw forbidden('Only the AMU can publish a view county-wide');

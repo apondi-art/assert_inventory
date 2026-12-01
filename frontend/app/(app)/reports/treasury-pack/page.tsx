@@ -5,6 +5,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, Plus, Download } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/patterns/page-header";
+import { BackToReports } from "@/components/patterns/back-to-reports";
+import { rememberReport } from "@/lib/recent-reports";
 import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { StatusBadge } from "@/components/patterns/status-badge";
@@ -30,7 +32,7 @@ interface PackRow {
 }
 
 export default function TreasuryPackPage() {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const qc = useQueryClient();
   const owners = useOwners();
 
@@ -45,6 +47,9 @@ export default function TreasuryPackPage() {
 
   // whoever generates packs or submits them (downloads) may see them
   const canSee = can("reporting.treasury.create") || can("reporting.treasury.export");
+
+  const userId = me?.user.id;
+  useEffect(() => { if (userId && canSee) rememberReport(userId, "/reports/treasury-pack"); }, [userId, canSee]);
 
   const packsQ = useQuery({
     queryKey: ["treasury-packs"],
@@ -102,6 +107,7 @@ export default function TreasuryPackPage() {
 
   return (
     <>
+      <BackToReports />
       <PageHeader
         title="Quarterly Treasury Pack"
         description="Generate a single ZIP containing every register (Excel + PDF) for submission to the County Treasury. Each pack gets a serial number and is locked."

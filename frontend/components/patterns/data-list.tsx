@@ -1,22 +1,21 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ArrowUpDown, BookmarkPlus, Columns3, Download, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, Download, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SimpleSelect } from "@/components/ui/simple-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterBar, FilterSheet } from "@/components/patterns/filter-bar";
+import { SavedViews } from "@/components/patterns/saved-views";
 import { ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { ApiError, api, downloadFrom, errorMessage, request } from "@/lib/api";
@@ -57,13 +56,10 @@ export interface DataListProps {
  *  Unless `compact`, what is on screen is kept in the address bar. */
 export function DataList({ dataset, initialFilters = [], rowHref, actions, pageSize = 25, compact, emptyTitle = "Nothing here yet" }: DataListProps) {
   const router = useRouter();
-  const qc = useQueryClient();
   const { can } = useAuth();
   const def = useQuery({ queryKey: ["dataset", dataset], queryFn: () => api.get<DatasetDef>(`/reporting/datasets/${dataset}`), staleTime: 5 * 60_000 });
   const [state, setState] = useState<QueryState>({ dataset, filters: initialFilters, page: 1, page_size: pageSize });
   const [searchText, setSearchText] = useState("");
-  const [saveOpen, setSaveOpen] = useState(false);
-  const [viewName, setViewName] = useState("");
 
   const ready = useListUrl(!compact, state, pageSize, (saved) => {
     setState({ dataset, page: 1, page_size: pageSize, ...(saved ?? {}), filters: saved ? (saved.filters ?? []) : initialFilters });
@@ -87,14 +83,6 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
     enabled: !!d && ready,
     placeholderData: (p) => p,
   });
-  const views = useQuery({ queryKey: ["views", dataset], queryFn: () => api.get<any[]>("/reporting/views", { dataset }), enabled: can("reporting.view.create") });
-
-  const saveView = useMutation({
-    mutationFn: (name: string) => api.post("/reporting/views", { dataset, name, visibility: "personal", definition: { filters: query.filters, columns: cols, sort, search: state.search } }),
-    onSuccess: () => { toast.success("View saved"); qc.invalidateQueries({ queryKey: ["views", dataset] }); },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-
   async function doExport(format: "csv" | "xlsx" | "pdf") {
     const t = toast.loading(`Preparing ${format.toUpperCase()}…`);
     try {
@@ -160,20 +148,8 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
           {d?.supportsAsAt && <Input aria-label="As at date" type="date" className="h-9 w-40 bg-card" value={state.as_at ?? ""} onChange={(e) => setState((s) => ({ ...s, as_at: e.target.value || undefined, page: 1 }))} />}
           <div className="ml-auto flex items-center gap-2">
             {can("reporting.view.create") && (
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-11 min-w-11 gap-1.5 bg-card md:h-9"><BookmarkPlus className="size-4" /> <span className="sr-only md:not-sr-only">Views</span></Button>} />
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel>Saved views</DropdownMenuLabel>
-                    {views.data?.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">None yet</p>}
-                    {views.data?.map((v) => (
-                      <DropdownMenuItem key={v.id} onClick={() => { const def = v.definition as QueryState; setSearchText(def.search ?? ""); setState({ ...def, filters: def.filters ?? [], dataset, page: 1, page_size: pageSize }); }}>{v.name}<span className="ml-auto text-xs text-muted-foreground">{v.visibility}</span></DropdownMenuItem>
-                    ))}
-                  </DropdownMenuGroup>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => setSaveOpen(true)}>Save current view…</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <SavedViews dataset={dataset} current={{ filters: query.filters, columns: cols, sort, search: state.search }}
+                onApply={(view) => { setSearchText(view.search ?? ""); setState({ ...view, filters: view.filters ?? [], dataset, page: 1, page_size: pageSize }); }} />
             )}
             {can("reporting.dataset.export") && (
               <DropdownMenu>
@@ -189,16 +165,6 @@ export function DataList({ dataset, initialFilters = [], rowHref, actions, pageS
           </div>
         </div>
       )}
-
-      <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <form onSubmit={(e) => { e.preventDefault(); if (viewName.trim().length >= 2) { saveView.mutate(viewName.trim()); setSaveOpen(false); setViewName(""); } }} className="grid gap-4">
-            <DialogHeader><DialogTitle>Save this view</DialogTitle></DialogHeader>
-            <div className="grid gap-1.5"><Label htmlFor="view-name">Name</Label><Input id="view-name" autoFocus value={viewName} onChange={(e) => setViewName(e.target.value)} placeholder="e.g. Active staff in Health" /></div>
-            <DialogFooter><Button type="button" variant="ghost" onClick={() => setSaveOpen(false)}>Cancel</Button><Button type="submit" disabled={viewName.trim().length < 2}>Save view</Button></DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
 
       {!compact && d && <FilterBar def={d} query={query} onChange={setFilters} onClear={clearAll} canClear={hasFilters} />}
 
