@@ -1,5 +1,6 @@
 import { registerImporter } from './registry.js';
 import { createImprest, createPayable, createReceivable } from '../finance_registers/finance.service.js';
+import { invalidState } from '../../platform/errors.js';
 
 /**
  * Bulk importers for the finance registers module.
@@ -90,7 +91,7 @@ export function registerFinanceImporters(): void {
 
     async cancel(trx, ids) {
       const progressed = await trx('finance.imprest').whereIn('id', ids).whereNot('state', 'outstanding').count('id as n').first();
-      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some imprest records have already been processed');
+      if (Number(progressed?.n ?? 0) > 0) throw invalidState('Cannot cancel: some imprest records have already been processed');
       await trx('finance.imprest').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
@@ -181,7 +182,7 @@ export function registerFinanceImporters(): void {
 
     async cancel(trx, ids) {
       const progressed = await trx('finance.payable').whereIn('id', ids).whereNot('state', 'open').count('id as n').first();
-      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some payable records have already been processed');
+      if (Number(progressed?.n ?? 0) > 0) throw invalidState('Cannot cancel: some payable records have already been processed');
       await trx('finance.payable').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
@@ -270,7 +271,7 @@ export function registerFinanceImporters(): void {
 
     async cancel(trx, ids) {
       const progressed = await trx('finance.receivable').whereIn('id', ids).whereNot('state', 'open').count('id as n').first();
-      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some receivable records have already been processed');
+      if (Number(progressed?.n ?? 0) > 0) throw invalidState('Cannot cancel: some receivable records have already been processed');
       await trx('finance.receivable').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
