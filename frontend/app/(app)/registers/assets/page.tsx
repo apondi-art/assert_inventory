@@ -19,7 +19,7 @@ import { useAuth } from "@/components/providers/providers";
 import { ASSET_CLASS_OPTIONS, ASSET_CLASS_LABEL } from "@/lib/asset-classes";
 import { plainName } from "@/lib/abbreviations";
 import { attachFiles, DocumentSlotsInput, type PendingFiles } from "@/components/assets/documents";
-import { applyClassFieldChange, ClassFieldInputs, classFieldsComplete, useClassFields, type ClassValues, type StandardFieldUse } from "@/components/assets/class-fields";
+import { applyClassFieldChange, ClassFieldInputs, classFieldsComplete, classFieldsValid, useClassFields, type ClassValues, type StandardFieldUse } from "@/components/assets/class-fields";
 
 const ASSET_CLASSES = [...ASSET_CLASS_OPTIONS];
 
@@ -57,7 +57,7 @@ export default function AssetRegisterPage() {
   // Only description, cost, source of funds and notes are common to every class; the rest follows the class's register sheet.
   const use: StandardFieldUse = classFields.data?.[form.classCode]?.standard ?? {};
   const hasClassSection = !!form.classCode && (fieldsForClass.length > 0 || Object.keys(use).length > 0);
-  const formOk = form.ownerUnitId && form.classCode && form.description.trim().length >= 2 && Number(form.acquisitionCost) >= 0 && classFieldsComplete(fieldsForClass, attrs);
+  const formOk = form.ownerUnitId && form.classCode && form.description.trim().length >= 2 && Number(form.acquisitionCost) >= 0 && classFieldsComplete(fieldsForClass, attrs) && classFieldsValid(fieldsForClass, attrs);
   const total = q.data?.total ?? 0;
   const pageSize = 50;
 

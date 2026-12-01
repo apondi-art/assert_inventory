@@ -54,7 +54,11 @@ export function registerAssetDatasets(): void {
         key: `attr_${c.key}`,
         label: c.unit && c.type === 'number' ? `${c.label} (${c.unit})` : c.label,
         type: (c.type === 'number' ? 'number' : c.type === 'date' ? 'date' : 'text') as 'number' | 'date' | 'text',
-        sql: c.type === 'number' ? `NULLIF(a.attrs->>'${c.key}', '')::numeric` : c.type === 'date' ? `NULLIF(a.attrs->>'${c.key}', '')::date` : `a.attrs->>'${c.key}'`,
+        sql: c.type === 'number' ? `NULLIF(a.attrs->>'${c.key}', '')::numeric`
+          : c.type === 'date' ? `NULLIF(a.attrs->>'${c.key}', '')::date`
+          // A point list reads "A: lat, lng; B: lat, lng…", the same as on the document.
+          : c.type === 'gps_list' ? `CASE WHEN jsonb_typeof(a.attrs->'${c.key}') = 'array' THEN (SELECT string_agg(chr(64 + n::int) || ': ' || p, '; ' ORDER BY n) FROM jsonb_array_elements_text(a.attrs->'${c.key}') WITH ORDINALITY AS t(p, n)) ELSE a.attrs->>'${c.key}' END`
+          : `a.attrs->>'${c.key}'`,
         width: 18,
       })),
     ],

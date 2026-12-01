@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { toast } from "sonner";
-import { GpsInput, GpsValue } from "./class-fields";
+import { useState } from "react";
+import { classFieldsValid, GpsInput, GpsListInput, GpsValue, type ClassField } from "./class-fields";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
@@ -112,4 +113,84 @@ describe("GpsValue", () => {
     expect(screen.queryByRole("link")).toBeNull();
     expect(container).toHaveTextContent(value);
   });
+});
+
+describe("GpsInput checks", () => {
+  it("shows an error under the box once a value that is not a point is left, and clears it when fixed", () => {
+    function Box() { const [v, setV] = useState(""); return <GpsInput id="g" value={v} onChange={setV} />; }
+    render(<Box />);
+    const box = screen.getByRole("textbox");
+    fireEvent.change(box, { target: { value: "near the river" } });
+    expect(screen.queryByText(/Not a point/)).toBeNull(); // not while typing
+    fireEvent.blur(box);
+    expect(screen.getByText(/Not a point/)).toBeInTheDocument();
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    fireEvent.change(box, { target: { value: "-0.09, 34.7" } });
+    expect(screen.queryByText(/Not a point/)).toBeNull();
+  });
+
+  it("links a valid point to a map to check it, and says how to get coordinates", () => {
+    render(<GpsInput id="g" value="-0.0917, 34.768" onChange={() => {}} />);
+    expect(screen.getByRole("link", { name: /Check this point on a map/ })).toHaveAttribute("href", expect.stringContaining("mlat=-0.0917&mlon=34.768"));
+    expect(screen.getByText("How to get the coordinates")).toBeInTheDocument();
+  });
+
+  it("has no map link until there is a point", () => {
+    render(<GpsInput id="g" value="-0.09" onChange={() => {}} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByRole("button", { name: "Check this point on a map" })).toBeDisabled();
+  });
+});
+
+describe("GpsListInput", () => {
+  const points = { shown: 4, min: 3, max: 26 };
+  function List({ initial = "", spy }: { initial?: string; spy?: (v: string) => void }) {
+    const [v, setV] = useState(initial);
+    return <GpsListInput id="corners" value={v} points={points} onChange={(x) => { setV(x); spy?.(x); }} />;
+  }
+
+  it("starts with corners A–D and adds more", () => {
+    render(<List />);
+    for (const c of ["A", "B", "C", "D"]) expect(screen.getByRole("textbox", { name: `Corner ${c}` })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Corner E" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Add corner/ }));
+    expect(screen.getByRole("textbox", { name: "Corner E" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remove corner E" }));
+    expect(screen.queryByRole("textbox", { name: "Corner E" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Remove corner/ })).toBeNull(); // A–D stay
+  });
+
+  it("keeps one point per line, in corner order, and says when too few are given", () => {
+    const spy = vi.fn();
+    render(<List spy={spy} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Corner A" }), { target: { value: "-0.1, 34.7" } });
+    expect(spy).toHaveBeenLastCalledWith("-0.1, 34.7\n\n\n");
+    expect(screen.getByText(/at least 3 corners, or none/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "Corner C" }), { target: { value: "-0.3, 34.9" } });
+    expect(screen.getByText(/Corner B is empty/)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "Corner B" }), { target: { value: "-0.2, 34.8" } });
+    expect(spy).toHaveBeenLastCalledWith("-0.1, 34.7\n-0.2, 34.8\n-0.3, 34.9\n");
+    expect(screen.queryByText(/is empty|or none/i)).toBeNull();
+  });
+
+  it("shows existing corners", () => {
+    render(<List initial={"-0.1, 34.7\n-0.2, 34.8\n-0.3, 34.9\n-0.4, 35\n-0.5, 35.1"} />);
+    expect(screen.getByRole("textbox", { name: "Corner E" })).toHaveValue("-0.5, 35.1");
+  });
+});
+
+describe("classFieldsValid", () => {
+  const fields: ClassField[] = [
+    { key: "gps", label: "GPS", type: "gps" },
+    { key: "polygon", label: "Boundary corners", type: "gps_list", points: { shown: 4, min: 3, max: 26 } },
+    { key: "title_no", label: "Title", type: "text" },
+  ];
+  it.each([
+    [{}, true],
+    [{ gps: "-0.1, 34.7", polygon: "-0.1, 34.7\n-0.2, 34.8\n-0.3, 34.9\n" }, true],
+    [{ gps: "near the river" }, false],
+    [{ polygon: "-0.1, 34.7\n-0.2, 34.8" }, false],
+    [{ polygon: "-0.1, 34.7\n\n-0.3, 34.9\n-0.4, 35" }, false],
+    [{ polygon: "\n\n\n" }, true],
+  ])("%j is %s", (values, ok) => expect(classFieldsValid(fields, values as Record<string, string>)).toBe(ok));
 });
