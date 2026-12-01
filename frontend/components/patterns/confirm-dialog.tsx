@@ -48,6 +48,8 @@ export function ConfirmDialog({
                 await onConfirm(reason.trim());
                 onOpenChange(false);
                 setReason("");
+              } catch {
+                // the caller reports the failure; the dialog stays open, reason kept, to try again
               } finally {
                 setBusy(false);
               }

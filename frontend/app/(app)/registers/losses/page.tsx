@@ -13,6 +13,7 @@ import { RecordFooter } from "@/components/assets/record-footer";
 import { SubmitDraftButton } from "@/components/assets/submit-draft";
 import { expand } from "@/lib/abbreviations";
 import { formatDate } from "@/lib/format";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 export default function LossesPage() {
   const [sel, setSel] = useState<any>(null);
@@ -76,7 +77,9 @@ export default function LossesPage() {
           { label: "Notes", value: sel.notes, wide: true }, { label: "Created", value: formatDate(sel.created_at) },
         ] : []}
         footer={sel && <RecordFooter assetId={sel.asset_id} workflowInstanceId={sel.workflow_instance_id} submit={{ type: "LOS", id: sel.id, queryKey: ["losses"], draft: ["draft", "returned"].includes(sel.state), onDone: () => setSel(null) }} />}
-      />
+      >
+        {sel && <RecordAttachments ownerType="assets.loss" ownerId={sel.id} attach={["assets.loss.create"]} editable={["draft", "returned"].includes(sel.state)} hint="Police abstract, incident report, photos." />}
+      </RecordDialog>
     </>
   );
 }

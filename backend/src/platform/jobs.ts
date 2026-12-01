@@ -7,7 +7,11 @@ import { logger } from './logger.js';
  * handlers with defineJob(); the worker process starts them. Without a running worker (tests,
  * `ROLE=web`), enqueue() runs the handler in-process so features still work.
  */
-type Handler = (data: any) => Promise<void>;
+/** `last` is false while the queue will still retry a failed job, so a handler can wait before giving up. */
+export interface Attempt { last: boolean }
+type Handler = (data: any, attempt: Attempt) => Promise<void>;
+/** Without a queue there is no retry. */
+const ONLY: Attempt = { last: true };
 interface JobDef { name: string; handler: Handler; cron?: string }
 const defs = new Map<string, JobDef>();
 let boss: PgBoss | null = null;
@@ -22,10 +26,10 @@ export async function startJobs(): Promise<PgBoss> {
   await boss.start();
   for (const d of defs.values()) {
     await boss.createQueue(d.name);
-    await boss.work(d.name, async (jobs: { data: unknown }[]) => {
+    await boss.work(d.name, { includeMetadata: true }, async (jobs: { data: unknown; retryCount: number; retryLimit: number }[]) => {
       for (const j of jobs) {
         try {
-          await d.handler(j.data ?? {});
+          await d.handler(j.data ?? {}, { last: j.retryCount >= j.retryLimit });
         } catch (err) {
           logger.error({ err, job: d.name }, 'job failed');
           throw err;
@@ -50,13 +54,13 @@ export async function enqueue(name: string, data: object = {}): Promise<void> {
     return;
   }
   if (!d) throw new Error(`unknown job ${name}`);
-  setImmediate(() => void d.handler(data).catch((err) => logger.error({ err, job: name }, 'inline job failed')));
+  setImmediate(() => void d.handler(data, ONLY).catch((err) => logger.error({ err, job: name }, 'inline job failed')));
 }
 
 /** Run a job's handler now (tests, CLI). */
-export async function runJobNow(name: string, data: object = {}): Promise<void> {
+export async function runJobNow(name: string, data: object = {}, attempt: Attempt = ONLY): Promise<void> {
   const d = defs.get(name);
   if (!d) throw new Error(`unknown job ${name}`);
-  await d.handler(data);
+  await d.handler(data, attempt);
 }
 export const jobNames = (): string[] => [...defs.keys()];

@@ -10,6 +10,8 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
+  // the PDF preview of a download is shown from memory
+  "frame-src 'self' blob:",
   "connect-src 'self'",
   "frame-ancestors 'self'",
   "base-uri 'self'",

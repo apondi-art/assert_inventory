@@ -1,7 +1,39 @@
 import { registerImporter } from './registry.js';
 import { createRegistration, ASSET_CLASSES } from '../assets/assets.service.js';
+import { CLASS_FIELDS, parseGps, parseGpsList } from '../assets/class-fields.js';
 
 const ASSET_CLASS_VALUES = [...ASSET_CLASSES] as string[];
+
+/** Classes with a single GPS point, and the County Land Register's Polygon columns A–D. */
+const GPS_CLASSES = Object.keys(CLASS_FIELDS).filter((c) => CLASS_FIELDS[c].some((f) => f.key === 'gps'));
+const CORNERS = ['A', 'B', 'C', 'D'] as const;
+const cornerKey = (c: string) => `polygon_${c.toLowerCase()}`;
+const polygonField = CLASS_FIELDS.LAND.find((f) => f.key === 'polygon')!;
+const text = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
+
+/** GPS and boundary corners from a row, checked as the registration form checks them. */
+function locationOf(row: Record<string, unknown>) {
+  const classCode = String(row.class_code ?? '');
+  const gps = text(row.gps);
+  const corners = CORNERS.map((c) => text(row[cornerKey(c)]));
+  const issues: { col: string; severity: 'error'; message: string }[] = [];
+  const attrs: Record<string, unknown> = {};
+  if (gps) {
+    const p = parseGps(gps);
+    if (!GPS_CLASSES.includes(classCode)) issues.push({ col: 'GPS', severity: 'error', message: `Class ${classCode} does not record a GPS point` });
+    else if (!p) issues.push({ col: 'GPS', severity: 'error', message: 'Must be latitude, longitude in decimal degrees, e.g. -0.0917, 34.7680' });
+    else attrs.gps = p;
+  }
+  if (corners.some(Boolean)) {
+    if (classCode !== 'LAND') issues.push({ col: 'Polygon A', severity: 'error', message: 'Boundary corners are only recorded for land' });
+    else {
+      const parsed = parseGpsList(corners, polygonField);
+      if ('errors' in parsed) issues.push(...parsed.errors.map((message) => ({ col: 'Polygon A', severity: 'error' as const, message })));
+      else attrs.polygon = parsed.points;
+    }
+  }
+  return { issues, attrs };
+}
 
 /**
  * Bulk importer for the county fixed-asset register.
@@ -29,6 +61,8 @@ export function registerAssetImporters(): void {
       { key: 'nbv', label: 'NBV (KES)', aliases: ['Net book value', 'Book value', 'Written down value', 'WDV', 'Current value'], type: 'money', computed: true },
       { key: 'accumulated_dep', label: 'Accumulated dep. (KES)', aliases: ['Accumulated depreciation', 'Accum dep', 'Total depreciation'], type: 'money', computed: true },
       { key: 'notes', label: 'Notes', aliases: ['Remarks', 'Comments', 'Notes / remarks'], type: 'text' },
+      { key: 'gps', label: 'GPS', aliases: ['GPS coordinates', 'Coordinates', 'Location coordinates'], type: 'text' },
+      ...CORNERS.map((c) => ({ key: cornerKey(c), label: `Polygon ${c}`, aliases: [`Corner ${c}`, `Boundary ${c}`], type: 'text' as const })),
     ],
 
     departmentOf(row) {
@@ -54,6 +88,8 @@ export function registerAssetImporters(): void {
         if (!unit) issues.push({ col: 'Department code', severity: 'error' as const, message: `Department "${deptCode}" not found in the organisation chart` });
       }
 
+      issues.push(...locationOf(row).issues);
+
       return issues;
     },
 
@@ -75,6 +111,7 @@ export function registerAssetImporters(): void {
         model: row.model ? String(row.model) : null,
         yearOfPurchase: row.year_of_purchase ? Number(row.year_of_purchase) : null,
         notes: row.notes ? String(row.notes) : `Imported from batch ${env.batch.batchNo}`,
+        attrs: locationOf(row).attrs,
       });
 
       return reg.id as string;
@@ -98,6 +135,8 @@ export function registerAssetImporters(): void {
       ['NBV (KES)', 'No', 'Calculated by the system — will warn if different from your figure'],
       ['Accumulated dep. (KES)', 'No', 'Calculated by the system — will warn if different'],
       ['Notes', 'No', 'Any additional remarks'],
+      ['GPS', 'No', `Land, buildings and other fixed assets (${GPS_CLASSES.join(', ')}): latitude, longitude in decimal degrees, e.g. -0.0917, 34.7680`],
+      ['Polygon A–D', 'No', 'Land only: GPS reading at each corner, going round in order. At least 3 if given. Add more corners on the registration.'],
     ],
   });
 }

@@ -54,7 +54,11 @@ export function registerAssetDatasets(): void {
         key: `attr_${c.key}`,
         label: c.unit && c.type === 'number' ? `${c.label} (${c.unit})` : c.label,
         type: (c.type === 'number' ? 'number' : c.type === 'date' ? 'date' : 'text') as 'number' | 'date' | 'text',
-        sql: c.type === 'number' ? `NULLIF(a.attrs->>'${c.key}', '')::numeric` : c.type === 'date' ? `NULLIF(a.attrs->>'${c.key}', '')::date` : `a.attrs->>'${c.key}'`,
+        sql: c.type === 'number' ? `NULLIF(a.attrs->>'${c.key}', '')::numeric`
+          : c.type === 'date' ? `NULLIF(a.attrs->>'${c.key}', '')::date`
+          // A point list reads "A: lat, lng; B: lat, lng…", the same as on the document.
+          : c.type === 'gps_list' ? `CASE WHEN jsonb_typeof(a.attrs->'${c.key}') = 'array' THEN (SELECT string_agg(chr(64 + n::int) || ': ' || p, '; ' ORDER BY n) FROM jsonb_array_elements_text(a.attrs->'${c.key}') WITH ORDINALITY AS t(p, n)) ELSE a.attrs->>'${c.key}' END`
+          : `a.attrs->>'${c.key}'`,
         width: 18,
       })),
     ],
@@ -140,6 +144,7 @@ export function registerAssetDatasets(): void {
     from: `valuation.dep_run r
       LEFT JOIN core.period p ON p.id = r.period_id`,
     viewPermission: 'valuation.depreciation.review',
+    alsoViewedBy: ['valuation.depreciation.validate_post'],
     pk: 'r.id',
     columns: [
       { key: 'doc_no', label: 'Doc no.', type: 'text', sql: 'r.doc_no', width: 18 },
@@ -166,6 +171,7 @@ export function registerAssetDatasets(): void {
       LEFT JOIN core.org_unit ou ON ou.id = a.owner_unit_id
       LEFT JOIN core.period p ON p.id = dr.period_id`,
     viewPermission: 'valuation.depreciation.review',
+    alsoViewedBy: ['valuation.depreciation.validate_post'],
     pk: 'dl.id',
     searchColumns: ['asset_no', 'description', 'doc_no'],
     columns: [
@@ -195,6 +201,7 @@ export function registerAssetDatasets(): void {
     description: 'Active and historical depreciation rates by asset class',
     from: `valuation.rate r`,
     viewPermission: 'valuation.rate.create',
+    alsoViewedBy: ['valuation.rate.approve'],
     pk: 'r.id',
     searchColumns: ['class_code'],
     columns: [
@@ -485,6 +492,7 @@ export function registerAssetDatasets(): void {
       JOIN assets.asset a ON a.id = rl.asset_id
       LEFT JOIN core.org_unit ou ON ou.id = a.owner_unit_id`,
     viewPermission: 'valuation.revaluation.create',
+    alsoViewedBy: ['valuation.revaluation.validate_post'],
     pk: 'rl.id',
     searchColumns: ['asset_no', 'description', 'doc_no'],
     columns: [

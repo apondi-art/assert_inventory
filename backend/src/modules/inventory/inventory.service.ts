@@ -1,9 +1,12 @@
 import type { Db, Trx } from '../../platform/db.js';
 import type { Ctx } from '../../platform/context.js';
-import { notFound, conflict, invalidState } from '../../platform/errors.js';
+import { badRequest, notFound, conflict, invalidState, sodViolation } from '../../platform/errors.js';
 import { newId } from '../../utils/conventions.js';
 import { nextNumber } from '../core/core.service.js';
 import { ASSET_CLASSES, createDraftRegistration } from '../assets/assets.service.js';
+import {
+  captureSerials, checkFoundSerials, checkReceiptSerials, checkStockSerials, cleanSerials, foundSerials, issueSerials, missingSerials, moveSerials, receiveSerials,
+} from './serials.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -32,6 +35,8 @@ export interface VariantInput {
   capitalisationFlag?: boolean;
   capitalisationThreshold?: number | null;
   assetClassCode?: string | null;
+  /** Each unit may have a serial number, recorded on receipt and named whenever the unit leaves a store. */
+  serialTracked?: boolean;
 }
 
 export interface StoreInput {
@@ -124,6 +129,7 @@ export async function createVariant(db: Db, input: VariantInput, userId: string)
       capitalisation_flag: input.capitalisationFlag ?? false,
       capitalisation_threshold: input.capitalisationThreshold ?? null,
       asset_class_code: input.assetClassCode ?? null,
+      serial_tracked: input.serialTracked ?? false,
       created_by: userId,
       updated_by: userId,
     })
@@ -208,6 +214,8 @@ export interface GrnLineInput {
   quantity: number;
   unitCost: number;
   notes?: string | null;
+  /** For serial-tracked variants: optional, at most one per unit. */
+  serialNos?: string[];
 }
 
 export async function listGrns(db: Db, storeId?: string) {
@@ -237,6 +245,7 @@ export async function getGrn(db: Db, id: string) {
       'v.capitalisation_flag',
       'v.capitalisation_threshold',
       'v.asset_class_code',
+      'v.serial_tracked',
       'i.name as item_name',
       'i.unit_of_measure',
     )
@@ -279,6 +288,9 @@ export async function addGrnLine(db: Db, grnId: string, input: GrnLineInput) {
   const existing = await db('inventory.grn_line').where({ grn_id: grnId, variant_id: input.variantId }).first('id');
   if (existing) throw conflict('This variant is already on this GRN — edit the existing line');
 
+  const serials = cleanSerials(input.serialNos);
+  await checkReceiptSerials(db, input.variantId, input.quantity, serials);
+
   const [row] = await db('inventory.grn_line')
     .insert({
       id: newId(),
@@ -287,6 +299,7 @@ export async function addGrnLine(db: Db, grnId: string, input: GrnLineInput) {
       quantity: input.quantity,
       unit_cost: input.unitCost,
       notes: input.notes ?? null,
+      serial_nos: serials,
     })
     .returning('*');
   return row;
@@ -296,10 +309,13 @@ export async function updateGrnLine(db: Db, lineId: string, input: Partial<GrnLi
   const line = await db('inventory.grn_line as l')
     .join('inventory.grn as g', 'g.id', 'l.grn_id')
     .where('l.id', lineId)
-    .select('l.grn_id', 'g.state')
+    .select('l.grn_id', 'l.variant_id', 'l.quantity', 'l.serial_nos', 'g.state')
     .first();
   if (!line) throw notFound('GRN line');
   if (!['draft', 'returned'].includes(line.state)) throw invalidState('GRN is not in draft state');
+
+  const serials = input.serialNos !== undefined ? cleanSerials(input.serialNos) : (line.serial_nos as string[]);
+  await checkReceiptSerials(db, line.variant_id, input.quantity ?? Number(line.quantity), serials);
 
   const [row] = await db('inventory.grn_line')
     .where({ id: lineId })
@@ -307,6 +323,7 @@ export async function updateGrnLine(db: Db, lineId: string, input: Partial<GrnLi
       ...(input.quantity !== undefined && { quantity: input.quantity }),
       ...(input.unitCost !== undefined && { unit_cost: input.unitCost }),
       ...(input.notes !== undefined && { notes: input.notes }),
+      ...(input.serialNos !== undefined && { serial_nos: serials }),
     })
     .returning('*');
   return row;
@@ -341,6 +358,7 @@ export async function postGrn(trx: Trx, grnId: string, ctx: Ctx): Promise<void> 
     .where('l.grn_id', grnId);
 
   if (lines.length === 0) throw invalidState('GRN has no lines — add items before submitting');
+  for (const line of lines) await checkReceiptSerials(trx, line.variant_id, Number(line.quantity), line.serial_nos);
 
   // determine number series scope: store dept code + financial year
   const store = await trx('inventory.store').where({ id: grn.store_id }).first();
@@ -401,6 +419,8 @@ export async function postGrn(trx: Trx, grnId: string, ctx: Ctx): Promise<void> 
       created_by: ctx.user.id,
     });
 
+    const unitIds = await receiveSerials(trx, { variantId: line.variant_id, storeId: grn.store_id, grnLineId: line.id, receivedOn: grn.received_on, serials: line.serial_nos });
+
     // auto-capitalise: compare the GRN line unit_cost (what was actually paid),
     // not newCost (MAC), against the threshold — MAC is a blended average and
     // must not drive the capitalisation decision or the asset acquisition cost.
@@ -419,8 +439,10 @@ export async function postGrn(trx: Trx, grnId: string, ctx: Ctx): Promise<void> 
           cost: String(line.unit_cost), // numeric string from pg; no float round-trip
           ownerUnitId,
           acquisitionDate: grn.received_on,
+          serialNo: line.serial_nos[i] ?? null,
           source: { module: 'inventory', doc: 'GRN', grn_id: grnId, grn_line_id: line.id, unit_index: i + 1, of: unitQty },
         });
+        if (unitIds[i] && assetReg?.id) await trx('inventory.serial_unit').where({ id: unitIds[i] }).update({ asset_reg_id: assetReg.id });
         // Link the first registration back to the GRN line for quick navigation
         if (i === 0 && assetReg?.id) {
           await trx('inventory.grn_line').where({ id: line.id }).update({ asset_reg_id: assetReg.id });
@@ -477,6 +499,7 @@ export async function getRequisition(db: Db, id: string) {
       'l.*',
       'v.code as variant_code',
       'v.name as variant_name',
+      'v.serial_tracked',
       'i.name as item_name',
       'i.unit_of_measure',
       db.raw('(l.qty_requested - l.qty_issued) as qty_balance'),
@@ -574,6 +597,10 @@ export interface IssueLineInput {
   requisitionLineId: string;
   variantId: string;
   qtyIssued: number;
+  /** For serial-tracked variants: the recorded units handed over (see checkStockSerials). */
+  serialNos?: string[];
+  /** Serials of units handed over that had none on record (#57). */
+  capturedSerialNos?: string[];
 }
 
 export async function getIssue(db: Db, issueId: string) {
@@ -589,7 +616,7 @@ export async function getIssue(db: Db, issueId: string) {
     .join('inventory.requisition_line as rl', 'rl.id', 'il.requisition_line_id')
     .join('inventory.item_variant as v', 'v.id', 'il.variant_id')
     .join('inventory.item as i', 'i.id', 'v.item_id')
-    .select('il.*', 'v.name as variant_name', 'v.code as variant_code', 'i.name as item_name', 'i.unit_of_measure', 'rl.qty_requested', 'rl.qty_issued as req_qty_issued')
+    .select('il.*', 'v.name as variant_name', 'v.code as variant_code', 'v.serial_tracked', 'i.name as item_name', 'i.unit_of_measure', 'rl.qty_requested', 'rl.qty_issued as req_qty_issued')
     .where('il.issue_id', issueId);
 
   return { ...issue, lines };
@@ -619,6 +646,12 @@ export async function createIssue(db: Db, reqId: string, lines: IssueLineInput[]
     if (l.qtyIssued > available) {
       throw conflict(`Insufficient stock: ${available} available, ${l.qtyIssued} requested`);
     }
+    if (reqLine.variant_id !== l.variantId) throw conflict('The variant does not match the requisition line');
+    // One list for repeats, so a serial can't be both chosen and typed.
+    cleanSerials([...(l.serialNos ?? []), ...(l.capturedSerialNos ?? [])]);
+    l.serialNos = cleanSerials(l.serialNos);
+    l.capturedSerialNos = cleanSerials(l.capturedSerialNos);
+    await checkStockSerials(db, l.variantId, req.store_id, l.qtyIssued, l.serialNos, { captured: l.capturedSerialNos });
   }
 
   // create the issue in a transaction
@@ -643,6 +676,8 @@ export async function createIssue(db: Db, reqId: string, lines: IssueLineInput[]
         variant_id: l.variantId,
         qty_issued: l.qtyIssued,
         unit_cost: 0, // filled in on posting
+        serial_nos: l.serialNos ?? [],
+        captured_serial_nos: l.capturedSerialNos ?? [],
       });
     }
 
@@ -683,6 +718,8 @@ export async function postIssue(trx: Trx, issueId: string, ctx: Ctx): Promise<vo
     const newQty = currentQty - qtyIssued;
 
     if (newQty < 0) throw invalidState(`Insufficient stock for variant ${line.variant_id}: ${currentQty} available, ${qtyIssued} to issue`);
+    // Stock may have moved since the issue was drafted: the named units must still be enough.
+    await checkStockSerials(trx, line.variant_id, issue.store_id, qtyIssued, line.serial_nos, { captured: line.captured_serial_nos });
 
     // update stock balance (cost stays the same — MAC doesn't change on outflows)
     await trx('inventory.stock_balance')
@@ -708,6 +745,8 @@ export async function postIssue(trx: Trx, issueId: string, ctx: Ctx): Promise<vo
 
     // update issue_line with the MAC cost used
     await trx('inventory.issue_line').where({ id: line.id }).update({ unit_cost: currentCost });
+    await issueSerials(trx, { variantId: line.variant_id, storeId: issue.store_id, issueLineId: line.id, issuedOn: issue.issued_on, serials: line.serial_nos });
+    await captureSerials(trx, { variantId: line.variant_id, fromStoreId: issue.store_id, issueLineId: line.id, issuedOn: issue.issued_on, serials: line.captured_serial_nos });
 
     // update requisition_line.qty_issued
     await trx('inventory.requisition_line')
@@ -744,6 +783,10 @@ export interface StoreTransferInput {
 export interface StoreTransferLineInput {
   variantId: string;
   quantity: number;
+  /** For serial-tracked variants: the recorded units that move (see checkStockSerials). */
+  serialNos?: string[];
+  /** Serials of units that move with none on record (#57); they arrive recorded. */
+  capturedSerialNos?: string[];
 }
 
 export async function listStoreTransfers(db: Db, storeId?: string) {
@@ -768,7 +811,7 @@ export async function getStoreTransfer(db: Db, id: string) {
   const lines = await db('inventory.store_transfer_line as l')
     .join('inventory.item_variant as v', 'v.id', 'l.variant_id')
     .join('inventory.item as i', 'i.id', 'v.item_id')
-    .select('l.*', 'v.code as variant_code', 'v.name as variant_name', 'i.name as item_name', 'i.unit_of_measure')
+    .select('l.*', 'v.code as variant_code', 'v.name as variant_name', 'v.serial_tracked', 'i.name as item_name', 'i.unit_of_measure')
     .where('l.transfer_id', id)
     .orderBy('i.name');
 
@@ -811,8 +854,13 @@ export async function addStoreTransferLine(db: Db, transferId: string, input: St
   const existing = await db('inventory.store_transfer_line').where({ transfer_id: transferId, variant_id: input.variantId }).first('id');
   if (existing) throw conflict('This variant is already on this transfer');
 
+  cleanSerials([...(input.serialNos ?? []), ...(input.capturedSerialNos ?? [])]);
+  const serials = cleanSerials(input.serialNos);
+  const captured = cleanSerials(input.capturedSerialNos);
+  await checkStockSerials(db, input.variantId, transfer.from_store_id, input.quantity, serials, { captured });
+
   const [row] = await db('inventory.store_transfer_line')
-    .insert({ id: newId(), transfer_id: transferId, variant_id: input.variantId, quantity: input.quantity })
+    .insert({ id: newId(), transfer_id: transferId, variant_id: input.variantId, quantity: input.quantity, serial_nos: serials, captured_serial_nos: captured })
     .returning('*');
   return row;
 }
@@ -830,6 +878,11 @@ export async function postStoreTransfer(trx: Trx, transferId: string, ctx: Ctx):
   const transfer = await trx('inventory.store_transfer').where({ id: transferId }).first();
   if (!transfer) throw notFound('Store transfer');
   if (transfer.state !== 'draft') throw invalidState('Transfer is not in draft state');
+  // Segregation of duties: whoever raised the transfer cannot also post it.
+  // created_by is nullable at the column level, so fail closed when it is
+  // missing: without a known raiser the check cannot be satisfied.
+  if (!transfer.created_by) throw sodViolation('This transfer has no recorded creator, so it cannot be posted');
+  if (transfer.created_by === ctx.user.id) throw sodViolation('You raised this transfer, so another storekeeper must post it');
 
   const lines = await trx('inventory.store_transfer_line').where({ transfer_id: transferId });
   if (lines.length === 0) throw invalidState('Transfer has no lines');
@@ -840,6 +893,7 @@ export async function postStoreTransfer(trx: Trx, transferId: string, ctx: Ctx):
     if (!bal || Number(bal.quantity) < Number(line.quantity)) {
       throw conflict(`Insufficient stock in source store for variant ${line.variant_id}: ${bal?.quantity ?? 0} available, ${line.quantity} to transfer`);
     }
+    await checkStockSerials(trx, line.variant_id, transfer.from_store_id, Number(line.quantity), line.serial_nos, { captured: line.captured_serial_nos });
   }
 
   const fromStore = await trx('inventory.store').where({ id: transfer.from_store_id }).first();
@@ -897,6 +951,8 @@ export async function postStoreTransfer(trx: Trx, transferId: string, ctx: Ctx):
 
     // update line with the cost used
     await trx('inventory.store_transfer_line').where({ id: line.id }).update({ unit_cost: mac });
+    await moveSerials(trx, { variantId: line.variant_id, fromStoreId: transfer.from_store_id, toStoreId: transfer.to_store_id, serials: line.serial_nos });
+    await captureSerials(trx, { variantId: line.variant_id, toStoreId: transfer.to_store_id, transferLineId: line.id, serials: line.captured_serial_nos });
   }
 
   await trx('inventory.store_transfer')
@@ -932,7 +988,7 @@ export async function getStocktake(db: Db, id: string) {
   const lines = await db('inventory.stocktake_line as l')
     .join('inventory.item_variant as v', 'v.id', 'l.variant_id')
     .join('inventory.item as i', 'i.id', 'v.item_id')
-    .select('l.*', 'v.code as variant_code', 'v.name as variant_name', 'i.name as item_name', 'i.unit_of_measure')
+    .select('l.*', 'v.code as variant_code', 'v.name as variant_name', 'v.serial_tracked', 'i.name as item_name', 'i.unit_of_measure')
     .where('l.stocktake_id', id)
     .orderBy('i.name');
 
@@ -974,16 +1030,35 @@ export async function createStocktake(db: Db, input: StocktakeInput, userId: str
   });
 }
 
-export async function updateStocktakeLine(db: Db, lineId: string, countedQty: number, notes?: string | null) {
+/**
+ * Serials on a stock-take line of a serial-tracked variant. A shortfall names the units
+ * not found (enough of them that the register still fits the counted quantity); a
+ * surplus may name the units found. No variance, no serials.
+ */
+export async function checkStocktakeSerials(
+  db: Db, storeId: string, line: { variant_id: string; system_qty: unknown; counted_qty: unknown }, serials: string[], opts: { partial?: boolean } = {},
+) {
+  const variance = Number(line.counted_qty) - Number(line.system_qty);
+  if (variance === 0 && serials.length) throw badRequest('Serial numbers are only recorded for a line whose count differs');
+  if (variance < 0) return checkStockSerials(db, line.variant_id, storeId, -variance, serials, opts);
+  return checkFoundSerials(db, line.variant_id, variance, serials);
+}
+
+export async function updateStocktakeLine(db: Db, lineId: string, countedQty: number, notes?: string | null, serialNos?: string[]) {
   const line = await db('inventory.stocktake_line as l')
     .join('inventory.stocktake as st', 'st.id', 'l.stocktake_id')
-    .where('l.id', lineId).select('l.stocktake_id', 'st.state').first();
+    .where('l.id', lineId).select('l.stocktake_id', 'l.variant_id', 'l.system_qty', 'l.serial_nos', 'st.store_id', 'st.state').first();
   if (!line) throw notFound('Stock-take line');
   if (!['draft', 'returned'].includes(line.state)) throw invalidState('Stock-take is not in draft state');
 
+  // A new count changes what the serials mean (missing or found), so they are cleared unless sent again.
+  const serials = serialNos !== undefined ? cleanSerials(serialNos) : [];
+  // While drafting, a shortfall may name fewer units than it needs; submitting checks the full rule.
+  await checkStocktakeSerials(db, line.store_id, { ...line, counted_qty: countedQty }, serials, { partial: true });
+
   const [row] = await db('inventory.stocktake_line')
     .where({ id: lineId })
-    .update({ counted_qty: countedQty, notes: notes ?? null })
+    .update({ counted_qty: countedQty, notes: notes ?? null, serial_nos: serials })
     .returning('*');
   return row;
 }
@@ -993,7 +1068,11 @@ export async function postStocktake(trx: Trx, stocktakeId: string, ctx: Ctx): Pr
   const st = await trx('inventory.stocktake').where({ id: stocktakeId }).first();
   if (!st) throw notFound('Stock-take');
 
-  const lines = await trx('inventory.stocktake_line').where({ stocktake_id: stocktakeId });
+  const lines = await trx('inventory.stocktake_line as l')
+    .join('inventory.item_variant as v', 'v.id', 'l.variant_id')
+    .join('inventory.item as i', 'i.id', 'v.item_id')
+    .where({ 'l.stocktake_id': stocktakeId })
+    .select('l.*', 'i.name as item_name', 'v.name as variant_name');
 
   const store = await trx('inventory.store').where({ id: st.store_id }).first();
   const deptCode = store?.department_id
@@ -1006,18 +1085,49 @@ export async function postStocktake(trx: Trx, stocktakeId: string, ctx: Ctx): Pr
   const fyCode = fy?.code ?? new Date(st.count_date).getFullYear().toString();
   const docNo = await nextNumber(trx, 'STK', { DEPT: deptCode, FY: fyCode });
 
+  // Stock can move between the count and posting (a delivery, an issue). The count found
+  // `variance` more or fewer units than the books showed then, so that variance is applied to
+  // the balance as it is now, rather than overwriting it with the counted quantity.
+  // Check every line before any balance moves: a shortfall's named units are measured against the store as it is.
+  const balances = new Map<string, { quantity: number; unit_cost: number } | undefined>();
+  for (const line of lines) {
+    const variance = Number(line.counted_qty) - Number(line.system_qty);
+    if (variance === 0) continue;
+    const bal = await trx('inventory.stock_balance')
+      .where({ variant_id: line.variant_id, store_id: st.store_id })
+      .forUpdate()
+      .first();
+    const current = Number(bal?.quantity ?? 0);
+    if (current + variance < 0) {
+      throw invalidState(
+        `${line.item_name} (${line.variant_name}): the count is ${-variance} short, but only ${current} are in the store now ` +
+        `(stock was issued or moved after the count). Recall the stock-take and count again.`,
+      );
+    }
+    balances.set(line.id, bal && { quantity: current, unit_cost: Number(bal.unit_cost) });
+    await checkStocktakeSerials(trx, st.store_id, line, line.serial_nos);
+  }
+
   for (const line of lines) {
     const variance = Number(line.counted_qty) - Number(line.system_qty);
     if (variance === 0) continue; // no adjustment needed
 
-    const mac = Number(line.unit_cost);
-    const newQty = Number(line.counted_qty);
+    const serialArgs = { variantId: line.variant_id, storeId: st.store_id, stocktakeId, countDate: st.count_date, serials: line.serial_nos };
+    if (variance < 0) await missingSerials(trx, serialArgs);
+    else await foundSerials(trx, serialArgs);
+
+    const bal = balances.get(line.id);
+    const mac = bal ? bal.unit_cost : Number(line.unit_cost);
+    const newQty = (bal?.quantity ?? 0) + variance;
     const newValue = Math.round(newQty * mac * 100) / 100;
 
-    // update stock balance to counted quantity
-    await trx('inventory.stock_balance')
-      .where({ variant_id: line.variant_id, store_id: st.store_id })
-      .update({ quantity: newQty, updated_at: trx.fn.now() });
+    if (bal) {
+      await trx('inventory.stock_balance')
+        .where({ variant_id: line.variant_id, store_id: st.store_id })
+        .update({ quantity: newQty, updated_at: trx.fn.now() });
+    } else {
+      await trx('inventory.stock_balance').insert({ id: newId(), variant_id: line.variant_id, store_id: st.store_id, quantity: newQty, unit_cost: mac });
+    }
 
     // stock ledger entry for the adjustment
     await trx('inventory.stock_ledger').insert({

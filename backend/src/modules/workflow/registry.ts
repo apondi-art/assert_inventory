@@ -44,6 +44,8 @@ export interface DocumentHandler {
   module: string;
   /** e.g. 'assets.registration' → step permissions assets.registration.approve / .validate_post */
   permissionPrefix: string;
+  /** The module tells the initiator itself when the request completes, so the engine's "posted" message is not sent. */
+  announcesCompletion?: boolean;
   /** Load the document in the caller's transaction. Throw if it is not in a submittable state. */
   load(trx: Trx, id: string): Promise<DocumentSnapshot>;
   /** Readable summary for the approval screen; also supplies the real document number once posted. */

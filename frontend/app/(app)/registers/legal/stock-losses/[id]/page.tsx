@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+import { SerialChips } from "@/components/inventory/serials";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 interface StockLossDetail {
   id: string;
@@ -24,6 +26,7 @@ interface StockLossDetail {
   police_ref?: string;
   owner_unit_id?: string;
   notes?: string;
+  serial_nos?: string[];
   store_name?: string;
   item_name?: string;
   variant_name?: string;
@@ -128,6 +131,7 @@ export default function StockLossDetailPage({ params }: { params: Promise<{ id: 
         {loss.police_ref && <div><div className="text-xs text-muted-foreground">Police ref</div><div>{loss.police_ref}</div></div>}
         {loss.owner_unit_name && <div><div className="text-xs text-muted-foreground">Department</div><div>{loss.owner_unit_name}</div></div>}
         {loss.notes && <div className="col-span-2 sm:col-span-4"><div className="text-xs text-muted-foreground">Notes</div><div>{loss.notes}</div></div>}
+        {(loss.serial_nos?.length ?? 0) > 0 && <div className="col-span-2 sm:col-span-4"><div className="text-xs text-muted-foreground">Serial numbers written off</div><SerialChips serials={loss.serial_nos} /></div>}
       </div>
 
       {/* Approve confirmation dialog */}
@@ -178,6 +182,7 @@ export default function StockLossDetailPage({ params }: { params: Promise<{ id: 
           Are you sure you want to reject this stock loss? The stock balance will not be affected.
         </p>
       </FormDialog>
+      <RecordAttachments ownerType="legal.stock_loss" ownerId={id} attach={["registers.legal.create"]} hint="Board of survey report, police abstract, photos." className="mt-6 rounded-xl border bg-card p-5" />
     </>
   );
 }

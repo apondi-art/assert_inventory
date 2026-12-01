@@ -14,6 +14,7 @@ import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
 import { useCodes } from "@/lib/hooks";
+import { SerialRegister } from "@/components/inventory/serials";
 
 interface Variant {
   id: string;
@@ -26,6 +27,7 @@ interface Variant {
   capitalisation_flag: boolean;
   capitalisation_threshold?: string;
   asset_class_code?: string;
+  serial_tracked: boolean;
   active: boolean;
 }
 
@@ -49,7 +51,7 @@ export default function ItemDetailPage({ params }: { params: Promise<{ id: strin
   const [openVariant, setOpenVariant] = useState(false);
   const [form, setForm] = useState({
     code: "", name: "", make: "", model: "", specification: "",
-    reorderLevel: "0", capitalisationFlag: false, capitalisationThreshold: "", assetClassCode: "",
+    reorderLevel: "0", capitalisationFlag: false, capitalisationThreshold: "", assetClassCode: "", serialTracked: false,
   });
 
   const q = useQuery<ItemDetail>({
@@ -80,7 +82,7 @@ export default function ItemDetailPage({ params }: { params: Promise<{ id: strin
         description={`${item.code} · ${item.category_name} · ${item.unit_of_measure}`}
         actions={
           canCreate && (
-            <Button onClick={() => { setForm({ code: "", name: "", make: "", model: "", specification: "", reorderLevel: "0", capitalisationFlag: false, capitalisationThreshold: "", assetClassCode: "" }); setOpenVariant(true); }}>
+            <Button onClick={() => { setForm({ code: "", name: "", make: "", model: "", specification: "", reorderLevel: "0", capitalisationFlag: false, capitalisationThreshold: "", assetClassCode: "", serialTracked: false }); setOpenVariant(true); }}>
               <Plus className="size-4" /> Add variant
             </Button>
           )
@@ -145,6 +147,13 @@ export default function ItemDetailPage({ params }: { params: Promise<{ id: strin
               ),
           },
           {
+            key: "serial_tracked",
+            label: "Serial nos.",
+            render: (r) => r.serial_tracked
+              ? <span className="inline-flex items-center rounded-full bg-info-soft px-2 py-0.5 text-xs font-medium text-info-soft-foreground">Tracked</span>
+              : <span className="text-muted-foreground text-xs">No</span>,
+          },
+          {
             key: "asset_class_code",
             label: "Asset class",
             render: (r) => r.asset_class_code
@@ -154,6 +163,10 @@ export default function ItemDetailPage({ params }: { params: Promise<{ id: strin
         ]}
         empty="No variants yet. Click 'Add variant' to define the specific makes and models for this item."
       />
+
+      {item.variants.filter((v) => v.serial_tracked).map((v) => (
+        <SerialRegister key={v.id} variantId={v.id} title={v.name} />
+      ))}
 
       {/* Add Variant dialog */}
       <FormDialog
@@ -174,6 +187,7 @@ export default function ItemDetailPage({ params }: { params: Promise<{ id: strin
             capitalisationFlag: form.capitalisationFlag,
             capitalisationThreshold: form.capitalisationFlag && form.capitalisationThreshold ? Number(form.capitalisationThreshold) : null,
             assetClassCode: form.capitalisationFlag && form.assetClassCode ? form.assetClassCode : null,
+            serialTracked: form.serialTracked,
           });
           toast.success(`Variant "${form.name}" added.`);
           qc.invalidateQueries({ queryKey: ["inventory-item", id] });
@@ -235,6 +249,24 @@ export default function ItemDetailPage({ params }: { params: Promise<{ id: strin
               placeholder="e.g. Blue ink, ballpoint"
             />
           </Field>
+        </div>
+
+        {/* Serial numbers */}
+        <div className="rounded-lg border bg-muted/40 p-4">
+          <label className="flex cursor-pointer items-center gap-3">
+            <input
+              type="checkbox"
+              checked={form.serialTracked}
+              onChange={(e) => setForm({ ...form, serialTracked: e.target.checked })}
+              className="size-4 rounded"
+            />
+            <div>
+              <div className="font-medium text-sm">Track serial numbers</div>
+              <div className="text-xs text-muted-foreground">
+                Each unit has its own serial number (laptops, phones, meters…). It is recorded on the GRN, and issues and transfers name the units that move. Quantities are whole units.
+              </div>
+            </div>
+          </label>
         </div>
 
         {/* Capitalisation toggle */}

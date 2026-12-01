@@ -99,9 +99,9 @@ export const NAV: NavEntry[] = [
   { label: "Finance", icon: Banknote, items: FINANCE_TABS },
   {
     label: "Reports", icon: Table2, items: [
-      { label: "Reports", href: "/reports", icon: Table2, perm: ["reporting.report.view"], also: ["/exports"], except: ["/reports/treasury-pack"] },
-      { label: "Treasury return", href: "/reports/treasury-pack", icon: Archive, perm: ["reporting.treasury.create"] },
-      { label: "Exports", href: "/exports", icon: FileDown, perm: ["reporting.report.view"] },
+      { label: "Reports", href: "/reports", icon: Table2, perm: ["reporting.report.view"], except: ["/reports/treasury-pack"] },
+      { label: "Treasury return", href: "/reports/treasury-pack", icon: Archive, perm: ["reporting.treasury.create", "reporting.treasury.export"] },
+      { label: "My downloads", href: "/exports", icon: FileDown, perm: ["reporting.report.view"] },
     ],
   },
   {
@@ -115,6 +115,7 @@ export const NAV: NavEntry[] = [
       { section: "System setup", label: "Financial periods", href: "/admin/periods", icon: CalendarClock, perm: ["core.period.view"] },
       { section: "System setup", label: "Number series", href: "/admin/number-series", icon: Hash, perm: ["core.series.view"] },
       { section: "System setup", label: "Workflows", href: "/admin/workflow", icon: GitBranch, perm: ["workflow.route.view"] },
+      { section: "System setup", label: "Download rules", href: "/admin/download-rules", icon: ShieldCheck, perm: ["reporting.download_rule.configure"] },
       { section: "System setup", label: "Treasury templates", href: "/admin/treasury", icon: FileSpreadsheet, perm: ["reporting.treasury.create"] },
       { section: "System setup", label: "Notification texts", href: "/admin/notifications", icon: Bell, perm: ["notifications.template.view"] },
       { section: "Oversight", label: "Imports", href: "/admin/imports", icon: Upload, perm: ["imports.batch.view", "imports.batch.create"] },

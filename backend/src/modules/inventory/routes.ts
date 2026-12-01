@@ -3,6 +3,7 @@ import { api } from '../../platform/http.js';
 import { db } from '../../platform/db.js';
 import { idParam } from '../../platform/schemas.js';
 import * as svc from './inventory.service.js';
+import { listSerials, MAX_SERIALS_PER_LINE, SERIAL_PAGE_MAX } from './serials.js';
 import { registerDataset } from '../reporting/datasets.js';
 import { scopeFor } from '../iam/permissions.js';
 import { audit } from '../audit/audit.service.js';
@@ -17,6 +18,8 @@ async function audited<T extends { id?: string }>(ctx: Ctx, objectType: string, 
     return out;
   });
 }
+
+const serialNos = z.array(z.string().trim().max(100)).max(MAX_SERIALS_PER_LINE);
 
 const a = api('/inventory');
 export const inventoryRouter = a.router;
@@ -92,6 +95,7 @@ a.post('/items/:id/variants', {
     capitalisationFlag: z.boolean().optional(),
     capitalisationThreshold: z.number().positive().optional().nullable(),
     assetClassCode: z.string().optional().nullable(),
+    serialTracked: z.boolean().optional(),
   }),
   handler: ({ ctx, params, body }) =>
     audited(ctx, 'item_variant', body, (trx) => svc.createVariant(trx, { ...body, itemId: params.id }, ctx.user.id)),
@@ -117,6 +121,22 @@ a.post('/stores', {
     keeperId: z.string().uuid().optional().nullable(),
   }),
   handler: ({ ctx, body }) => audited(ctx, 'store', body, (trx) => svc.createStore(trx, body, ctx.user.id)),
+});
+
+// ── Serial numbers ──────────────────────────────────────────────────────────
+
+a.get('/serials', {
+  summary: 'Serial-numbered units: where each one is and which documents received and issued it',
+  permission: 'inventory.item.view',
+  query: z.object({
+    variantId: z.string().uuid().optional(),
+    storeId: z.string().uuid().optional(),
+    status: z.enum(['in_stock', 'issued', 'missing', 'written_off']).optional(),
+    q: z.string().trim().max(100).optional(),
+    limit: z.coerce.number().int().min(1).max(SERIAL_PAGE_MAX).optional(),
+    offset: z.coerce.number().int().min(0).optional(),
+  }),
+  handler: ({ query }) => listSerials(db, query),
 });
 
 // ── Stock balances ──────────────────────────────────────────────────────────
@@ -168,6 +188,7 @@ a.post('/grns/:id/lines', {
     quantity: z.number().positive(),
     unitCost: z.number().min(0),
     notes: z.string().trim().optional().nullable(),
+    serialNos: serialNos.optional(),
   }),
   handler: ({ params, body }) => svc.addGrnLine(db, params.id, body),
 });
@@ -180,6 +201,7 @@ a.patch('/grns/:id/lines/:lineId', {
     quantity: z.number().positive().optional(),
     unitCost: z.number().min(0).optional(),
     notes: z.string().trim().optional().nullable(),
+    serialNos: serialNos.optional(),
   }),
   handler: ({ params, body }) => svc.updateGrnLine(db, params.lineId, body),
 });
@@ -257,6 +279,8 @@ a.post('/requisitions/:id/issues', {
       requisitionLineId: z.string().uuid(),
       variantId: z.string().uuid(),
       qtyIssued: z.number().positive(),
+      serialNos: serialNos.optional(),
+      capturedSerialNos: serialNos.optional(),
     })).min(1),
     notes: z.string().trim().optional().nullable(),
   }),
@@ -303,6 +327,8 @@ a.post('/transfers/:id/lines', {
   body: z.object({
     variantId: z.string().uuid(),
     quantity: z.number().positive(),
+    serialNos: serialNos.optional(),
+    capturedSerialNos: serialNos.optional(),
   }),
   handler: ({ params, body }) => svc.addStoreTransferLine(db, params.id, body),
 });
@@ -355,8 +381,10 @@ a.patch('/stocktakes/:id/lines/:lineId', {
   body: z.object({
     countedQty: z.number().min(0),
     notes: z.string().trim().optional().nullable(),
+    /** Serial-tracked items: the units missing (shortfall) or found (surplus). */
+    serialNos: serialNos.optional(),
   }),
-  handler: ({ params, body }) => svc.updateStocktakeLine(db, params.lineId, body.countedQty, body.notes),
+  handler: ({ params, body }) => svc.updateStocktakeLine(db, params.lineId, body.countedQty, body.notes, body.serialNos),
 });
 
 // ── Datasets (powers the list pages and exports) ───────────────────────────

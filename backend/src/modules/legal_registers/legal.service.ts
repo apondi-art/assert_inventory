@@ -5,6 +5,7 @@ import { newId } from '../../utils/conventions.js';
 import { scopeFor } from '../iam/permissions.js';
 import { audit } from '../audit/audit.service.js';
 import { scopeLeases, checkLeaseAccess } from '../assets/assets.service.js';
+import { checkStockSerials, cleanSerials, writeOffSerials } from '../inventory/serials.js';
 
 // ── Dept-scope helpers (registers.legal.view is a dept-scoped permission) ──
 
@@ -171,6 +172,8 @@ export interface StockLossInput {
   policeRef?: string | null;
   ownerUnitId?: string | null;
   notes?: string | null;
+  /** Serial-tracked items: the recorded units written off (see checkStockSerials). */
+  serialNos?: string[];
 }
 
 // ── Leases ─────────────────────────────────────────────────────────────────
@@ -523,6 +526,8 @@ export async function createStockLoss(db: Db, input: StockLossInput, userId: str
   // Caller may supply an explicit unit cost (e.g. from an import sheet); fall back to stock balance cost.
   const unitCost = input.unitCost != null ? input.unitCost : Number(bal.unit_cost);
   const lossValue = Math.round(input.quantity * unitCost * 100) / 100;
+  const serials = cleanSerials(input.serialNos);
+  await checkStockSerials(db, input.variantId, input.storeId, input.quantity, serials);
 
   const id = newId();
   await db('legal.stock_loss').insert({
@@ -537,6 +542,7 @@ export async function createStockLoss(db: Db, input: StockLossInput, userId: str
     police_ref: input.policeRef ?? null,
     owner_unit_id: input.ownerUnitId ?? null,
     notes: input.notes ?? null,
+    serial_nos: serials,
     created_by: userId,
     updated_by: userId,
   });
@@ -560,6 +566,10 @@ export async function approveStockLoss(db: Db, id: string, userId: string): Prom
     if (!bal || Number(bal.quantity) < qty) {
       throw invalidState(`Insufficient stock: ${bal?.quantity ?? 0} available, ${qty} to write off`);
     }
+
+    // Stock may have moved since the loss was recorded: the named units must still be enough.
+    await checkStockSerials(trx, loss.variant_id, loss.store_id, qty, loss.serial_nos);
+    await writeOffSerials(trx, { variantId: loss.variant_id, storeId: loss.store_id, stockLossId: id, lossDate: loss.loss_date, serials: loss.serial_nos });
 
     const newQty = Number(bal.quantity) - qty;
     const newValue = Math.round(newQty * unitCost * 100) / 100;

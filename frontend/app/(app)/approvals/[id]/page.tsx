@@ -16,6 +16,8 @@ import { api, errorMessage } from "@/lib/api";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import type { WorkflowInstance } from "@/lib/types";
 import { useAuth } from "@/components/providers/providers";
+import { doneWord, stateLabel } from "@/lib/workflow-words";
+import { AttachmentsPanel } from "@/components/patterns/attachments";
 
 export default function ApprovalDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -31,9 +33,11 @@ export default function ApprovalDetailPage() {
     mutationFn: (b: { action: string; comment?: string }) => api.post<WorkflowInstance>(`/workflow/instances/${id}/act`, { ...b, stepId: open?.id }, { idempotent: true }),
     onSuccess: (r, v) => {
       qc.setQueryData(["instance", id], r);
+      // an action's answer leaves out the document summary and type name, so read them again
+      qc.invalidateQueries({ queryKey: ["instance", id] });
       qc.invalidateQueries({ queryKey: ["inbox"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
-      toast.success(v.action === "approve" ? (r.state === "posted" ? "Approved and posted" : "Approved") : v.action === "return" ? "Returned to the initiator" : v.action === "reject" ? "Rejected" : "Sent");
+      toast.success(v.action === "approve" ? (r.state === "posted" ? `Approved and ${(doneWord(r.documentType) ?? "posted").toLowerCase()}` : "Approved") : v.action === "return" ? "Returned to the initiator" : v.action === "reject" ? "Rejected" : "Sent");
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -46,7 +50,7 @@ export default function ApprovalDetailPage() {
       <PageHeader
         title={i.documentNo ?? i.title ?? "Approval"}
         description={<>{i.title} · {i.documentTypeName ?? i.documentType} · started by {i.initiatorName} on {formatDateTime(i.startedAt)}</>}
-        actions={<StatusBadge status={i.state} />}
+        actions={<StatusBadge status={i.state} label={stateLabel(i.documentType, i.state)} />}
       />
       {i.postError && (
         <div role="alert" className="mb-4 flex gap-2 rounded-lg border border-destructive/30 bg-danger-soft px-3 py-2.5 text-sm text-danger-soft-foreground">
@@ -76,6 +80,10 @@ export default function ApprovalDetailPage() {
             )}
           </section>
         )}
+        {i.attachmentOwnerType && (
+          <AttachmentsPanel ownerType={i.attachmentOwnerType} ownerId={i.documentId} canAttach={false}
+            hint="Documents attached by the person who raised it." className="rounded-xl border bg-card p-5 lg:col-span-2" />
+        )}
         <section className="rounded-xl border bg-card p-5" aria-labelledby="chain">
           <h2 id="chain" className="mb-4 text-sm font-medium">Approval route · {i.routeName} (v{i.routeVersion})</h2>
           <ApprovalSteps steps={i.steps} />
@@ -83,7 +91,7 @@ export default function ApprovalDetailPage() {
         </section>
         <section className="rounded-xl border bg-card p-5" aria-labelledby="hist">
           <h2 id="hist" className="mb-4 text-sm font-medium">History</h2>
-          <ApprovalHistory timeline={i.timeline} />
+          <ApprovalHistory timeline={i.timeline} doneWord={doneWord(i.documentType)} />
         </section>
       </div>
 

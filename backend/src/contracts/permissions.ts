@@ -72,6 +72,7 @@ export const GRANTS: Record<string, R[]> = {
   'reporting.dataset.export_pii': [HAMU, FACC, IA],
   'reporting.view.create': ALL_BUT_ICT,
   'reporting.view.publish': [HAMU, AMUO],
+  'reporting.download_rule.configure': [HAMU],
   'reporting.report.view': ALL_BUT_ICT,
   'reporting.report.create': [HAMU, AMUO, DACO, DASO, FACC],
   'reporting.treasury.create': [AMUO, FACC],

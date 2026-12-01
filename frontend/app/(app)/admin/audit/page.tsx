@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -19,7 +20,7 @@ export default function AuditPage() {
   return (
     <>
       <PageHeader title="Audit trail" description="Who did what, to which record, when and from where. Append-only and hash-chained: nobody, including administrators, can edit or delete it." actions={can("audit.event.view_all") ? <Button variant="outline" onClick={() => verify.mutate()} disabled={verify.isPending}><ShieldCheck className="size-4" /> {verify.isPending ? "Verifying…" : "Verify integrity"}</Button> : undefined} />
-      <DataList dataset="audit" />
+      <Suspense><DataList dataset="audit" /></Suspense>
     </>
   );
 }

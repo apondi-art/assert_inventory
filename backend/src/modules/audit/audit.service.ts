@@ -38,8 +38,8 @@ export function actorFrom(ctx?: Ctx, meta?: RequestMeta): AuditActor {
     userId: ctx?.user.id ?? null,
     actingForUserId: grant?.actingFor ?? null,
     roleUsed: ctx?.user.roles[0] ?? null,
-    sessionId: ctx?.sessionId ?? null,
-    ip: ctx?.ip ?? meta?.ip ?? null,
+    sessionId: ctx?.sessionId || null, // background jobs act with no session
+    ip: ctx?.ip || meta?.ip || null,
     userAgent: ctx?.userAgent ?? meta?.userAgent ?? null,
     requestId: ctx?.requestId ?? meta?.requestId ?? null,
   };
@@ -94,7 +94,7 @@ export async function recordAudit(db: Db, actor: AuditActor, input: AuditEventIn
     role_used: actor.roleUsed ?? null,
     ip: actor.ip ?? null,
     user_agent: actor.userAgent?.slice(0, 300) ?? null,
-    session_id: actor.sessionId ?? null,
+    session_id: actor.sessionId || null,
     action: input.action,
     object_type: input.objectType ?? null,
     object_id: input.objectId ?? null,

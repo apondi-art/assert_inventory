@@ -5,6 +5,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, Plus, Download } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/patterns/page-header";
+import { BackToReports } from "@/components/patterns/back-to-reports";
+import { rememberReport } from "@/lib/recent-reports";
+import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { FormDialog } from "@/components/patterns/form-dialog";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -29,7 +32,7 @@ interface PackRow {
 }
 
 export default function TreasuryPackPage() {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const qc = useQueryClient();
   const owners = useOwners();
 
@@ -42,10 +45,16 @@ export default function TreasuryPackPage() {
   });
   const [downloading, setDownloading] = useState<string | null>(null);
 
+  // whoever generates packs or submits them (downloads) may see them
+  const canSee = can("reporting.treasury.create") || can("reporting.treasury.export");
+
+  const userId = me?.user.id;
+  useEffect(() => { if (userId && canSee) rememberReport(userId, "/reports/treasury-pack"); }, [userId, canSee]);
+
   const packsQ = useQuery({
     queryKey: ["treasury-packs"],
     queryFn: () => api.get<PackRow[]>("/reporting/treasury/packs"),
-    enabled: can("reporting.treasury.create"),
+    enabled: canSee,
   });
 
   // Auto-refresh while any pack is pending or generating
@@ -71,7 +80,7 @@ export default function TreasuryPackPage() {
     }
   };
 
-  if (!can("reporting.treasury.create")) {
+  if (!canSee) {
     return <div className="p-8 text-muted-foreground">You do not have permission to access Treasury Packs.</div>;
   }
 
@@ -98,6 +107,7 @@ export default function TreasuryPackPage() {
 
   return (
     <>
+      <BackToReports />
       <PageHeader
         title="Quarterly Treasury Pack"
         description="Generate a single ZIP containing every register (Excel + PDF) for submission to the County Treasury. Each pack gets a serial number and is locked."
@@ -114,66 +124,41 @@ export default function TreasuryPackPage() {
         <EmptyState
           icon={Archive}
           title="No treasury packs yet"
-          description="Generate a quarterly pack to bundle all registers for the County Treasury."
+          description={can("reporting.treasury.create") ? "Generate a quarterly pack to bundle all registers for the County Treasury." : "Packs appear here once an AMU Officer or the Finance Accountant generates them."}
         />
       )}
 
       {packs.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50">
-              <tr>
-                <th className="px-4 py-3 text-left font-medium">Pack no.</th>
-                <th className="px-4 py-3 text-left font-medium">Period</th>
-                <th className="px-4 py-3 text-left font-medium">FY</th>
-                <th className="px-4 py-3 text-left font-medium">Scope</th>
-                <th className="px-4 py-3 text-left font-medium">Status</th>
-                <th className="px-4 py-3 text-left font-medium">Registers</th>
-                <th className="px-4 py-3 text-left font-medium">Generated</th>
-                <th className="px-4 py-3 text-right font-medium">Download</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {packs.map((pack) => (
-                <tr key={pack.id} className="hover:bg-muted/20">
-                  <td className="px-4 py-3 font-mono text-xs">{pack.pack_no}</td>
-                  <td className="px-4 py-3">{pack.period_label}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{pack.financial_year}</td>
-                  <td className="px-4 py-3 capitalize text-muted-foreground">{pack.scope}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <StatusBadge status={pack.status} />
-                      {(pack.status === "pending" || pack.status === "generating") && (
-                        <span className="size-2 rounded-full bg-blue-500 animate-pulse" aria-hidden />
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">{pack.register_count ?? "—"}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{formatDate(pack.generated_at)}</td>
-                  <td className="px-4 py-3 text-right">
-                    {pack.status === "ready" && can("reporting.treasury.export") && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={downloading === pack.id}
-                        onClick={() => handleDownload(pack.id, pack.pack_no)}
-                      >
-                        <Download className="size-3.5" />
-                        {downloading === pack.id ? "Downloading…" : "Download"}
-                      </Button>
-                    )}
-                    {pack.status === "failed" && (
-                      <span className="text-xs text-destructive">Failed</span>
-                    )}
-                    {(pack.status === "pending" || pack.status === "generating") && (
-                      <span className="text-xs text-muted-foreground">Generating…</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ResponsiveTable
+          rows={packs}
+          rowKey={(p) => p.id}
+          columns={[
+            { key: "pack_no", label: "Pack no.", render: (p) => <span className="font-mono text-xs">{p.pack_no}</span> },
+            { key: "period_label", label: "Period" },
+            { key: "financial_year", label: "FY" },
+            { key: "scope", label: "Scope", render: (p) => <span className="capitalize">{p.scope}</span> },
+            { key: "status", label: "Status", render: (p) => (
+              <span className="inline-flex items-center gap-2">
+                <StatusBadge status={p.status} />
+                {(p.status === "pending" || p.status === "generating") && <span className="size-2 animate-pulse rounded-full bg-primary" aria-hidden />}
+              </span>
+            ) },
+            { key: "register_count", label: "Registers", render: (p) => p.register_count ?? "—" },
+            { key: "generated_at", label: "Generated", render: (p) => formatDate(p.generated_at) },
+          ]}
+          actions={(pack) => (
+            <>
+              {pack.status === "ready" && can("reporting.treasury.export") && (
+                <Button size="sm" variant="outline" disabled={downloading === pack.id} onClick={() => handleDownload(pack.id, pack.pack_no)}>
+                  <Download className="size-3.5" />
+                  {downloading === pack.id ? "Downloading…" : "Download"}
+                </Button>
+              )}
+              {(pack.status === "pending" || pack.status === "generating") && <span className="text-xs text-muted-foreground">Generating…</span>}
+              {pack.status === "failed" && <span className="text-xs text-destructive">Failed</span>}
+            </>
+          )}
+        />
       )}
 
       <FormDialog

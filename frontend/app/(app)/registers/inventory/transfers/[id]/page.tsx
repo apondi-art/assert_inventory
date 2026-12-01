@@ -15,6 +15,8 @@ import { ResponsiveTable } from "@/components/patterns/responsive-table";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/components/providers/providers";
+import { SerialChips, SerialPicker } from "@/components/inventory/serials";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 interface TransferLine {
   id: string;
@@ -26,29 +28,35 @@ interface TransferLine {
   quantity: string;
   unit_cost: string;
   line_total: string;
+  serial_tracked: boolean;
+  serial_nos: string[];
+  /** Serials typed for units that moved with none on record. */
+  captured_serial_nos: string[];
 }
 
 interface TransferDetail {
   id: string;
   doc_no?: string;
+  from_store_id: string;
   from_store_name: string;
   to_store_name: string;
   transfer_date: string;
   reason?: string;
   notes?: string;
   state: string;
+  created_by?: string | null;
   lines: TransferLine[];
 }
 
-interface VariantOption { id: string; code: string; name: string; item_name: string; unit_of_measure: string }
+interface VariantOption { id: string; code: string; name: string; item_name: string; unit_of_measure: string; serial_tracked: boolean }
 
 export default function StoreTransferDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const qc = useQueryClient();
 
   const [openLine, setOpenLine] = useState(false);
-  const [lineForm, setLineForm] = useState({ variantId: "", quantity: "" });
+  const [lineForm, setLineForm] = useState<{ variantId: string; quantity: string; serials: string[]; captured: string[] }>({ variantId: "", quantity: "", serials: [], captured: [] });
   const [variantSearch, setVariantSearch] = useState("");
   const [confirmPost, setConfirmPost] = useState(false);
 
@@ -67,7 +75,7 @@ export default function StoreTransferDetailPage({ params }: { params: Promise<{ 
         const detail = await api.get<any>(`/inventory/items/${item.id}`);
         for (const v of detail.variants ?? []) {
           if (!variantSearch || v.name.toLowerCase().includes(variantSearch.toLowerCase()) || item.name.toLowerCase().includes(variantSearch.toLowerCase())) {
-            results.push({ id: v.id, code: v.code, name: v.name, item_name: item.name, unit_of_measure: item.unit_of_measure });
+            results.push({ id: v.id, code: v.code, name: v.name, item_name: item.name, unit_of_measure: item.unit_of_measure, serial_tracked: !!v.serial_tracked });
           }
         }
       }
@@ -84,9 +92,17 @@ export default function StoreTransferDetailPage({ params }: { params: Promise<{ 
   });
 
   const transfer = q.data;
-  const canCreate = can("inventory.store.create");
+  const canCreate = can("inventory.transfer.create");
+  // Posting needs the approve permission and someone other than whoever raised the transfer (the server checks too).
+  const raisedByMe = !!transfer?.created_by && transfer.created_by === me?.user.id;
+  const canPost = can("inventory.transfer.approve") && !raisedByMe;
   const isDraft = transfer?.state === "draft";
   const grandTotal = (transfer?.lines ?? []).reduce((s, l) => s + Number(l.line_total), 0);
+  const chosenVariant = (variantsQ.data ?? []).find((v) => v.id === lineForm.variantId);
+  const lineQty = Number(lineForm.quantity);
+  const lineOk = !!lineForm.variantId && lineQty > 0
+    // Serial-tracked: whole units, at most one serial each. The server checks enough are named.
+    && (!chosenVariant?.serial_tracked || (Number.isInteger(lineQty) && lineForm.serials.length + lineForm.captured.length <= lineQty));
 
   if (q.isLoading) return <div className="p-8 text-muted-foreground">Loading…</div>;
   if (!transfer) return <div className="p-8 text-destructive">Transfer not found.</div>;
@@ -106,11 +122,11 @@ export default function StoreTransferDetailPage({ params }: { params: Promise<{ 
           <div className="flex items-center gap-2">
             <StatusBadge status={transfer.state} />
             {isDraft && canCreate && (
-              <Button variant="outline" size="sm" onClick={() => { setLineForm({ variantId: "", quantity: "" }); setVariantSearch(""); setOpenLine(true); }}>
+              <Button variant="outline" size="sm" onClick={() => { setLineForm({ variantId: "", quantity: "", serials: [], captured: [] }); setVariantSearch(""); setOpenLine(true); }}>
                 <Plus className="size-4" /> Add item
               </Button>
             )}
-            {isDraft && canCreate && transfer.lines.length > 0 && (
+            {isDraft && canPost && transfer.lines.length > 0 && (
               <Button onClick={() => setConfirmPost(true)}>
                 <CheckCircle2 className="size-4" /> Post transfer
               </Button>
@@ -118,6 +134,12 @@ export default function StoreTransferDetailPage({ params }: { params: Promise<{ 
           </div>
         }
       />
+
+      {isDraft && raisedByMe && transfer.lines.length > 0 && (
+        <p className="mt-4 rounded-lg border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+          You raised this transfer, so another storekeeper must check and post it.
+        </p>
+      )}
 
       {transfer.state === "posted" && (
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-green-500/30 bg-green-50 px-4 py-3 text-sm text-green-700">
@@ -146,7 +168,19 @@ export default function StoreTransferDetailPage({ params }: { params: Promise<{ 
         rowKey={(r) => r.id}
         columns={[
           { key: "item_name", label: "Item" },
-          { key: "variant_name", label: "Variant" },
+          {
+            key: "variant_name",
+            label: "Variant",
+            render: (r) => (
+              <div className="space-y-1">
+                <div>{r.variant_name}</div>
+                {r.serial_tracked && <SerialChips serials={r.serial_nos} />}
+                {r.serial_tracked && (r.captured_serial_nos ?? []).length > 0 && (
+                  <div className="text-xs text-muted-foreground">Newly recorded: <SerialChips serials={r.captured_serial_nos} /></div>
+                )}
+              </div>
+            ),
+          },
           { key: "unit_of_measure", label: "Unit" },
           { key: "quantity", label: "Qty", align: "right", render: (r) => Number(r.quantity).toLocaleString() },
           {
@@ -205,11 +239,12 @@ export default function StoreTransferDetailPage({ params }: { params: Promise<{ 
         title="Add item to transfer"
         description="Select the variant and quantity to move. The system will check available stock in the source store when posting."
         submitLabel="Add item"
-        disabled={!lineForm.variantId || Number(lineForm.quantity) <= 0}
+        disabled={!lineOk}
         onSubmit={async () => {
           await api.post(`/inventory/transfers/${id}/lines`, {
             variantId: lineForm.variantId,
             quantity: Number(lineForm.quantity),
+            ...(chosenVariant?.serial_tracked && { serialNos: lineForm.serials, capturedSerialNos: lineForm.captured }),
           });
           toast.success("Item added.");
           qc.invalidateQueries({ queryKey: ["inventory-transfer", id] });
@@ -219,7 +254,7 @@ export default function StoreTransferDetailPage({ params }: { params: Promise<{ 
           <Input id="stl-search" placeholder="Type to filter…" value={variantSearch} onChange={(e) => setVariantSearch(e.target.value)} />
         </Field>
         <Field label="Variant" htmlFor="stl-variant" required>
-          <select id="stl-variant" value={lineForm.variantId} onChange={(e) => setLineForm({ ...lineForm, variantId: e.target.value })}
+          <select id="stl-variant" value={lineForm.variantId} onChange={(e) => setLineForm({ ...lineForm, variantId: e.target.value, serials: [], captured: [] })}
             className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm">
             <option value="">Choose a variant…</option>
             {variantsQ.isLoading && <option disabled>Loading…</option>}
@@ -232,7 +267,15 @@ export default function StoreTransferDetailPage({ params }: { params: Promise<{ 
           <Input id="stl-qty" type="number" min="0.001" step="any" value={lineForm.quantity}
             onChange={(e) => setLineForm({ ...lineForm, quantity: e.target.value })} placeholder="e.g. 50" />
         </Field>
+        {chosenVariant?.serial_tracked && (
+          <Field label="Serial numbers" hint={`Tick the units that move, from those in stock in ${transfer.from_store_name}. Units with no serial on record can move without one, or you can type theirs.`}>
+            <SerialPicker key={chosenVariant.id} variantId={chosenVariant.id} storeId={transfer.from_store_id} count={Number.isInteger(lineQty) ? lineQty : 0}
+              value={lineForm.serials} onChange={(serials) => setLineForm({ ...lineForm, serials })}
+              captured={lineForm.captured} onCapturedChange={(captured) => setLineForm({ ...lineForm, captured })} />
+          </Field>
+        )}
       </FormDialog>
+      <RecordAttachments ownerType="inventory.store_transfer" ownerId={id} attach={["inventory.transfer.create"]} hint="Signed delivery or issue voucher." className="mt-6 rounded-xl border bg-card p-5" />
     </>
   );
 }

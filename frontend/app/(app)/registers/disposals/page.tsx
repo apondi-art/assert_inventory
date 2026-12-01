@@ -12,6 +12,7 @@ import { RecordDialog } from "@/components/patterns/record-dialog";
 import { RecordFooter } from "@/components/assets/record-footer";
 import { SubmitDraftButton } from "@/components/assets/submit-draft";
 import { formatDate } from "@/lib/format";
+import { RecordAttachments } from "@/components/patterns/attachments";
 
 export default function DisposalsPage() {
   const [sel, setSel] = useState<any>(null);
@@ -74,7 +75,9 @@ export default function DisposalsPage() {
           { label: "Notes", value: sel.notes, wide: true }, { label: "Created", value: formatDate(sel.created_at) },
         ] : []}
         footer={sel && <RecordFooter assetId={sel.asset_id} workflowInstanceId={sel.workflow_instance_id} submit={{ type: "DSP", id: sel.id, queryKey: ["disposals"], draft: ["draft", "returned"].includes(sel.state), onDone: () => setSel(null) }} />}
-      />
+      >
+        {sel && <RecordAttachments ownerType="assets.disposal" ownerId={sel.id} attach={["assets.disposal.create"]} editable={["draft", "returned"].includes(sel.state)} hint="Board of survey report, valuation, photos." />}
+      </RecordDialog>
     </>
   );
 }

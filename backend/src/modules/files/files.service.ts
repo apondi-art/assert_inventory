@@ -65,6 +65,11 @@ export interface AttachmentOwner {
 }
 const owners = new Map<string, AttachmentOwner>();
 export const registerAttachmentOwner = (type: string, o: AttachmentOwner): void => void owners.set(type, o);
+
+/** Approval document code → the attachment owner type its supporting documents are filed under. */
+const documentOwners = new Map<string, string>();
+export const registerDocumentAttachments = (docCode: string, ownerType: string): void => void documentOwners.set(docCode, ownerType);
+export const attachmentOwnerOf = (docCode: string): string | null => documentOwners.get(docCode) ?? null;
 const countyAdmin = (ctx: Ctx) => can(ctx.user, 'audit.event.view_all');
 
 async function mayView(ctx: Ctx, ownerType: string, ownerId: string) {
@@ -106,7 +111,7 @@ export async function voidAttachment(db: Db, ctx: Ctx, id: string, reason: strin
 
 export async function downloadFile(db: Db, ctx: Ctx, fileId: string) {
   const f = await db('platform.file').where({ id: fileId }).first();
-  if (!f) throw notFound('File');
+  if (!f || String(f.storage_key).startsWith(GATED)) throw notFound('File');
   let allowed = f.uploaded_by === ctx.user.id;
   if (!allowed) {
     const links = await db('platform.attachment').where({ file_id: fileId });
@@ -118,10 +123,16 @@ export async function downloadFile(db: Db, ctx: Ctx, fileId: string) {
   return { name: f.original_name as string, mime: f.mime as string, data: decryptBlob(blob, f.id) };
 }
 
-/** Used by background jobs (exports) that generate files server-side. */
-export async function storeGenerated(db: Db, userId: string, name: string, mime: string, data: Buffer): Promise<string> {
+/** Storage prefix of files that only their owning module may hand out, after its own checks. */
+const GATED = 'gated/';
+
+/**
+ * Used by background jobs (exports) that generate files server-side. A `gated` file is refused by
+ * `downloadFile`, even to its owner: e.g. an export that has not been approved.
+ */
+export async function storeGenerated(db: Db, userId: string, name: string, mime: string, data: Buffer, opts: { gated?: boolean } = {}): Promise<string> {
   const id = crypto.randomUUID();
-  const key = `generated/${id.slice(0, 2)}/${crypto.randomBytes(16).toString('hex')}`;
+  const key = `${opts.gated ? GATED : 'generated/'}${id.slice(0, 2)}/${crypto.randomBytes(16).toString('hex')}`;
   await blobStore().put(key, encryptBlob(data, id), 'application/octet-stream');
   await db('platform.file').insert({ id, storage_key: key, original_name: name, mime, size_bytes: data.length, sha256: sha256(data), virus_status: 'skipped', uploaded_by: userId });
   return id;

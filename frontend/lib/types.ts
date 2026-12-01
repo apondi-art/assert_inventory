@@ -106,6 +106,8 @@ export interface WorkflowInstance {
   steps: InstanceStep[];
   timeline: TimelineEntry[];
   documentTypeName?: string;
+  /** Where the document's supporting files are filed (owner type for /attachments), when it has any. */
+  attachmentOwnerType?: string | null;
   /** What is being approved, supplied by the document's module. */
   document?: { details: { label: string; value: string }[]; lines: { columns: string[]; rows: string[][] } | null } | null;
 }
@@ -120,6 +122,8 @@ export interface DatasetColumn {
   groupable: boolean;
   ops: string[];
   masked: boolean;
+  /** How the filter bar asks for a value. */
+  filterKind: "choices" | "date" | "range" | "text" | "none";
 }
 export interface DatasetDef {
   key: string;
@@ -132,6 +136,8 @@ export interface DatasetDef {
   searchable: boolean;
   supportsAsAt: boolean;
   link?: string;
+  /** Columns offered as filter buttons above the list. */
+  mainFilters: string[];
   columns: DatasetColumn[];
 }
 export interface QueryFilter {

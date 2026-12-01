@@ -8,6 +8,7 @@ import { notify, usersWithRoles } from '../notifications/notifications.service.j
 import { addWorkingHours, loadHolidays, workingHoursBetween } from '../core/calendar.js';
 import { roleHas } from '../iam/permissions.js';
 import { DocumentSnapshot, WorkflowState, getHandler } from './registry.js';
+import { attachmentOwnerOf } from '../files/files.service.js';
 
 export interface StepRow {
   id: string; route_id: string; seq: number; name: string; action_kind: string; approver_roles: string[]; scope_rule: string;
@@ -20,7 +21,9 @@ const ACTION_PERMISSION: Record<string, string> = {
 
 // ── route selection ─────────────────────────────────────────────────────────
 type Conditions = {
-  asset_class?: string[]; department?: string[]; store?: string[]; no_department?: boolean; amount_gte?: string; amount_lt?: string; [k: string]: unknown;
+  asset_class?: string[]; department?: string[]; store?: string[]; no_department?: boolean; amount_gte?: string; amount_lt?: string;
+  /** Report downloads: which report, unmasked personal data, how many rows, the requester's role. */
+  dataset?: string[]; personal_data?: boolean; rows_gte?: number; requester_role?: string[]; [k: string]: unknown;
 };
 
 function matchConditions(c: Conditions, s: DocumentSnapshot): number | null {
@@ -32,6 +35,12 @@ function matchConditions(c: Conditions, s: DocumentSnapshot): number | null {
   if (c.store?.length) { if (!c.store.includes(String(attr('storeId')))) return null; specificity++; }
   if (c.amount_gte !== undefined) { if (s.amount == null || D(s.amount).lt(c.amount_gte)) return null; specificity++; }
   if (c.amount_lt !== undefined) { if (s.amount == null || D(s.amount).gte(c.amount_lt)) return null; specificity++; }
+  // Each extra condition still counts as one; the small fractions settle ties between single conditions,
+  // so personal data outranks the report, then the requester's role, then the size.
+  if (c.personal_data) { if (attr('personalData') !== true) return null; specificity += 1.3; }
+  if (c.dataset?.length) { if (!c.dataset.includes(String(attr('dataset')))) return null; specificity += 1.2; }
+  if (c.requester_role?.length) { const held = (attr('requesterRoles') as string[] | undefined) ?? []; if (!held.some((r) => c.requester_role!.includes(r))) return null; specificity += 1.1; }
+  if (c.rows_gte !== undefined) { if (attr('rows') === undefined || Number(attr('rows')) < Number(c.rows_gte)) return null; specificity += 1.05; }
   return specificity;
 }
 
@@ -294,7 +303,7 @@ async function postInstance(db: Db, ctx: Ctx, inst: Record<string, any>, lastPen
   await db('workflow.action').insert({ instance_id: inst.id, user_id: ctx.user.id, action: 'post', ip: ctx.ip });
   await recordAudit(db, actorOf(ctx), { action: 'post', objectType: inst.document_type, objectId: inst.document_id, documentNo: inst.document_no, departmentId: inst.department_id });
   await mirror(db, inst as never, 'posted', undefined, ctx.user.id);
-  await notify(db, { userIds: [inst.initiator_id], eventType: 'approval_posted', vars: { docType: await typeName(db, inst.document_type), docNo: inst.document_no }, link: `/approvals/${inst.id}` });
+  if (!h?.announcesCompletion) await notify(db, { userIds: [inst.initiator_id], eventType: 'approval_posted', vars: { docType: await typeName(db, inst.document_type), docNo: inst.document_no }, link: `/approvals/${inst.id}` });
 }
 
 /** Initiator withdraws. Recall = back to draft; cancel = closed. Both only before the first approval. */
@@ -366,6 +375,8 @@ export async function getInstance(db: Db, id: string, opts: { withDocument?: boo
   return {
     id: inst.id, documentType: inst.document_type, documentId: inst.document_id, documentNo: document?.documentNo ?? inst.document_no, title: inst.title, state: inst.state,
     documentTypeName: opts.withDocument ? await typeName(db, inst.document_type) : undefined,
+    // Where the document's supporting files are filed, so the approval screen can list them.
+    attachmentOwnerType: opts.withDocument ? attachmentOwnerOf(inst.document_type) : undefined,
     document: document ? { details: document.details ?? [], lines: document.lines ?? null } : null,
     routeName: inst.route_name, routeVersion: inst.route_version, currentSeq: inst.current_seq, initiatorId: inst.initiator_id, initiatorName: inst.initiator_name,
     departmentId: inst.department_id, amount: inst.amount, postError: inst.post_error, startedAt: inst.started_at, finishedAt: inst.finished_at, slaPaused: !!inst.sla_paused_at,

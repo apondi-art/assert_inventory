@@ -27,6 +27,7 @@ export const EVENTS: EventDef[] = [
   { type: 'disposal_plan_due', description: 'Annual disposal plan deadline', title: 'Disposal plan due 15 October', body: 'Submit the annual disposal plan by {{date}}.', mandatory: true, email: true },
   { type: 'security_alert', description: 'Security alert', title: 'Security alert: {{what}}', body: '{{detail}}', mandatory: true, email: true },
   { type: 'export_ready', description: 'Your export is ready', title: 'Export ready: {{dataset}}', body: 'Your {{format}} export of {{dataset}} ({{rows}} rows) is ready. Link expires {{expires}}.', mandatory: false, email: true },
+  { type: 'export_failed', description: 'Your download could not be prepared', title: 'Download failed: {{dataset}}', body: 'The {{format}} file of {{dataset}} could not be prepared. Request it again from the report.', mandatory: false, email: true },
   { type: 'import_finished', description: 'Your import finished', title: 'Import {{batchNo}} {{status}}', body: '{{summary}}', mandatory: false, email: true },
   { type: 'matrix_change_pending', description: 'A permission matrix change needs a second reviewer', title: 'Permission change awaiting review', body: '{{actor}} proposed a change to the permission matrix.', mandatory: true, email: true },
   { type: 'delegation_pending', description: 'A delegation needs approval', title: 'Delegation request from {{actor}}', body: '{{actor}} asks to delegate {{role}} to {{delegate}} from {{from}} to {{to}}.', mandatory: true, email: true },
