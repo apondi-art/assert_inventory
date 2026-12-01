@@ -1,5 +1,6 @@
 import { registerImporter } from './registry.js';
 import { createProject, addCost } from '../projects/projects.service.js';
+import { invalidState } from '../../platform/errors.js';
 
 const PROJECT_TYPES = ['road', 'building', 'borehole', 'bridge', 'other'] as const;
 
@@ -95,7 +96,7 @@ export function registerProjectImporters(): void {
 
     async cancel(trx, ids) {
       const progressed = await trx('projects.wip_project').whereIn('id', ids).whereNot('state', 'draft').count('id as n').first();
-      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some WIP project records have already been approved');
+      if (Number(progressed?.n ?? 0) > 0) throw invalidState('Cannot cancel: some WIP project records have already been approved');
       await trx('projects.wip_project').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
@@ -190,7 +191,7 @@ export function registerProjectImporters(): void {
 
     async cancel(trx, ids) {
       const progressed = await trx('projects.wip_cost').whereIn('id', ids).whereNot('state', 'draft').count('id as n').first();
-      if (Number(progressed?.n ?? 0) > 0) throw new Error('Cannot cancel: some WIP cost records have already been approved');
+      if (Number(progressed?.n ?? 0) > 0) throw invalidState('Cannot cancel: some WIP cost records have already been approved');
       await trx('projects.wip_cost').whereIn('id', ids).update({ state: 'cancelled' });
     },
 
