@@ -1,22 +1,53 @@
-# Render blueprint (render.com): web service from the Dockerfile + managed Postgres.
-# PostGIS is available on Render Postgres: run  CREATE EXTENSION postgis;  once if the migration cannot.
+# Render blueprint: backend API only (Node.js).
+# Database: Supabase — set DATABASE_URL to the Session pooler URI from your Supabase
+#   project (Project Settings → Database → Session pooler, port 5432).
+#   Do NOT use the Transaction pooler (port 6543) — it breaks SET LOCAL ROLE / RLS.
+# Frontend: Vercel (separate deployment — see docs/DEPLOYMENT.md Part 3).
 services:
   - type: web
-    name: kisumu-iamrs
-    runtime: docker
-    dockerfilePath: ./Dockerfile
+    name: kisumu-iamrs-api
+    runtime: node
+    plan: starter
+    # Choose the region closest to your Supabase project to minimise latency.
+    # e.g. oregon (us-west-2), frankfurt (eu-central-1), singapore (ap-southeast-1)
+    rootDir: backend
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start
+    # Runs migrations before traffic is switched to the new instance.
+    # A failed migration keeps the old instance live and marks the deploy failed.
+    preDeployCommand: node dist/cli/migrate.js
     healthCheckPath: /api/health
-    disk: { name: data, mountPath: /data, sizeGB: 5 }
     envVars:
-      - { key: DATABASE_URL, fromDatabase: { name: iamrs-db, property: connectionString } }
+      # Supabase session pooler URI (host: aws-0-xx.pooler.supabase.com, port 5432).
+      - { key: DATABASE_URL, sync: false }
+      - { key: DB_SSL, value: "true" }
+      # Supabase free tier allows 60 direct / 200 session connections.
+      # Keep pool small if you scale to multiple instances.
+      - { key: DB_POOL_MAX, value: "5" }
+      - { key: NODE_ENV, value: "production" }
+      # Pin to the same Node version used in development (matches Dockerfile/CI).
+      - { key: NODE_VERSION, value: "22" }
+      # SESSION_SECRET can be auto-generated — rotating it only logs users out.
       - { key: SESSION_SECRET, generateValue: true }
-      - { key: QR_HMAC_SECRET, generateValue: true }
-      - { key: FIELD_ENCRYPTION_KEY, generateValue: true }
+      # QR_HMAC_SECRET and FIELD_ENCRYPTION_KEY must NOT be auto-generated.
+      # Generate once with: openssl rand -hex 32
+      # Store the values in a password manager and paste them into Render manually.
+      # If Render regenerates QR_HMAC_SECRET, every printed QR label fails verification.
+      # If Render regenerates FIELD_ENCRYPTION_KEY, all encrypted columns become unreadable.
+      - { key: QR_HMAC_SECRET, sync: false }
+      - { key: FIELD_ENCRYPTION_KEY, sync: false }
       - { key: APP_URL, sync: false }
       - { key: ADMIN_EMAIL, sync: false }
       - { key: ADMIN_PASSWORD, sync: false }
-      - { key: MIGRATE_ON_START, value: "true" }
-      - { key: DB_SSL, value: "true" }
-databases:
-  - name: iamrs-db
-    plan: basic-1gb
+      # Pre-deploy command handles migrations — do not migrate on start.
+      - { key: MIGRATE_ON_START, value: "false" }
+      # File storage — Render's Node runtime has no persistent disk.
+      # Use an S3-compatible service: Supabase Storage, Cloudflare R2, or AWS S3.
+      # Get Supabase Storage credentials from: Project Settings → Storage → S3 access.
+      - { key: STORAGE_DRIVER, value: s3 }
+      - { key: S3_ENDPOINT, sync: false }
+      - { key: S3_REGION, sync: false }
+      - { key: S3_BUCKET, sync: false }
+      - { key: S3_ACCESS_KEY, sync: false }
+      - { key: S3_SECRET_KEY, sync: false }
+      - { key: S3_FORCE_PATH_STYLE, value: "true" }

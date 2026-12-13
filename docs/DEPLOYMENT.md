@@ -48,25 +48,26 @@ Navigate to **Database → Extensions** and enable all four:
 > The migration handles `postgis` gracefully with an exception block — if it is not
 > enabled it logs a notice and continues. Enable it now to avoid issues later.
 
-### 1.3 Collect the two connection strings
+### 1.3 Collect the connection string
 
-You need **two separate strings** — one for the app, one for running migrations.
-
-Go to **Project Settings → Database → Connection string**:
+Go to **Project Settings → Database → Connection string** and copy the **Session pooler** URI:
 
 | Use | Tab to copy | Notes |
 |-----|-------------|-------|
-| **App runtime** (Render backend) | **Session pooler** | Port 5432, host `aws-0-xx.pooler.supabase.com`. Maintains persistent connections and supports `SET LOCAL ROLE` needed by RLS. |
-| **Migrations** (pre-deploy command) | **Direct connection** | Port 5432, host `db.<ref>.supabase.co`. Required for DDL (CREATE ROLE, extensions, schema changes). |
+| **App runtime + migrations** (Render backend) | **Session pooler** | Port 5432, host `aws-0-xx.pooler.supabase.com`. Works for both the running app and the pre-deploy migration command. Supports `SET LOCAL ROLE` needed by RLS. |
 
-Both strings look like:
+The string looks like:
 ```
-postgresql://postgres.[ref]:[password]@[host]:5432/postgres
+postgresql://postgres.[ref]:[password]@aws-0-xx.pooler.supabase.com:5432/postgres
 ```
 
 > **Never use the Transaction pooler (port 6543)** for this app. Transaction pooler
 > resets the database role after each statement, which breaks the `SET LOCAL ROLE
 > iamrs_app` RLS enforcement in `withScope()`.
+
+> **Direct connection (`db.<ref>.supabase.co`)** is IPv6-only on Supabase without the
+> paid IPv4 add-on. Render has no outbound IPv6, so direct connections will fail unless
+> you have that add-on. Use the session pooler (above) for all Render traffic.
 
 ### 1.4 The `iamrs_app` role
 
@@ -92,10 +93,16 @@ without manual intervention. After the first migration run you will see the role
 | **Branch** | `main` |
 | **Root directory** | `backend` |
 | **Runtime** | Node |
-| **Build command** | `npm ci && npm run build` |
-| **Start command** | `node dist/server.js` |
+| **Node version** | `22` (set env var `NODE_VERSION=22`) |
+| **Build command** | `npm ci --include=dev && npm run build` |
+| **Start command** | `npm run start` |
 | **Health check path** | `/api/health` |
 | **Plan** | Starter ($7/mo) minimum — the free tier sleeps after 15 min of inactivity |
+
+> **Why `--include=dev`?** `NODE_ENV=production` causes plain `npm ci` to skip
+> `devDependencies`. `typescript` is a devDependency, so `tsc` (called by `npm run build`)
+> would not be found. `--include=dev` installs everything needed for the build while
+> still running in production mode.
 
 ### 2.2 Pre-deploy migration command
 
@@ -122,13 +129,14 @@ In **Environment**, add all of the following:
 | Variable | Value | Notes |
 |----------|-------|-------|
 | `NODE_ENV` | `production` | |
+| `NODE_VERSION` | `22` | Pins Render's Node runtime to match dev/CI |
 | `PORT` | `4000` | Render routes external traffic to this port |
-| `DATABASE_URL` | `<direct connection URI from 1.3>` | Use direct connection — works for both app and migrations. Switch to session pooler later if you hit connection limits. |
+| `DATABASE_URL` | `<session pooler URI from §1.3>` | Use the **Session pooler** (port 5432, `aws-0-xx.pooler.supabase.com`). Works for both the app and the pre-deploy migration command. |
 | `DB_SSL` | `true` | Required by Supabase |
-| `DB_POOL_MAX` | `5` | Supabase free tier allows 60 direct connections total; keep this low if you may scale to multiple instances |
-| `SESSION_SECRET` | *(generate)* | `openssl rand -hex 32` — startup fails in production without this |
-| `QR_HMAC_SECRET` | *(generate)* | `openssl rand -hex 32` |
-| `FIELD_ENCRYPTION_KEY` | *(generate)* | `openssl rand -hex 32` — **do not change after first deploy** without a re-encryption migration |
+| `DB_POOL_MAX` | `5` | Supabase free tier allows 60 direct / 200 session connections. Keep low if you scale to multiple instances. |
+| `SESSION_SECRET` | *(generate)* | `openssl rand -hex 32` — startup fails in production without this. Safe to let Render auto-generate; rotating it only logs users out. |
+| `QR_HMAC_SECRET` | *(generate once, store safely)* | `openssl rand -hex 32` — **do not let Render regenerate this**. If regenerated, every printed QR label fails verification. |
+| `FIELD_ENCRYPTION_KEY` | *(generate once, store safely)* | `openssl rand -hex 32` — **do not change after first deploy** without a re-encryption migration. If regenerated, all encrypted columns become unreadable. |
 | `APP_URL` | `https://your-app.vercel.app` | Set after Vercel deploy; update again if you add a custom domain |
 | `MIGRATE_ON_START` | `false` | Pre-deploy command handles migrations |
 | `SEED` | `reference` | Loads reference data on first boot; safe to leave on (seeds are idempotent) |
@@ -348,7 +356,7 @@ If a migration was applied but the new code has a critical bug:
 ```bash
 # 1. Roll back the DB schema FIRST (before reverting the code).
 #    Open the Render shell (Service → Shell) on the CURRENT, still-running build and run:
-DATABASE_URL="<direct connection string>" node dist/cli/migrate.js rollback
+DATABASE_URL="<session pooler URI from §1.3>" node dist/cli/migrate.js rollback
 # This runs the down() function of the last batch while the migration file still exists.
 
 # 2. Only after the rollback succeeds, revert the commit and push.
